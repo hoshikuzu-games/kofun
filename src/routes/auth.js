@@ -67,18 +67,19 @@ module.exports = (app, { db, v, auth, USERNAME_RE, COOKIE, flash, render, setSes
 
     const passwordHash = auth.hashPassword(password);
     const result = await db.transaction(async (tx) => {
-      const invite = await tx.get('SELECT created_by FROM invites WHERE code = ? AND used_by IS NULL AND expires_at > unixepoch()', [code]);
+      const invite = await tx.get(`SELECT created_by FROM invites WHERE code = ? AND expires_at > unixepoch()
+        AND (max_uses IS NULL OR use_count < max_uses)`, [code]);
       if (!invite) return { error: 'invite' };
       if (await tx.get('SELECT 1 FROM users WHERE username = ?', [username])) return { error: 'taken' };
-      const { lastInsertRowid: userId } = await tx.run('INSERT INTO users (username, display_name, password_hash) VALUES (?, ?, ?)', [username, displayName, passwordHash]);
-      await tx.run('UPDATE invites SET used_by = ? WHERE code = ?', [userId, code]);
+      const { lastInsertRowid: userId } = await tx.run('INSERT INTO users (username, display_name, password_hash, invite_code) VALUES (?, ?, ?, ?)', [username, displayName, passwordHash, code]);
+      await tx.run('UPDATE invites SET used_by = ?, use_count = use_count + 1 WHERE code = ?', [userId, code]);
       // 招待した人と自動でフォローし合う
       await tx.run('INSERT OR IGNORE INTO follows (follower_id, followee_id) VALUES (?, ?), (?, ?)', [userId, invite.created_by, invite.created_by, userId]);
       return { userId };
     });
     if (result.error === 'invite') {
       recordFailure(req.ip);
-      return back('招待コードが無効か、期限切れか、使用済みです。');
+      return back('招待コードが無効か、期限切れか、人数の上限に達しています。');
     }
     if (result.error === 'taken') return back('そのユーザー名はすでに使われています。');
     await setSessionCookie(res, result.userId);

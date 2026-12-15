@@ -127,8 +127,6 @@ button.link:hover { color: var(--text); }
 .post-head .time { margin-left: auto; }
 .reply-to { font-size: 13px; color: var(--muted); }
 .body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 2px 0 6px; }
-.actions { display: flex; gap: 20px; font-size: 14px; }
-.actions .link { color: var(--muted); }
 .liked, button.link.liked { color: var(--like); }
 .focus .post { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 16px; }
 .focus .body { font-size: 17px; }
@@ -246,8 +244,36 @@ button.secondary, .button.secondary { background: transparent; color: var(--text
   header { padding: 8px 12px; }
   main { padding: 10px; }
   .post { padding: 12px; }
-  .actions { gap: 16px; }
 }
 
 /* 金のチェックマーク */
 .verified { width: 1.05em; height: 1.05em; vertical-align: -0.16em; margin-left: 3px; flex: none; display: inline-block; }
+
+/* 投稿の操作ボタン (返信・リポスト・いいね・ブックマーク・削除) */
+.actions { display: flex; justify-content: space-between; align-items: center; max-width: 440px; margin: 2px 0 -4px -8px; }
+.actions form { display: contents; }
+.act {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 52px;
+  background: none; border: 0; padding: 6px 8px; border-radius: 999px;
+  color: var(--muted); font-size: 13px; font-weight: 400; cursor: pointer; text-decoration: none;
+  -webkit-tap-highlight-color: transparent; transition: color .12s;
+}
+.act .icon { width: 19px; height: 19px; transition: transform .12s; }
+.act:hover { text-decoration: none; }
+.act:active .icon { transform: scale(.85); }
+.act-reply:hover { color: #1d9bf0; }
+.act-repost:hover, .act-repost.on { color: #00ba7c; }
+.act-like:hover, .act-like.on { color: var(--like); }
+.act-like.on .icon { fill: currentColor; }
+.act-bookmark:hover, .act-bookmark.on { color: #e2a700; }
+.act-bookmark.on .icon { fill: currentColor; }
+.act-delete { min-width: 0; }
+.act-delete:hover { color: var(--danger); }
+.act-spacer { width: 35px; }
+.act.pop .icon { animation: pop .3s ease-out; }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.repost-by { display: flex; align-items: center; gap: 6px; }
+.repost-by .icon { width: 15px; height: 15px; }
+.attach { display: inline-flex; align-items: center; padding: 4px; border-radius: 8px; }
+.attach .icon { width: 22px; height: 22px; }
+.attach:hover { background: var(--bg); }

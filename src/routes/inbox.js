@@ -11,15 +11,15 @@ module.exports = (app, { db, v, flash, render, notFound }) => {
 
   app.get('/notifications', async (req, res) => {
     const before = Number.parseInt(req.query.before, 10) || null;
-    const rows = await db.all(`
+    const [rows] = await db.batch([[`
       SELECT n.*, a.username, a.display_name, a.avatar_media_id, a.verified, p.body AS post_body
       FROM notifications n
       JOIN users a ON a.id = n.actor_id AND a.is_active = 1
       LEFT JOIN posts p ON p.id = n.post_id
       WHERE n.user_id = :me ${before ? 'AND n.id < :before' : ''}
-      ORDER BY n.id DESC LIMIT 51`, { me: req.me.id, ...(before ? { before } : {}) });
+      ORDER BY n.id DESC LIMIT 51`, { me: req.me.id, ...(before ? { before } : {}) }],
+    ['UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0', [req.me.id]]]);
     const items = rows.slice(0, 50);
-    await db.run('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0', [req.me.id]);
     req.counts.notifications = 0;
     render(req, res, '通知', `<h1>通知</h1>
       ${items.length ? `<ul class="notifications">${items.map((n) => {
@@ -73,11 +73,15 @@ module.exports = (app, { db, v, flash, render, notFound }) => {
   app.get('/messages/:username', async (req, res) => {
     const other = await partner(req);
     if (!other) return notFound(req, res, '相手');
-    const msgs = (await db.all(`SELECT * FROM messages
-      WHERE (sender_id = :me AND recipient_id = :o) OR (sender_id = :o AND recipient_id = :me)
-      ORDER BY id DESC LIMIT 200`, { me: req.me.id, o: other.id })).reverse();
-    const r = await db.run('UPDATE messages SET is_read = 1 WHERE sender_id = ? AND recipient_id = ? AND is_read = 0', [other.id, req.me.id]);
-    req.counts.messages = Math.max(0, req.counts.messages - r.changes);
+    const [rows, , [{ n: unread }]] = await db.batch([
+      [`SELECT * FROM messages
+        WHERE (sender_id = :me AND recipient_id = :o) OR (sender_id = :o AND recipient_id = :me)
+        ORDER BY id DESC LIMIT 200`, { me: req.me.id, o: other.id }],
+      ['UPDATE messages SET is_read = 1 WHERE sender_id = ? AND recipient_id = ? AND is_read = 0', [other.id, req.me.id]],
+      ['SELECT COUNT(*) AS n FROM messages m JOIN users x ON x.id = m.sender_id WHERE m.recipient_id = ? AND m.is_read = 0 AND x.is_active = 1', [req.me.id]],
+    ]);
+    const msgs = rows.reverse();
+    req.counts.messages = unread;
     render(req, res, `${other.display_name} とのメッセージ`, `
       <p><a href="/messages">← メッセージ一覧</a></p>
       <div class="chat-head">${v.avatar(other)}<div><a href="/u/${v.esc(other.username)}" class="name">${v.esc(other.display_name)}${v.check(other)}</a> <span class="handle">@${v.esc(other.username)}</span></div></div>

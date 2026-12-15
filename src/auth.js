@@ -44,7 +44,13 @@ async function createSession(db, userId) {
 async function userFromSession(db, token) {
   if (!token) return null;
   return db.get(`
-    SELECT u.*, s.expires_at AS session_expires_at FROM sessions s JOIN users u ON u.id = s.user_id
+    SELECT u.*, s.expires_at AS session_expires_at,
+      -- 未読の通知・メッセージ数も同じ問い合わせで取る (通信を1回で済ませるため)
+      (SELECT COUNT(*) FROM notifications n JOIN users a ON a.id = n.actor_id
+        WHERE n.user_id = u.id AND n.is_read = 0 AND a.is_active = 1) AS unread_notifications,
+      (SELECT COUNT(*) FROM messages m JOIN users x ON x.id = m.sender_id
+        WHERE m.recipient_id = u.id AND m.is_read = 0 AND x.is_active = 1) AS unread_messages
+    FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token = ? AND s.expires_at > unixepoch() AND u.is_active = 1
   `, [token]);
 }

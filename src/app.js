@@ -120,15 +120,9 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
   // ---- ここから下はログイン必須 (メンバー以外には何も見せない) ----
   app.use((req, res, next) => (req.me ? next() : res.redirect('/login')));
 
-  // 未読の通知・メッセージ数 (ナビの数字)
-  app.use(async (req, res, next) => {
-    if (req.method === 'GET' && req.accepts('html')) {
-      req.counts = await db.get(`SELECT
-        (SELECT COUNT(*) FROM notifications n JOIN users a ON a.id = n.actor_id
-          WHERE n.user_id = :me AND n.is_read = 0 AND a.is_active = 1) AS notifications,
-        (SELECT COUNT(*) FROM messages m JOIN users s ON s.id = m.sender_id
-          WHERE m.recipient_id = :me AND m.is_read = 0 AND s.is_active = 1) AS messages`, { me: req.me.id });
-    }
+  // 未読の通知・メッセージ数 (ナビの数字)。ログイン確認と同じ問い合わせで取得済み
+  app.use((req, res, next) => {
+    req.counts = { notifications: req.me.unread_notifications, messages: req.me.unread_messages };
     next();
   });
 

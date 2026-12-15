@@ -19,7 +19,7 @@ test('招待制SNSの基本フロー', async (t) => {
   const admin = client(base);
   let r = await admin('/login', { method: 'POST', form: { username: 'admin', password: 'adminpass' } });
   assert.equal(r.location, '/');
-  await admin('/admin/invites', { method: 'POST', form: { note: 'Aliceへ', days: '7' } });
+  await admin('/admin/invites', { method: 'POST', form: { note: 'Aliceへ', days: '7', uses: '1' } });
   const { code } = await db.get('SELECT code FROM invites');
 
   // 招待コードで登録
@@ -27,7 +27,7 @@ test('招待制SNSの基本フロー', async (t) => {
   r = await alice('/register', { method: 'POST', form: { code, username: 'alice', display_name: 'Alice', password: 'password1' } });
   assert.equal(r.location, '/');
 
-  // 同じコードは2回使えない
+  // 1人用のコードは2回使えない
   const bob = client(base);
   await bob('/register', { method: 'POST', form: { code, username: 'bob', display_name: 'Bob', password: 'password1' } });
   assert.equal((await db.get("SELECT COUNT(*) n FROM users WHERE username='bob'")).n, 0);
@@ -44,7 +44,7 @@ test('招待制SNSの基本フロー', async (t) => {
   await admin('/posts', { method: 'POST', form: { body: 'ようこそ！', reply_to: String(postId) } });
   r = await alice(`/posts/${postId}`);
   assert.match(r.text, /ようこそ！/);
-  assert.match(r.text, /♡ 1/);
+  assert.match(r.text, /act-like[^"]*" title="いいね"[^>]*><svg(?:(?!<\/button>)[^])*<span class="num">1<\/span>/);
 
   // 他人の投稿は消せない
   const replyId = (await db.get('SELECT id FROM posts WHERE reply_to IS NOT NULL')).id;

@@ -86,29 +86,46 @@
     if (msg && !confirm(msg)) e.preventDefault();
   }, true);
 
-  // ---- いいね・リポスト・ブックマーク・フォローを再読み込みなしで ----
-  const TOGGLES = [
-    [/\/like$/, (b, d) => { b.classList.toggle('liked', d.on); b.textContent = (d.on ? '♥' : '♡') + (d.count ? ` ${d.count}` : ''); }],
-    [/\/repost$/, (b, d) => { b.classList.toggle('reposted', d.on); b.textContent = '↻' + (d.count ? ` ${d.count}` : ''); }],
-    [/\/bookmark$/, (b, d) => { b.classList.toggle('bookmarked', d.on); b.textContent = d.on ? '★' : '☆'; }],
-    [/^\/u\/[^/]+\/follow$/, (b, d) => { b.classList.toggle('secondary', d.on); b.textContent = d.on ? 'フォロー中' : 'フォロー'; }],
-  ];
+  // ---- いいね・リポスト・ブックマーク・フォロー ----
+  // 押した瞬間に見た目を切り替え (サーバーの返事を待たない)、裏で保存する。失敗したら元に戻す
+  const setState = (kind, button, on, count) => {
+    button.classList.toggle('on', on);
+    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (kind === 'follow') {
+      button.classList.toggle('secondary', on);
+      button.textContent = on ? 'フォロー中' : 'フォロー';
+    }
+    const num = button.querySelector('.num');
+    if (num && count !== undefined) num.textContent = count > 0 ? count : '';
+  };
+  const pending = new WeakMap(); // ボタンごとの「最後に押した状態」
+
   document.addEventListener('submit', async (e) => {
     const form = e.target;
-    const path = new URL(form.action, location.href).pathname;
-    const toggle = TOGGLES.find(([re]) => re.test(path));
-    if (!toggle || e.defaultPrevented) return;
+    const kind = form.dataset?.toggle;
+    if (!kind || e.defaultPrevented) return;
     e.preventDefault();
     const button = form.querySelector('button');
-    button.disabled = true;
+    const wasOn = kind === 'follow' ? button.classList.contains('secondary') : button.classList.contains('on');
+    const num = button.querySelector('.num');
+    const oldCount = num ? Number(num.textContent) || 0 : undefined;
+    const on = !wasOn;
+    setState(kind, button, on, oldCount === undefined ? undefined : Math.max(0, oldCount + (on ? 1 : -1)));
+    if (on && kind === 'like') { button.classList.remove('pop'); void button.offsetWidth; button.classList.add('pop'); }
+
+    const seq = (pending.get(button) || 0) + 1;
+    pending.set(button, seq);
     try {
-      const res = await fetch(form.action, { method: 'POST', headers: { 'x-requested-with': 'fetch' } });
+      const res = await fetch(form.action, {
+        method: 'POST',
+        headers: { 'x-requested-with': 'fetch', 'content-type': 'application/x-www-form-urlencoded' },
+        body: `on=${on ? 1 : 0}`,
+      });
       if (!res.ok) throw new Error(res.status);
-      toggle[1](button, await res.json());
+      const data = await res.json();
+      if (pending.get(button) === seq) setState(kind, button, data.on, data.count); // 連打したときは最後の結果だけ反映
     } catch {
-      form.submit(); // うまくいかなければ普通に送る
-    } finally {
-      button.disabled = false;
+      if (pending.get(button) === seq) setState(kind, button, wasOn, oldCount);
     }
   });
 

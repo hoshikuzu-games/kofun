@@ -73,21 +73,20 @@ function mentionedNames(body) {
 // ---- 削除 ----
 // 投稿と、それへの返信・リポスト (の返信…) をまとめて消す。画像も消す
 async function deletePostTree(db, postId) {
-  await db.transaction(async (tx) => {
-    const rows = await tx.all(`WITH RECURSIVE t(id) AS (
-        SELECT ? UNION SELECT p.id FROM posts p JOIN t ON p.reply_to = t.id OR p.repost_of = t.id)
-      SELECT id FROM t`, [postId]);
-    const ids = JSON.stringify(rows.map((r) => r.id));
-    const inIds = '(SELECT value FROM json_each(?))';
-    const media = await tx.all(`SELECT media_id FROM post_media WHERE post_id IN ${inIds}`, [ids]);
-    for (const table of ['likes', 'bookmarks', 'notifications', 'post_media']) {
-      await tx.run(`DELETE FROM ${table} WHERE post_id IN ${inIds}`, [ids]);
-    }
-    await tx.run(`DELETE FROM posts WHERE id IN ${inIds}`, [ids]);
-    if (media.length) {
-      await tx.run(`DELETE FROM media WHERE id IN ${inIds}`, [JSON.stringify(media.map((m) => m.media_id))]);
-    }
-  });
+  const tree = `WITH RECURSIVE t(id) AS (
+    SELECT :id UNION SELECT p.id FROM posts p JOIN t ON p.reply_to = t.id OR p.repost_of = t.id)`;
+  const inTree = '(SELECT id FROM t)';
+  const a = { id: postId };
+  // 1回の通信でまとめて削除する。最後に、どこからも使われなくなった画像を消す
+  await db.batch([
+    [`${tree} DELETE FROM likes WHERE post_id IN ${inTree}`, a],
+    [`${tree} DELETE FROM bookmarks WHERE post_id IN ${inTree}`, a],
+    [`${tree} DELETE FROM notifications WHERE post_id IN ${inTree}`, a],
+    [`${tree} DELETE FROM post_media WHERE post_id IN ${inTree}`, a],
+    [`${tree} DELETE FROM posts WHERE id IN ${inTree}`, a],
+    [`DELETE FROM media WHERE id NOT IN (SELECT media_id FROM post_media)
+      AND id NOT IN (SELECT avatar_media_id FROM users WHERE avatar_media_id IS NOT NULL)`],
+  ]);
 }
 
 module.exports = { PAGE_SIZE, feedSql, page, getPost, getReplies, notify, unnotify, mentionedNames, deletePostTree };

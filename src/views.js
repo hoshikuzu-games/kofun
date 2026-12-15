@@ -66,6 +66,11 @@ const ICON_PATHS = {
   shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
   logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  reply: '<path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1 1 20 11.5z"/>',
+  repost: '<path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
+  heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
 };
 const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
 
@@ -131,7 +136,7 @@ function composer({ replyTo, placeholder = 'いまどうしてる？' } = {}) {
     <textarea name="body" maxlength="500" placeholder="${esc(placeholder)}" rows="3" data-counter></textarea>
     <div class="previews" data-previews></div>
     <div class="row">
-      <label class="attach" title="画像を添付 (4枚まで)">🖼 画像<input type="file" accept="image/*" multiple data-images hidden></label>
+      <label class="attach" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
       <span class="hint" data-count>0 / 500</span>
       <button>${replyTo ? '返信' : '投稿'}</button>
     </div>
@@ -147,9 +152,9 @@ function mediaGrid(mediaIds) {
 
 function postCard(p, me, { linkThread = true } = {}) {
   const canDelete = me && (me.id === p.user_id || me.is_admin);
-  const n = (x) => (x ? ` ${x}` : '');
+  const num = (x) => `<span class="num">${x || ''}</span>`;
   return `<article class="post" id="p${p.id}">
-    ${p.reposted_by_username ? `<div class="repost-by">↻ <a href="/u/${esc(p.reposted_by_username)}">${esc(p.reposted_by_name)}</a> がリポスト</div>` : ''}
+    ${p.reposted_by_username ? `<div class="repost-by">${icon('repost')}<a href="/u/${esc(p.reposted_by_username)}">${esc(p.reposted_by_name)}</a> がリポスト</div>` : ''}
     <div class="post-inner">
     ${avatar(p)}
     <div class="post-main">
@@ -162,17 +167,17 @@ function postCard(p, me, { linkThread = true } = {}) {
       ${p.body ? `<div class="body">${renderBody(p.body)}</div>` : ''}
       ${mediaGrid(p.media_ids)}
       <div class="actions">
-        ${linkThread ? `<a href="/posts/${p.id}" class="link" title="返信">💬${n(p.reply_count)}</a>` : `<span class="link">💬${n(p.reply_count)}</span>`}
-        <form method="post" action="/posts/${p.id}/repost" class="inline">
-          <button class="link ${p.reposted ? 'reposted' : ''}" title="リポスト">↻${n(p.repost_count)}</button>
+        <a href="/posts/${p.id}" class="act act-reply" title="返信">${icon('reply')}${num(p.reply_count)}</a>
+        <form method="post" action="/posts/${p.id}/repost" class="inline" data-toggle="repost">
+          <button class="act act-repost${p.reposted ? ' on' : ''}" title="リポスト" aria-pressed="${p.reposted ? 'true' : 'false'}">${icon('repost')}${num(p.repost_count)}</button>
         </form>
-        <form method="post" action="/posts/${p.id}/like" class="inline">
-          <button class="link ${p.liked ? 'liked' : ''}" title="いいね">${p.liked ? '♥' : '♡'}${n(p.like_count)}</button>
+        <form method="post" action="/posts/${p.id}/like" class="inline" data-toggle="like">
+          <button class="act act-like${p.liked ? ' on' : ''}" title="いいね" aria-pressed="${p.liked ? 'true' : 'false'}">${icon('heart')}${num(p.like_count)}</button>
         </form>
-        <form method="post" action="/posts/${p.id}/bookmark" class="inline">
-          <button class="link ${p.bookmarked ? 'bookmarked' : ''}" title="ブックマーク">${p.bookmarked ? '★' : '☆'}</button>
+        <form method="post" action="/posts/${p.id}/bookmark" class="inline" data-toggle="bookmark">
+          <button class="act act-bookmark${p.bookmarked ? ' on' : ''}" title="ブックマーク" aria-pressed="${p.bookmarked ? 'true' : 'false'}">${icon('bookmark')}</button>
         </form>
-        ${canDelete ? `<form method="post" action="/posts/${p.id}/delete" class="inline" data-confirm="この投稿を削除しますか？"><button class="link danger">削除</button></form>` : ''}
+        ${canDelete ? `<form method="post" action="/posts/${p.id}/delete" class="inline" data-confirm="この投稿を削除しますか？"><button class="act act-delete" title="削除">${icon('trash')}</button></form>` : '<span class="act-spacer"></span>'}
       </div>
     </div>
     </div>
@@ -187,7 +192,7 @@ function postList(posts, me, moreHref, empty = 'まだ投稿がありません�
 
 function followButton(user, me) {
   if (!me || user.id === me.id) return '';
-  return `<form method="post" action="/u/${esc(user.username)}/follow" class="inline">
+  return `<form method="post" action="/u/${esc(user.username)}/follow" class="inline" data-toggle="follow">
     <button class="${user.following ? 'secondary' : ''}">${user.following ? 'フォロー中' : 'フォロー'}</button></form>`;
 }
 

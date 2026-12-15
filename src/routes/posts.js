@@ -1,6 +1,6 @@
 // タイムライン・投稿・返信・いいね・リポスト・ブックマーク・検索・画像
 const feed = require('../feed');
-const { parseImages, saveMedia } = require('../media');
+const { parseImages } = require('../media');
 
 module.exports = (app, { db, v, flash, render, notFound, respondToggle }) => {
   const FOLLOWING = 'AND (f.user_id = :me OR f.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :me))';
@@ -28,26 +28,28 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle }) => {
       flash(res, 'error', '投稿は 500 文字までです (文字か画像のどちらかが必要です)。');
       return res.redirect(back);
     }
-    const parent = replyTo ? await db.get('SELECT id, user_id FROM posts WHERE id = ? AND repost_of IS NULL', [replyTo]) : null;
-    if (replyTo && !parent) return notFound(req, res, '返信先の投稿');
+    if (replyTo && !(await db.get('SELECT 1 FROM posts WHERE id = ? AND repost_of IS NULL', [replyTo]))) {
+      return notFound(req, res, '返信先の投稿');
+    }
 
-    const postId = await db.transaction(async (tx) => {
-      const { lastInsertRowid: id } = await tx.run('INSERT INTO posts (user_id, reply_to, body) VALUES (?, ?, ?)', [req.me.id, replyTo, body]);
-      for (const [i, img] of images.entries()) {
-        const mediaId = await saveMedia(tx, req.me.id, img);
-        await tx.run('INSERT INTO post_media (post_id, media_id, position) VALUES (?, ?, ?)', [id, mediaId, i]);
-      }
-      // 通知: 返信先の人と、@メンションされた人
-      if (parent) await feed.notify(tx, { userId: parent.user_id, actorId: req.me.id, type: 'reply', postId: id });
-      const names = feed.mentionedNames(body);
-      if (names.length) {
-        const users = await tx.all('SELECT id FROM users WHERE is_active = 1 AND lower(username) IN (SELECT value FROM json_each(?))', [JSON.stringify(names)]);
-        for (const u of users) {
-          if (u.id !== parent?.user_id) await feed.notify(tx, { userId: u.id, actorId: req.me.id, type: 'mention', postId: id });
-        }
-      }
-      return id;
+    // 投稿・画像・通知を1回の通信でまとめて保存する
+    const a = { me: req.me.id, reply: replyTo, body, names: JSON.stringify(feed.mentionedNames(body)) };
+    const NEW = '(SELECT MAX(id) FROM posts WHERE user_id = :me)'; // 今作った投稿 (トランザクション内なので確実)
+    const stmts = [['INSERT INTO posts (user_id, reply_to, body) VALUES (:me, :reply, :body)', a]];
+    images.forEach((img, i) => {
+      stmts.push(['INSERT INTO media (user_id, mime, data) VALUES (:me, :mime, :data)', { me: a.me, mime: img.mime, data: img.data }]);
+      stmts.push([`INSERT INTO post_media (post_id, media_id, position) VALUES (${NEW}, last_insert_rowid(), :i)`, { me: a.me, i }]);
     });
+    // 通知: 返信先の人と、@メンションされた人 (返信先の人には二重に送らない)
+    stmts.push([`INSERT INTO notifications (user_id, actor_id, type, post_id)
+      SELECT user_id, :me, 'reply', ${NEW} FROM posts WHERE id = :reply AND user_id != :me`, a]);
+    stmts.push([`INSERT INTO notifications (user_id, actor_id, type, post_id)
+      SELECT id, :me, 'mention', ${NEW} FROM users
+      WHERE is_active = 1 AND id != :me AND lower(username) IN (SELECT value FROM json_each(:names))
+        AND id IS NOT (SELECT user_id FROM posts WHERE id = :reply)`, a]);
+    stmts.push([`SELECT ${NEW} AS id`, a]);
+    const results = await db.batch(stmts);
+    const postId = results[results.length - 1][0].id;
     res.redirect(replyTo ? `/posts/${replyTo}#p${postId}` : '/');
   });
 
@@ -55,8 +57,10 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle }) => {
     const id = Number.parseInt(req.params.id, 10);
     const post = await feed.getPost(db, id, req.me.id);
     if (!post) return notFound(req, res, '投稿');
-    const parent = post.reply_to ? await feed.getPost(db, post.reply_to, req.me.id) : null;
-    const replies = await feed.getReplies(db, id, req.me.id);
+    const [parent, replies] = await Promise.all([
+      post.reply_to ? feed.getPost(db, post.reply_to, req.me.id) : null,
+      feed.getReplies(db, id, req.me.id),
+    ]);
     render(req, res, '投稿', `
       ${parent ? `<div class="parent">${v.postCard(parent, req.me)}</div>` : ''}
       <div class="focus">${v.postCard(post, req.me, { linkThread: false })}
@@ -80,44 +84,59 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle }) => {
     });
   }
 
-  // ---- いいね・リポスト・ブックマーク (押すたびに ON/OFF) ----
-  const originalPost = (id) => db.get('SELECT id, user_id FROM posts WHERE id = ? AND repost_of IS NULL', [id]);
+  // ---- いいね・リポスト・ブックマーク ----
+  // ブラウザは押した後の状態 (on=1 / on=0) を送ってくる。それを1回の通信でまとめて反映する。
+  // on が無い (JavaScript 無しのフォーム) ときは今の状態を調べて反転する。
+  const TOGGLES = {
+    like: {
+      exists: 'SELECT 1 FROM likes WHERE user_id = :me AND post_id = :id',
+      on: [
+        'INSERT OR IGNORE INTO likes (user_id, post_id) SELECT :me, id FROM posts WHERE id = :id AND repost_of IS NULL',
+        "INSERT INTO notifications (user_id, actor_id, type, post_id) SELECT user_id, :me, 'like', id FROM posts WHERE id = :id AND changes() > 0 AND user_id != :me",
+      ],
+      off: [
+        'DELETE FROM likes WHERE user_id = :me AND post_id = :id',
+        "DELETE FROM notifications WHERE actor_id = :me AND type = 'like' AND post_id = :id AND is_read = 0",
+      ],
+      count: 'SELECT COUNT(*) AS n FROM likes WHERE post_id = :id',
+    },
+    repost: {
+      exists: 'SELECT 1 FROM posts WHERE user_id = :me AND repost_of = :id',
+      on: [
+        "INSERT OR IGNORE INTO posts (user_id, repost_of, body) SELECT :me, id, '' FROM posts WHERE id = :id AND repost_of IS NULL",
+        "INSERT INTO notifications (user_id, actor_id, type, post_id) SELECT user_id, :me, 'repost', id FROM posts WHERE id = :id AND changes() > 0 AND user_id != :me",
+      ],
+      off: [
+        'DELETE FROM posts WHERE user_id = :me AND repost_of = :id',
+        "DELETE FROM notifications WHERE actor_id = :me AND type = 'repost' AND post_id = :id AND is_read = 0",
+      ],
+      count: 'SELECT COUNT(*) AS n FROM posts WHERE repost_of = :id',
+    },
+    bookmark: {
+      exists: 'SELECT 1 FROM bookmarks WHERE user_id = :me AND post_id = :id',
+      on: ['INSERT OR IGNORE INTO bookmarks (user_id, post_id) SELECT :me, id FROM posts WHERE id = :id AND repost_of IS NULL'],
+      off: ['DELETE FROM bookmarks WHERE user_id = :me AND post_id = :id'],
+      count: null,
+    },
+  };
 
-  app.post('/posts/:id/like', async (req, res) => {
-    const post = await originalPost(Number.parseInt(req.params.id, 10));
-    if (!post) return notFound(req, res, '投稿');
-    const del = await db.run('DELETE FROM likes WHERE user_id = ? AND post_id = ?', [req.me.id, post.id]);
-    if (del.changes) {
-      await feed.unnotify(db, { actorId: req.me.id, type: 'like', postId: post.id });
-    } else {
-      await db.run('INSERT OR IGNORE INTO likes (user_id, post_id) VALUES (?, ?)', [req.me.id, post.id]);
-      await feed.notify(db, { userId: post.user_id, actorId: req.me.id, type: 'like', postId: post.id });
-    }
-    const { n } = await db.get('SELECT COUNT(*) AS n FROM likes WHERE post_id = ?', [post.id]);
-    respondToggle(req, res, { on: !del.changes, count: n }, `/posts/${post.id}`);
-  });
-
-  app.post('/posts/:id/repost', async (req, res) => {
-    const post = await originalPost(Number.parseInt(req.params.id, 10));
-    if (!post) return notFound(req, res, '投稿');
-    const del = await db.run('DELETE FROM posts WHERE user_id = ? AND repost_of = ?', [req.me.id, post.id]);
-    if (del.changes) {
-      await feed.unnotify(db, { actorId: req.me.id, type: 'repost', postId: post.id });
-    } else {
-      await db.run("INSERT OR IGNORE INTO posts (user_id, repost_of, body) VALUES (?, ?, '')", [req.me.id, post.id]);
-      await feed.notify(db, { userId: post.user_id, actorId: req.me.id, type: 'repost', postId: post.id });
-    }
-    const { n } = await db.get('SELECT COUNT(*) AS n FROM posts WHERE repost_of = ?', [post.id]);
-    respondToggle(req, res, { on: !del.changes, count: n }, `/posts/${post.id}`);
-  });
-
-  app.post('/posts/:id/bookmark', async (req, res) => {
-    const post = await originalPost(Number.parseInt(req.params.id, 10));
-    if (!post) return notFound(req, res, '投稿');
-    const del = await db.run('DELETE FROM bookmarks WHERE user_id = ? AND post_id = ?', [req.me.id, post.id]);
-    if (!del.changes) await db.run('INSERT OR IGNORE INTO bookmarks (user_id, post_id) VALUES (?, ?)', [req.me.id, post.id]);
-    respondToggle(req, res, { on: !del.changes }, `/posts/${post.id}`);
-  });
+  for (const [kind, t] of Object.entries(TOGGLES)) {
+    app.post(`/posts/:id/${kind}`, async (req, res) => {
+      const args = { me: req.me.id, id: Number.parseInt(req.params.id, 10) || 0 };
+      let on;
+      if (req.body.on === '1' || req.body.on === '0') on = req.body.on === '1';
+      else on = !(await db.get(t.exists, args));
+      const stmts = (on ? t.on : t.off).map((sql) => [sql, args]);
+      stmts.push(['SELECT id FROM posts WHERE id = :id AND repost_of IS NULL', args]);
+      if (t.count) stmts.push([t.count, args]);
+      const results = await db.batch(stmts);
+      const found = results[(on ? t.on : t.off).length];
+      if (!found.length) return notFound(req, res, '投稿');
+      const data = { on };
+      if (t.count) data.count = results[results.length - 1][0].n;
+      respondToggle(req, res, data, `/posts/${args.id}`);
+    });
+  }
 
   app.post('/posts/:id/delete', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);

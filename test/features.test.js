@@ -185,3 +185,27 @@ test('金のチェックマーク', async (t) => {
   assert.match((await admin('/')).text, /alice<svg class="verified"/);
   assert.match((await admin('/u/alice')).text, /<h1>alice<svg class="verified"/);
 });
+
+test('何人でも使える招待コード', async (t) => {
+  const { db, base, admin } = await world(t);
+  await admin('/admin/invites', { method: 'POST', form: { note: 'みんな用', days: '0', uses: '0' } });
+  const { code } = await db.get("SELECT code FROM invites WHERE note = 'みんな用'");
+  for (const name of ['carol', 'dave', 'erin']) {
+    const c = client(base);
+    const r = await c('/register', { method: 'POST', form: { code, username: name, display_name: name, password: 'password1' } });
+    assert.equal(r.location, '/', `${name} が登録できない`);
+  }
+  const inv = await db.get('SELECT use_count, max_uses, expires_at - unixepoch() AS left FROM invites WHERE code = ?', [code]);
+  assert.equal(inv.use_count, 3);
+  assert.equal(inv.max_uses, null);
+  assert.ok(inv.left > 50 * 365 * 86400); // 無期限
+  const page = await admin('/admin');
+  assert.match(page.text, /3人が登録: @carol @dave @erin/);
+
+  // 停止すると使えなくなるが、登録済みの人はそのまま
+  await admin(`/admin/invites/${code}/delete`, { method: 'POST' });
+  const late = client(base);
+  await late('/register', { method: 'POST', form: { code, username: 'frank', display_name: 'frank', password: 'password1' } });
+  assert.equal((await db.get("SELECT COUNT(*) n FROM users WHERE username = 'frank'")).n, 0);
+  assert.equal((await db.get("SELECT COUNT(*) n FROM users WHERE invite_code = ?", [code])).n, 3);
+});

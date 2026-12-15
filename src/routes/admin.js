@@ -4,8 +4,9 @@ const crypto = require('node:crypto');
 module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
   app.get('/admin', requireAdmin, async (req, res) => {
     const invites = await db.all(`
-      SELECT i.*, u.username AS used_username FROM invites i LEFT JOIN users u ON u.id = i.used_by
-      ORDER BY i.created_at DESC LIMIT 100`);
+      SELECT i.*,
+        (SELECT group_concat(username, ' @') FROM users u WHERE u.invite_code = i.code OR (u.invite_code IS NULL AND u.id = i.used_by)) AS used_names
+      FROM invites i ORDER BY i.created_at DESC LIMIT 100`);
     const users = await db.all(`SELECT u.*, (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND repost_of IS NULL) AS post_count
       FROM users u ORDER BY created_at ASC`);
     const now = Math.floor(Date.now() / 1000);
@@ -14,20 +15,26 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
       <section class="card">
         <h1>招待コードを発行</h1>
         <form method="post" action="/admin/invites" class="row-form">
-          <input name="note" maxlength="60" placeholder="メモ (誰に渡すか など)">
-          <select name="days"><option value="1">1日有効</option><option value="7" selected>7日有効</option><option value="30">30日有効</option></select>
+          <input name="note" maxlength="60" placeholder="メモ (どこに貼るか など)">
+          <select name="uses"><option value="0" selected>何人でも使える</option><option value="1">1人だけ</option></select>
+          <select name="days"><option value="1">1日有効</option><option value="7" selected>7日有効</option><option value="30">30日有効</option><option value="0">無期限</option></select>
           <button>発行</button>
         </form>
+        <p class="hint">「何人でも使える」コードは、有効期限まで何人でも登録できます。リンクを広めすぎないように注意してください。止めたいときは「停止」を押します。</p>
         <table class="table">
           <thead><tr><th>コード</th><th>メモ</th><th>状態</th><th></th></tr></thead>
           <tbody>${invites.map((i) => {
-            const open = !i.used_by && i.expires_at > now;
-            const state = i.used_by ? `使用済み (@${v.esc(i.used_username)})` : open ? `未使用 · ${v.formatDate(i.expires_at)} まで` : '期限切れ';
+            const full = i.max_uses !== null && i.use_count >= i.max_uses;
+            const open = !full && i.expires_at > now;
+            const limit = i.max_uses === null ? '何人でも' : `${i.max_uses}人まで`;
+            const until = i.expires_at > now + 50 * 365 * 86400 ? '無期限' : `${v.formatDate(i.expires_at)} まで`;
+            const state = open ? `有効 · ${limit} · ${until}` : full ? '使用済み' : '停止 / 期限切れ';
             const link = `${origin}/register?code=${encodeURIComponent(i.code)}`;
             return `<tr class="${open ? '' : 'muted'}">
               <td><code>${v.esc(i.code)}</code>${open ? `<br><input class="copy" readonly value="${v.esc(link)}" title="クリックでコピー">` : ''}</td>
-              <td>${v.esc(i.note)}</td><td>${state}</td>
-              <td>${!i.used_by ? `<form method="post" action="/admin/invites/${encodeURIComponent(i.code)}/delete" class="inline"><button class="link danger">取消</button></form>` : ''}</td></tr>`;
+              <td>${v.esc(i.note)}</td>
+              <td>${state}<br><span class="hint">${i.use_count}人が登録${i.used_names ? `: @${v.esc(i.used_names)}` : ''}</span></td>
+              <td>${open ? `<form method="post" action="/admin/invites/${encodeURIComponent(i.code)}/delete" class="inline" data-confirm="この招待コードを停止しますか？ (登録済みの人はそのまま使えます)"><button class="link danger">停止</button></form>` : ''}</td></tr>`;
           }).join('') || '<tr><td colspan="4" class="empty">まだありません</td></tr>'}</tbody>
         </table>
       </section>
@@ -51,16 +58,21 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
   });
 
   app.post('/admin/invites', requireAdmin, async (req, res) => {
-    const days = [1, 7, 30].includes(Number(req.body.days)) ? Number(req.body.days) : 7;
+    const days = [0, 1, 7, 30].includes(Number(req.body.days)) ? Number(req.body.days) : 7;
+    const seconds = (days || 100 * 365) * 86400; // 無期限 = 100年
+    const maxUses = String(req.body.uses) === '1' ? 1 : null;
     const note = String(req.body.note || '').trim().slice(0, 60);
     const code = auth.inviteCode();
-    await db.run('INSERT INTO invites (code, created_by, note, expires_at) VALUES (?, ?, ?, unixepoch() + ?)', [code, req.me.id, note, days * 86400]);
-    flash(res, 'ok', `招待コード ${code} を発行しました。登録リンクを相手に送ってください。`);
+    await db.run('INSERT INTO invites (code, created_by, note, expires_at, max_uses) VALUES (?, ?, ?, unixepoch() + ?, ?)',
+      [code, req.me.id, note, seconds, maxUses]);
+    flash(res, 'ok', `招待コード ${code} を発行しました。${maxUses ? '1人だけ' : '何人でも'}使えます。登録リンクを送ってください。`);
     res.redirect('/admin');
   });
 
+  // 停止: 期限を今にする (登録済みの人の記録は残す)
   app.post('/admin/invites/:code/delete', requireAdmin, async (req, res) => {
-    await db.run('DELETE FROM invites WHERE code = ? AND used_by IS NULL', [req.params.code]);
+    await db.run('UPDATE invites SET expires_at = unixepoch() WHERE code = ? AND expires_at > unixepoch()', [req.params.code]);
+    flash(res, 'ok', '招待コードを停止しました。');
     res.redirect('/admin');
   });
 

@@ -1,6 +1,6 @@
 // プロフィール・フォロー・メンバー一覧・設定
 const feed = require('../feed');
-const { decodeImage, saveMedia } = require('../media');
+const { decodeImage } = require('../media');
 
 module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie, respondToggle }) => {
   const USER_COLS = `u.*,
@@ -71,17 +71,23 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
   }
 
   app.post('/u/:username/follow', async (req, res) => {
-    const user = await db.get('SELECT id, username FROM users WHERE username = ? AND is_active = 1', [req.params.username]);
+    const args = { me: req.me.id, name: req.params.username };
+    const target = '(SELECT id FROM users WHERE username = :name AND is_active = 1 AND id != :me)';
+    let on;
+    if (req.body.on === '1' || req.body.on === '0') on = req.body.on === '1';
+    else on = !(await db.get(`SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = ${target}`, args));
+    const stmts = on ? [
+      [`INSERT OR IGNORE INTO follows (follower_id, followee_id) SELECT :me, id FROM users WHERE id = ${target}`, args],
+      [`INSERT INTO notifications (user_id, actor_id, type) SELECT id, :me, 'follow' FROM users WHERE id = ${target} AND changes() > 0`, args],
+    ] : [
+      [`DELETE FROM follows WHERE follower_id = :me AND followee_id = ${target}`, args],
+      [`DELETE FROM notifications WHERE actor_id = :me AND type = 'follow' AND is_read = 0 AND user_id = ${target}`, args],
+    ];
+    stmts.push([`SELECT username FROM users WHERE id = ${target}`, args]);
+    const results = await db.batch(stmts);
+    const user = results[results.length - 1][0];
     if (!user) return notFound(req, res, 'ユーザー');
-    if (user.id === req.me.id) return res.redirect(`/u/${user.username}`);
-    const del = await db.run('DELETE FROM follows WHERE follower_id = ? AND followee_id = ?', [req.me.id, user.id]);
-    if (del.changes) {
-      await feed.unnotify(db, { actorId: req.me.id, type: 'follow', userId: user.id });
-    } else {
-      await db.run('INSERT OR IGNORE INTO follows (follower_id, followee_id) VALUES (?, ?)', [req.me.id, user.id]);
-      await feed.notify(db, { userId: user.id, actorId: req.me.id, type: 'follow' });
-    }
-    respondToggle(req, res, { on: !del.changes }, `/u/${user.username}`);
+    respondToggle(req, res, { on }, `/u/${user.username}`);
   });
 
   app.get('/members', async (req, res) => {
@@ -123,15 +129,23 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       </section>`);
   });
 
-  const replaceAvatar = async (userId, oldMediaId, newMediaId) => {
-    await db.run('UPDATE users SET avatar_media_id = ? WHERE id = ?', [newMediaId, userId]);
-    if (oldMediaId) await db.run('DELETE FROM media WHERE id = ?', [oldMediaId]);
+  // アイコンの差し替え (保存・付け替え・古い画像の削除を1回でまとめて行う)
+  const replaceAvatar = async (userId, oldMediaId, img) => {
+    const stmts = [];
+    if (img) {
+      stmts.push(['INSERT INTO media (user_id, mime, data) VALUES (?, ?, ?)', [userId, img.mime, img.data]]);
+      stmts.push(['UPDATE users SET avatar_media_id = last_insert_rowid() WHERE id = ?', [userId]]);
+    } else {
+      stmts.push(['UPDATE users SET avatar_media_id = NULL WHERE id = ?', [userId]]);
+    }
+    if (oldMediaId) stmts.push(['DELETE FROM media WHERE id = ?', [oldMediaId]]);
+    await db.batch(stmts);
   };
 
   app.post('/settings/avatar', async (req, res) => {
     const img = decodeImage(req.body.avatar);
     if (!img) { flash(res, 'error', '画像を読み込めませんでした。'); return res.redirect('/settings'); }
-    await replaceAvatar(req.me.id, req.me.avatar_media_id, await saveMedia(db, req.me.id, img));
+    await replaceAvatar(req.me.id, req.me.avatar_media_id, img);
     flash(res, 'ok', 'アイコンを変更しました。');
     res.redirect('/settings');
   });

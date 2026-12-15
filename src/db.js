@@ -101,6 +101,9 @@ const COLUMNS = [
   ['users', 'avatar_media_id', 'INTEGER REFERENCES media(id)'],
   ['posts', 'repost_of', 'INTEGER REFERENCES posts(id)'],
   ['users', 'verified', 'INTEGER NOT NULL DEFAULT 0'], // 金のチェックマーク
+  ['invites', 'max_uses', 'INTEGER'], // 招待コードを使える人数 (NULL = 何人でも)
+  ['invites', 'use_count', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'invite_code', 'TEXT'], // 登録に使った招待コード
 ];
 
 const plain = (row) => (row ? { ...row } : null);
@@ -132,6 +135,9 @@ async function openDb(url = process.env.DATABASE_URL) {
       await client.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
       // チェックマークを追加したときは、管理者に最初から付けておく
       if (column === 'verified') await client.execute('UPDATE users SET verified = 1 WHERE is_admin = 1');
+      // 以前の招待コードは1人用だった
+      if (column === 'max_uses') await client.execute('UPDATE invites SET max_uses = 1');
+      if (column === 'use_count') await client.execute('UPDATE invites SET use_count = 1 WHERE used_by IS NOT NULL');
     }
   }
   // リポストは posts の1行 (本文なし・repost_of あり) として持つ。同じ投稿は1人1回まで
@@ -152,6 +158,12 @@ async function openDb(url = process.env.DATABASE_URL) {
     } finally {
       tx.close();
     }
+  };
+  // 複数の SQL を1回の通信でまとめて実行する (1つのトランザクション)。各文の行を配列で返す
+  // Turso は1回の通信ごとに遅延があるので、続けて実行するものはなるべくこれでまとめる
+  db.batch = async (stmts) => {
+    const results = await client.batch(stmts.map(([sql, args = []]) => ({ sql, args })), 'write');
+    return results.map((r) => r.rows.map(plain));
   };
   db.close = () => client.close();
   return db;
