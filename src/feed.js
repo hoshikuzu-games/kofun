@@ -78,7 +78,7 @@ async function unnotify(db, { actorId, type, postId = null, userId = null }) {
 
 function mentionedNames(body) {
   const names = new Set();
-  for (const m of String(body).matchAll(/(^|[^\w/&])@([\p{L}\p{M}\p{N}_]{2,20})/gu)) names.add(m[2].normalize('NFKC').toLowerCase());
+  for (const m of String(body).matchAll(/(^|[^\w/&])@([\p{L}\p{M}\p{N}_]{1,20})/gu)) names.add(m[2].normalize('NFKC').toLowerCase());
   return [...names];
 }
 

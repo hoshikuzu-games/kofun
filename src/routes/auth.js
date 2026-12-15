@@ -46,7 +46,7 @@ module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, fl
         <h1>招待コードで登録</h1>
         <form method="post" action="/register" class="stack">
           <label>招待コード<input name="code" value="${v.esc(req.query.code || '')}" required autocomplete="off" placeholder="XXXX-XXXX-XXXX"></label>
-          <label>ユーザー名 <span class="hint">(どの言語の文字・数字・_ が使えます。2〜20文字)</span><input name="username" pattern="[\p{L}\p{M}\p{N}_]{2,20}" minlength="2" maxlength="20" required autocomplete="username"></label>
+          <label>ユーザー名 <span class="hint">(どの言語の文字・数字・_ が使えます。1〜20文字)</span><input name="username" pattern="[\p{L}\p{M}\p{N}_]{1,20}" minlength="1" maxlength="20" required autocomplete="username"></label>
           <label>表示名<input name="display_name" maxlength="40" required></label>
           <label>パスワード <span class="hint">(8文字以上)</span><input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
           <button>登録する</button>
@@ -61,7 +61,7 @@ module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, fl
     const password = String(req.body.password || '');
     const back = (msg) => { flash(res, 'error', msg); res.redirect(`/register?code=${encodeURIComponent(code)}`); };
 
-    if (!USERNAME_RE.test(username)) return back('ユーザー名は、文字・数字・_ で 2〜20 文字にしてください。');
+    if (!USERNAME_RE.test(username)) return back('ユーザー名は、文字・数字・_ で 1〜20 文字にしてください。');
     if (!displayName) return back('表示名を入力してください。');
     if (password.length < 8) return back('パスワードは 8 文字以上にしてください。');
 

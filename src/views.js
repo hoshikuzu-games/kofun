@@ -21,7 +21,7 @@ function esc(value) {
 }
 
 // 本文: エスケープしてから URL・@メンション・#ハッシュタグ をリンクにする (1回の走査で処理)
-const TOKEN_RE = /(https?:\/\/[^\s<]+)|(^|[^\w/&])@([\p{L}\p{M}\p{N}_]{2,20})|(^|[^\w/&])([#＃])([\p{L}\p{N}_]{1,50})/gu;
+const TOKEN_RE = /(https?:\/\/[^\s<]+)|(^|[^\w/&])@([\p{L}\p{M}\p{N}_]{1,20})|(^|[^\w/&])([#＃])([\p{L}\p{N}_]{1,50})/gu;
 function renderBody(text) {
   return esc(text).replace(TOKEN_RE, (m, url, p1, name, p2, hash, tag) => {
     if (url) return `<a href="${url}" target="_blank" rel="noopener noreferrer nofollow">${url}</a>`;

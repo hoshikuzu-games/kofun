@@ -11,8 +11,8 @@ module.exports = (app, { db, v, auth, flash, render, USERNAME_RE, normalizeUsern
         <p class="hint">同じ人が、用途ごとにアカウントを分けられます (最大 ${MAX_ACCOUNTS} つ。いま ${total} つ)。追加したアカウントは、メニューからパスワードなしで切り替えられます。</p>
         ${total >= MAX_ACCOUNTS ? '<p class="empty">これ以上は追加できません。</p>' : `
         <form method="post" action="/accounts" class="stack">
-          <label>ユーザー名 <span class="hint">(どの言語の文字・数字・_ が使えます。2〜20文字)</span>
-            <input name="username" pattern="[\\p{L}\\p{M}\\p{N}_]{2,20}" minlength="2" maxlength="20" required autocomplete="off"></label>
+          <label>ユーザー名 <span class="hint">(どの言語の文字・数字・_ が使えます。1〜20文字)</span>
+            <input name="username" pattern="[\\p{L}\\p{M}\\p{N}_]{1,20}" minlength="1" maxlength="20" required autocomplete="off"></label>
           <label>表示名<input name="display_name" maxlength="40" required></label>
           <label>パスワード <span class="hint">(8文字以上。このアカウントに直接ログインするときに使います)</span>
             <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
@@ -26,7 +26,7 @@ module.exports = (app, { db, v, auth, flash, render, USERNAME_RE, normalizeUsern
     const displayName = String(req.body.display_name || '').trim().slice(0, 40);
     const password = String(req.body.password || '');
     const back = (msg) => { flash(res, 'error', msg); res.redirect('/accounts/new'); };
-    if (!USERNAME_RE.test(username)) return back('ユーザー名は、文字・数字・_ で 2〜20 文字にしてください。');
+    if (!USERNAME_RE.test(username)) return back('ユーザー名は、文字・数字・_ で 1〜20 文字にしてください。');
     if (!displayName) return back('表示名を入力してください。');
     if (password.length < 8) return back('パスワードは 8 文字以上にしてください。');
 

@@ -658,7 +658,8 @@ test('ユーザー名はどの言語でも使える', async (t) => {
   assert.equal((await reg('привет')).r.location.startsWith('/register'), true); // 大文字小文字だけ違うのも不可
   assert.equal((await reg('ａｂｃ')).r.location, '/'); // 全角英数字は半角になる
   assert.ok(await db.get("SELECT 1 FROM users WHERE username = 'abc'"));
-  assert.equal((await reg('a')).r.location.startsWith('/register'), true); // 1文字は短すぎる
+  assert.equal((await reg('あ')).r.location.startsWith('/register'), false); // 1文字もOK
+  assert.equal((await reg('')).r.location.startsWith('/register'), true); // 空は不可
   assert.equal((await reg('a b')).r.location.startsWith('/register'), true); // 空白などは不可
   assert.equal((await reg('x😀y')).r.location.startsWith('/register'), true); // 絵文字は不可
 

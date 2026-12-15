@@ -4,8 +4,8 @@ const auth = require('./auth');
 const v = require('./views');
 const { createSpaces } = require('./spaces');
 
-// ユーザー名 (ID): どの言語の文字・数字・_ が使える (2〜20文字)
-const USERNAME_RE = /^[\p{L}\p{M}\p{N}_]{2,20}$/u;
+// ユーザー名 (ID): どの言語の文字・数字・_ が使える (1〜20文字)
+const USERNAME_RE = /^[\p{L}\p{M}\p{N}_]{1,20}$/u;
 // 全角英数字などを半角に揃え (NFKC)、英語以外の大文字も小文字にする (英語の大文字小文字は表示のため残す)
 const normalizeUsername = (s) => String(s || '').normalize('NFKC').trim().replace(/[^\x00-\x7f]/g, (c) => c.toLowerCase());
 const COOKIE = 'kofun_session';
