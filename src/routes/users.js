@@ -79,7 +79,8 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     const user = await findUser(req);
     if (!user) return notFound(req, res, 'ユーザー');
     const base = `/u/${encodeURIComponent(user.username)}`;
-    const tab = ['replies', 'media', 'likes'].includes(req.query.tab) ? req.query.tab : 'posts';
+    const mine = user.id === req.me.id; // いいね欄は本人だけ
+    const tab = ['replies', 'media', ...(mine ? ['likes'] : [])].includes(req.query.tab) ? req.query.tab : 'posts';
     const opts = {
       posts: { where: 'AND f.user_id = :uid AND f.reply_to IS NULL', baseHref: base },
       replies: { where: 'AND f.user_id = :uid', baseHref: `${base}?tab=replies` },
@@ -92,7 +93,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     const { posts, moreHref } = await feed.page(db, req, { ...opts, params: { uid: user.id }, mute: false });
     render(req, res, user.display_name, `
       ${profileHeader(user, req.me)}
-      ${v.tabs([['posts', '投稿', base], ['replies', '返信も表示', `${base}?tab=replies`], ['media', 'メディア', `${base}?tab=media`], ['likes', 'いいね', `${base}?tab=likes`]], tab)}
+      ${v.tabs([['posts', '投稿', base], ['replies', '返信も表示', `${base}?tab=replies`], ['media', 'メディア', `${base}?tab=media`], ...(mine ? [['likes', 'いいね', `${base}?tab=likes`]] : [])], tab)}
       <section class="timeline">${v.postList(posts, req.me, moreHref)}</section>`);
   });
 

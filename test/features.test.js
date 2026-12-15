@@ -996,3 +996,16 @@ test('ヘッダー画像: 設定すると、プロフィールに出る。投稿
   assert.equal((await db.get("SELECT header_media_id h FROM users WHERE username = 'alice'")).h, null);
   assert.equal((await db.get('SELECT COUNT(*) n FROM media')).n, 0);
 });
+
+test('プロフィールのいいね欄は本人だけが見られる', async (t) => {
+  const { db, alice, bob } = await world(t);
+  await bob('/posts', { method: 'POST', form: { body: 'bobの投稿' } });
+  const post = await db.get("SELECT id FROM posts WHERE body = 'bobの投稿'");
+  await alice(`/posts/${post.id}/like`, { method: 'POST', form: { on: '1' }, headers: FETCH });
+  const mine = (await alice('/u/alice?tab=likes')).text;
+  assert.match(mine, /tab=likes/);
+  assert.match(mine, /bobの投稿/);
+  const others = (await bob('/u/alice?tab=likes')).text;
+  assert.doesNotMatch(others, /tab=likes/);
+  assert.doesNotMatch(others, /bobの投稿/); // いいねした投稿は出ず、通常の投稿タブになる
+});
