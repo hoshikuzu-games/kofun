@@ -11,7 +11,8 @@
 
 ## 必要なもの
 
-- Node.js 22.13 以上 (データベースは Node 標準の SQLite を使うので、別途インストール不要)
+- Node.js 20 以上
+- データベースは手元では `data/kofun.db` (SQLite) を自動で作ります。本番では [Turso](https://turso.tech) (SQLite 互換・無料枠あり) を使います
 
 ## はじめ方
 
@@ -32,15 +33,40 @@ npm start                                                     # http://localhost
 | 変数 | 既定値 | 説明 |
 | --- | --- | --- |
 | `PORT` | `3000` | 待ち受けポート |
-| `DB_PATH` | `data/kofun.db` | データベースファイルの場所 |
+| `DATABASE_URL` | `file:data/kofun.db` | データベースの場所。Turso なら `libsql://...` |
+| `DATABASE_AUTH_TOKEN` | | Turso のトークン |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | | ユーザーが0人のとき、起動時にこの管理者を作る |
 | `SITE_NAME` | `kofun` | 画面に表示するサイト名 |
 | `NODE_ENV` | | `production` にすると Cookie に `Secure` が付きます (HTTPS で公開するときは必ず設定) |
 | `TRUST_PROXY` | | リバースプロキシの後ろで動かすとき `1` などを設定 (ログイン失敗の回数制限を正しい IP で数えるため) |
 
-## インターネットに公開するとき
+## 無料で公開する (Render + Turso)
 
-- 必ず HTTPS で公開し、`NODE_ENV=production` を設定してください
-- データは `data/kofun.db` 1ファイルにすべて入っています。定期的にバックアップしてください
+Render の無料プランはサーバーのファイルが再起動のたびに消えるので、データは Turso に置きます。どちらもクレジットカードなしで始められます。
+
+### 1. Turso でデータベースを作る
+
+1. https://turso.tech で GitHub アカウントでサインアップ
+2. ダッシュボードで **Create Database** (名前は `kofun` など、リージョンは Tokyo があれば Tokyo)
+3. データベースの画面で次の2つを控える
+   - **URL** (`libsql://kofun-xxxx.turso.io` の形)
+   - **Create Token** で作ったトークン
+
+### 2. Render でサーバーを作る
+
+1. https://render.com で GitHub アカウントでサインアップ
+2. **New → Blueprint** を選び、このリポジトリ (`hoshikuzu-games/kofun`) を選ぶ
+3. 入力を求められる4項目を入れて **Apply**
+   - `DATABASE_URL`: Turso の URL
+   - `DATABASE_AUTH_TOKEN`: Turso のトークン
+   - `ADMIN_USERNAME`: 自分のユーザー名 (英数字と _)
+   - `ADMIN_PASSWORD`: 自分のパスワード (8文字以上)
+4. 数分待つと `https://kofun-xxxx.onrender.com` のような URL が出ます。これが SNS のリンクです
+
+### 無料プランの注意
+
+- 15分アクセスがないとサーバーが眠り、次に開いたとき起動に 1分ほどかかります (データは Turso にあるので消えません)
+- 公開は HTTPS で自動的に行われます
 
 ## テスト
 

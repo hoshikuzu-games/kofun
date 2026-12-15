@@ -5,9 +5,9 @@ const { createApp } = require('../src/app');
 const { hashPassword } = require('../src/auth');
 
 async function setup() {
-  const db = openDb(':memory:');
-  db.prepare('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)')
-    .run('admin', '管理人', hashPassword('adminpass'));
+  const db = await openDb(':memory:');
+  await db.run('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)',
+    ['admin', '管理人', hashPassword('adminpass')]);
   const server = createApp(db).listen(0);
   await new Promise((r) => server.once('listening', r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -47,14 +47,14 @@ test('招待制SNSの基本フロー', async (t) => {
 
   // 招待コードなしでは登録できない
   await guest('/register', { method: 'POST', form: { code: 'NOPE-NOPE-NOPE', username: 'alice', display_name: 'Alice', password: 'password1' } });
-  assert.equal(db.prepare("SELECT COUNT(*) n FROM users WHERE username='alice'").get().n, 0);
+  assert.equal((await db.get("SELECT COUNT(*) n FROM users WHERE username='alice'")).n, 0);
 
   // 管理者でログインし招待コード発行
   const admin = client(base);
   let r = await admin('/login', { method: 'POST', form: { username: 'admin', password: 'adminpass' } });
   assert.equal(r.location, '/');
   await admin('/admin/invites', { method: 'POST', form: { note: 'Aliceへ', days: '7' } });
-  const { code } = db.prepare('SELECT code FROM invites').get();
+  const { code } = await db.get('SELECT code FROM invites');
 
   // 招待コードで登録
   const alice = client(base);
@@ -64,7 +64,7 @@ test('招待制SNSの基本フロー', async (t) => {
   // 同じコードは2回使えない
   const bob = client(base);
   await bob('/register', { method: 'POST', form: { code, username: 'bob', display_name: 'Bob', password: 'password1' } });
-  assert.equal(db.prepare("SELECT COUNT(*) n FROM users WHERE username='bob'").get().n, 0);
+  assert.equal((await db.get("SELECT COUNT(*) n FROM users WHERE username='bob'")).n, 0);
 
   // 投稿 → タイムラインに出る (HTML はエスケープされる)
   await alice('/posts', { method: 'POST', form: { body: 'こんにちは <script>x</script> @admin' } });
@@ -73,7 +73,7 @@ test('招待制SNSの基本フロー', async (t) => {
   assert.match(r.text, /<a href="\/u\/admin">@admin<\/a>/);
 
   // いいね・返信
-  const postId = db.prepare('SELECT id FROM posts').get().id;
+  const postId = (await db.get('SELECT id FROM posts')).id;
   await admin(`/posts/${postId}/like`, { method: 'POST' });
   await admin('/posts', { method: 'POST', form: { body: 'ようこそ！', reply_to: String(postId) } });
   r = await alice(`/posts/${postId}`);
@@ -81,15 +81,21 @@ test('招待制SNSの基本フロー', async (t) => {
   assert.match(r.text, /♡ 1/);
 
   // 他人の投稿は消せない
-  const replyId = db.prepare('SELECT id FROM posts WHERE reply_to IS NOT NULL').get().id;
+  const replyId = (await db.get('SELECT id FROM posts WHERE reply_to IS NOT NULL')).id;
   r = await alice(`/posts/${replyId}/delete`, { method: 'POST' });
   assert.equal(r.status, 404);
+
+  // 元の投稿を消すと返信もいいねも一緒に消える
+  r = await alice(`/posts/${postId}/delete`, { method: 'POST' });
+  assert.equal(r.location, '/');
+  assert.equal((await db.get('SELECT COUNT(*) n FROM posts')).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM likes')).n, 0);
 
   // 一般ユーザーは管理画面に入れない
   assert.equal((await alice('/admin')).status, 404);
 
   // 利用停止すると即ログアウト
-  const aliceId = db.prepare("SELECT id FROM users WHERE username='alice'").get().id;
+  const aliceId = (await db.get("SELECT id FROM users WHERE username='alice'")).id;
   await admin(`/admin/users/${aliceId}/toggle`, { method: 'POST' });
   assert.equal((await alice('/')).location, '/login');
 });

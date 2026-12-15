@@ -32,19 +32,19 @@ function inviteCode() {
   return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
 }
 
-function createSession(db, userId) {
+async function createSession(db, userId) {
   const token = randomToken();
   const expires = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400;
-  db.prepare('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)').run(token, userId, expires);
+  await db.run('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)', [token, userId, expires]);
   return { token, maxAgeMs: SESSION_DAYS * 86400 * 1000 };
 }
 
-function userFromSession(db, token) {
+async function userFromSession(db, token) {
   if (!token) return null;
-  return db.prepare(`
+  return db.get(`
     SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token = ? AND s.expires_at > unixepoch() AND u.is_active = 1
-  `).get(token) || null;
+  `, [token]);
 }
 
 module.exports = { hashPassword, verifyPassword, DUMMY_HASH, randomToken, inviteCode, createSession, userFromSession };

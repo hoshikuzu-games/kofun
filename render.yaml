@@ -1,0 +1,25 @@
+# Render の Blueprint (Dashboard → New → Blueprint でこのリポジトリを選ぶ)
+services:
+  - type: web
+    name: kofun
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: NODE_VERSION
+        value: "22"
+      # 以下はデプロイ時に Render の画面で入力する
+      - key: DATABASE_URL          # Turso の URL (libsql://...)
+        sync: false
+      - key: DATABASE_AUTH_TOKEN   # Turso のトークン
+        sync: false
+      - key: ADMIN_USERNAME        # 最初の管理者 (ユーザーが0人のときだけ使われる)
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

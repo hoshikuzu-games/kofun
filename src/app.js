@@ -24,15 +24,28 @@ function parseCookies(header = '') {
   const out = {};
   for (const part of header.split(';')) {
     const i = part.indexOf('=');
-    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0) {
+      try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch { /* 壊れた Cookie は無視 */ }
+    }
   }
   return out;
+}
+
+// 「いいね」後に元のページへ戻る。同じサイト内のパスだけを許可する
+function safeBack(req, fallback) {
+  const ref = req.get('referer');
+  if (!ref) return fallback;
+  try {
+    const u = new URL(ref);
+    if (u.host !== req.get('host')) return fallback;
+    return u.pathname + u.search;
+  } catch { return fallback; }
 }
 
 function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' } = {}) {
   const app = express();
   app.disable('x-powered-by');
-  if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
+  if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
 
   // ---- 共通ミドルウェア ----
   app.use((req, res, next) => {
@@ -45,8 +58,10 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
     });
     next();
   });
+  app.get('/healthz', (req, res) => res.send('ok'));
   app.use(express.static(path.join(__dirname, '..', 'public'), { index: false }));
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
+  app.use((req, res, next) => { req.body ??= {}; next(); });
 
   // CSRF 対策: 別サイトからの POST は拒否 (Cookie の SameSite=Lax と二重)
   app.use((req, res, next) => {
@@ -63,9 +78,9 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
   });
 
   // セッション → req.me
-  app.use((req, res, next) => {
+  app.use(async (req, res, next) => {
     req.cookies = parseCookies(req.headers.cookie);
-    req.me = auth.userFromSession(db, req.cookies[COOKIE]);
+    req.me = await auth.userFromSession(db, req.cookies[COOKIE]);
     // フラッシュメッセージ (1回だけ表示)
     if (req.cookies.kofun_flash) {
       try { req.flash = JSON.parse(req.cookies.kofun_flash); } catch { /* ignore */ }
@@ -83,8 +98,8 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
   const requireLogin = (req, res, next) => (req.me ? next() : res.redirect('/login'));
   const requireAdmin = (req, res, next) => (req.me?.is_admin ? next() : res.status(404).send('Not Found'));
 
-  const setSessionCookie = (res, userId) => {
-    const s = auth.createSession(db, userId);
+  const setSessionCookie = async (res, userId) => {
+    const s = await auth.createSession(db, userId);
     res.cookie(COOKIE, s.token, { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: s.maxAgeMs });
   };
 
@@ -117,14 +132,14 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
       </section>`);
   });
 
-  app.post('/login', (req, res) => {
+  app.post('/login', async (req, res) => {
     const ip = req.ip;
     if (tooMany(ip)) {
       flash(res, 'error', 'ログインの失敗が多すぎます。しばらくしてからお試しください。');
       return res.redirect('/login');
     }
     const { username = '', password = '' } = req.body;
-    const user = db.prepare('SELECT * FROM users WHERE username = ?').get(String(username));
+    const user = await db.get('SELECT * FROM users WHERE username = ?', [String(username)]);
     const ok = auth.verifyPassword(String(password), user ? user.password_hash : auth.DUMMY_HASH);
     if (!user || !ok || !user.is_active) {
       recordFailure(ip);
@@ -132,12 +147,12 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
       return res.redirect('/login');
     }
     failures.delete(ip);
-    setSessionCookie(res, user.id);
+    await setSessionCookie(res, user.id);
     res.redirect('/');
   });
 
-  app.post('/logout', (req, res) => {
-    if (req.cookies[COOKIE]) db.prepare('DELETE FROM sessions WHERE token = ?').run(req.cookies[COOKIE]);
+  app.post('/logout', async (req, res) => {
+    if (req.cookies[COOKIE]) await db.run('DELETE FROM sessions WHERE token = ?', [req.cookies[COOKIE]]);
     res.clearCookie(COOKIE);
     res.redirect('/login');
   });
@@ -157,7 +172,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
       </section>`);
   });
 
-  app.post('/register', (req, res) => {
+  app.post('/register', async (req, res) => {
     const code = String(req.body.code || '').trim().toUpperCase();
     const username = String(req.body.username || '').trim();
     const displayName = String(req.body.display_name || '').trim().slice(0, 40);
@@ -169,67 +184,63 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
     if (!displayName) return back('表示名を入力してください。');
     if (password.length < 8) return back('パスワードは 8 文字以上にしてください。');
 
-    db.exec('BEGIN IMMEDIATE');
-    try {
-      const invite = db.prepare('SELECT * FROM invites WHERE code = ? AND used_by IS NULL AND expires_at > unixepoch()').get(code);
-      if (!invite) {
-        db.exec('ROLLBACK');
-        recordFailure(req.ip);
-        return back('招待コードが無効か、期限切れか、使用済みです。');
-      }
-      if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) {
-        db.exec('ROLLBACK');
-        return back('そのユーザー名はすでに使われています。');
-      }
-      const { lastInsertRowid } = db.prepare('INSERT INTO users (username, display_name, password_hash) VALUES (?, ?, ?)')
-        .run(username, displayName, auth.hashPassword(password));
-      db.prepare('UPDATE invites SET used_by = ? WHERE code = ?').run(lastInsertRowid, code);
-      db.exec('COMMIT');
-      setSessionCookie(res, Number(lastInsertRowid));
-      flash(res, 'ok', `ようこそ、${displayName} さん！`);
-      res.redirect('/');
-    } catch (e) {
-      db.exec('ROLLBACK');
-      throw e;
+    const passwordHash = auth.hashPassword(password);
+    const result = await db.transaction(async (tx) => {
+      const invite = await tx.get('SELECT 1 FROM invites WHERE code = ? AND used_by IS NULL AND expires_at > unixepoch()', [code]);
+      if (!invite) return { error: 'invite' };
+      if (await tx.get('SELECT 1 FROM users WHERE username = ?', [username])) return { error: 'taken' };
+      const { lastInsertRowid } = await tx.run('INSERT INTO users (username, display_name, password_hash) VALUES (?, ?, ?)', [username, displayName, passwordHash]);
+      await tx.run('UPDATE invites SET used_by = ? WHERE code = ?', [lastInsertRowid, code]);
+      return { userId: lastInsertRowid };
+    });
+    if (result.error === 'invite') {
+      recordFailure(req.ip);
+      return back('招待コードが無効か、期限切れか、使用済みです。');
     }
+    if (result.error === 'taken') return back('そのユーザー名はすでに使われています。');
+    await setSessionCookie(res, result.userId);
+    flash(res, 'ok', `ようこそ、${displayName} さん！`);
+    res.redirect('/');
   });
 
   // ---- ここから下はログイン必須 (メンバー以外には何も見せない) ----
   app.use(requireLogin);
 
-  const pageOf = (whereSql, params, req, baseHref) => {
+  const pageOf = async (whereSql, params, req, baseHref) => {
     const before = Number.parseInt(req.query.before, 10);
-    const rows = db.prepare(`${POST_SELECT} ${whereSql} ${before ? 'AND p.id < :before' : ''}
-      ORDER BY p.id DESC LIMIT ${PAGE_SIZE + 1}`).all({ me: req.me.id, ...params, ...(before ? { before } : {}) });
+    const rows = await db.all(`${POST_SELECT} ${whereSql} ${before ? 'AND p.id < :before' : ''}
+      ORDER BY p.id DESC LIMIT ${PAGE_SIZE + 1}`, { me: req.me.id, ...params, ...(before ? { before } : {}) });
     const more = rows.length > PAGE_SIZE;
     const posts = rows.slice(0, PAGE_SIZE);
     const sep = baseHref.includes('?') ? '&' : '?';
     return { posts, moreHref: more ? `${baseHref}${sep}before=${posts[posts.length - 1].id}` : null };
   };
 
-  app.get('/', (req, res) => {
-    const { posts, moreHref } = pageOf('', {}, req, '/');
+  const getPost = (id, me) => db.get(`${POST_SELECT} AND p.id = :id`, { me, id });
+
+  app.get('/', async (req, res) => {
+    const { posts, moreHref } = await pageOf('', {}, req, '/');
     render(req, res, 'ホーム', `${v.composer()}<section class="timeline">${v.postList(posts, req.me, moreHref)}</section>`);
   });
 
-  app.post('/posts', (req, res) => {
+  app.post('/posts', async (req, res) => {
     const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
     const replyTo = Number.parseInt(req.body.reply_to, 10) || null;
     if (!body || [...body].length > 500) {
       flash(res, 'error', '投稿は 1〜500 文字にしてください。');
       return res.redirect(replyTo ? `/posts/${replyTo}` : '/');
     }
-    if (replyTo && !db.prepare('SELECT 1 FROM posts WHERE id = ?').get(replyTo)) return res.status(404).send('Not Found');
-    db.prepare('INSERT INTO posts (user_id, reply_to, body) VALUES (?, ?, ?)').run(req.me.id, replyTo, body);
+    if (replyTo && !(await db.get('SELECT 1 FROM posts WHERE id = ?', [replyTo]))) return res.status(404).send('Not Found');
+    await db.run('INSERT INTO posts (user_id, reply_to, body) VALUES (?, ?, ?)', [req.me.id, replyTo, body]);
     res.redirect(replyTo ? `/posts/${replyTo}` : '/');
   });
 
-  app.get('/posts/:id', (req, res) => {
+  app.get('/posts/:id', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
-    const post = db.prepare(`${POST_SELECT} AND p.id = :id`).get({ me: req.me.id, id });
+    const post = await getPost(id, req.me.id);
     if (!post) return render(req, res, '見つかりません', '<p class="empty">投稿が見つかりません。</p>', 404);
-    const parent = post.reply_to ? db.prepare(`${POST_SELECT} AND p.id = :id`).get({ me: req.me.id, id: post.reply_to }) : null;
-    const replies = db.prepare(`${POST_SELECT} AND p.reply_to = :id ORDER BY p.id ASC`).all({ me: req.me.id, id });
+    const parent = post.reply_to ? await getPost(post.reply_to, req.me.id) : null;
+    const replies = await db.all(`${POST_SELECT} AND p.reply_to = :id ORDER BY p.id ASC`, { me: req.me.id, id });
     render(req, res, '投稿', `
       ${parent ? `<div class="parent">${v.postCard(parent, req.me)}</div>` : ''}
       <div class="focus">${v.postCard(post, req.me, { linkThread: false })}</div>
@@ -237,28 +248,33 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
       <section class="timeline">${replies.map((r) => v.postCard(r, req.me)).join('') || '<p class="empty">返信はまだありません。</p>'}</section>`);
   });
 
-  app.post('/posts/:id/like', (req, res) => {
+  app.post('/posts/:id/like', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
-    if (!db.prepare('SELECT 1 FROM posts WHERE id = ?').get(id)) return res.status(404).send('Not Found');
-    const del = db.prepare('DELETE FROM likes WHERE user_id = ? AND post_id = ?').run(req.me.id, id);
-    if (!del.changes) db.prepare('INSERT INTO likes (user_id, post_id) VALUES (?, ?)').run(req.me.id, id);
+    if (!(await db.get('SELECT 1 FROM posts WHERE id = ?', [id]))) return res.status(404).send('Not Found');
+    const del = await db.run('DELETE FROM likes WHERE user_id = ? AND post_id = ?', [req.me.id, id]);
+    if (!del.changes) await db.run('INSERT OR IGNORE INTO likes (user_id, post_id) VALUES (?, ?)', [req.me.id, id]);
     res.redirect(safeBack(req, `/posts/${id}`) + `#p${id}`);
   });
 
-  app.post('/posts/:id/delete', (req, res) => {
+  app.post('/posts/:id/delete', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
-    const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(id);
+    const post = await db.get('SELECT * FROM posts WHERE id = ?', [id]);
     if (!post || (post.user_id !== req.me.id && !req.me.is_admin)) return res.status(404).send('Not Found');
-    db.prepare('DELETE FROM posts WHERE id = ?').run(id);
+    // 投稿とそれへの返信 (返信の返信も) をまとめて消す
+    const tree = 'WITH RECURSIVE t(id) AS (SELECT ? UNION ALL SELECT p.id FROM posts p JOIN t ON p.reply_to = t.id)';
+    await db.transaction(async (tx) => {
+      await tx.run(`${tree} DELETE FROM likes WHERE post_id IN (SELECT id FROM t)`, [id]);
+      await tx.run(`${tree} DELETE FROM posts WHERE id IN (SELECT id FROM t)`, [id]);
+    });
     flash(res, 'ok', '投稿を削除しました。');
     res.redirect(post.reply_to ? `/posts/${post.reply_to}` : '/');
   });
 
-  app.get('/u/:username', (req, res) => {
-    const user = db.prepare('SELECT * FROM users WHERE username = ? AND is_active = 1').get(req.params.username);
+  app.get('/u/:username', async (req, res) => {
+    const user = await db.get('SELECT * FROM users WHERE username = ? AND is_active = 1', [req.params.username]);
     if (!user) return render(req, res, '見つかりません', '<p class="empty">ユーザーが見つかりません。</p>', 404);
-    const { posts, moreHref } = pageOf('AND p.user_id = :uid', { uid: user.id }, req, `/u/${encodeURIComponent(user.username)}`);
-    const count = db.prepare('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?').get(user.id).n;
+    const { posts, moreHref } = await pageOf('AND p.user_id = :uid', { uid: user.id }, req, `/u/${encodeURIComponent(user.username)}`);
+    const { n: count } = await db.get('SELECT COUNT(*) AS n FROM posts WHERE user_id = ?', [user.id]);
     render(req, res, user.display_name, `
       <section class="card profile">
         ${v.avatar(user)}
@@ -272,8 +288,8 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
       <section class="timeline">${v.postList(posts, req.me, moreHref)}</section>`);
   });
 
-  app.get('/members', (req, res) => {
-    const users = db.prepare('SELECT * FROM users WHERE is_active = 1 ORDER BY created_at ASC').all();
+  app.get('/members', async (req, res) => {
+    const users = await db.all('SELECT * FROM users WHERE is_active = 1 ORDER BY created_at ASC');
     render(req, res, 'メンバー', `
       <h1>メンバー (${users.length}人)</h1>
       <ul class="members">${users.map((u) => `
@@ -303,36 +319,36 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
       </section>`);
   });
 
-  app.post('/settings/profile', (req, res) => {
+  app.post('/settings/profile', async (req, res) => {
     const displayName = String(req.body.display_name || '').trim().slice(0, 40);
     const bio = String(req.body.bio || '').trim().slice(0, 200);
     if (!displayName) { flash(res, 'error', '表示名を入力してください。'); return res.redirect('/settings'); }
-    db.prepare('UPDATE users SET display_name = ?, bio = ? WHERE id = ?').run(displayName, bio, req.me.id);
+    await db.run('UPDATE users SET display_name = ?, bio = ? WHERE id = ?', [displayName, bio, req.me.id]);
     flash(res, 'ok', 'プロフィールを保存しました。');
     res.redirect('/settings');
   });
 
-  app.post('/settings/password', (req, res) => {
+  app.post('/settings/password', async (req, res) => {
     const { current = '', next = '' } = req.body;
     if (!auth.verifyPassword(String(current), req.me.password_hash)) {
       flash(res, 'error', '現在のパスワードが違います。');
       return res.redirect('/settings');
     }
     if (String(next).length < 8) { flash(res, 'error', '新しいパスワードは 8 文字以上にしてください。'); return res.redirect('/settings'); }
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(auth.hashPassword(String(next)), req.me.id);
+    await db.run('UPDATE users SET password_hash = ? WHERE id = ?', [auth.hashPassword(String(next)), req.me.id]);
     // 他の端末のセッションは無効化して、この端末だけ新しいセッションにする
-    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(req.me.id);
-    setSessionCookie(res, req.me.id);
+    await db.run('DELETE FROM sessions WHERE user_id = ?', [req.me.id]);
+    await setSessionCookie(res, req.me.id);
     flash(res, 'ok', 'パスワードを変更しました。他の端末はログアウトされました。');
     res.redirect('/settings');
   });
 
   // ---- 管理者: 招待コードとメンバー管理 ----
-  app.get('/admin', requireAdmin, (req, res) => {
-    const invites = db.prepare(`
+  app.get('/admin', requireAdmin, async (req, res) => {
+    const invites = await db.all(`
       SELECT i.*, u.username AS used_username FROM invites i LEFT JOIN users u ON u.id = i.used_by
-      ORDER BY i.created_at DESC LIMIT 100`).all();
-    const users = db.prepare('SELECT * FROM users ORDER BY created_at ASC').all();
+      ORDER BY i.created_at DESC LIMIT 100`);
+    const users = await db.all('SELECT * FROM users ORDER BY created_at ASC');
     const now = Math.floor(Date.now() / 1000);
     const origin = `${req.protocol}://${req.get('host')}`;
     render(req, res, '管理', `
@@ -369,49 +385,46 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
       </section>`);
   });
 
-  app.post('/admin/invites', requireAdmin, (req, res) => {
+  app.post('/admin/invites', requireAdmin, async (req, res) => {
     const days = [1, 7, 30].includes(Number(req.body.days)) ? Number(req.body.days) : 7;
     const note = String(req.body.note || '').trim().slice(0, 60);
     const code = auth.inviteCode();
-    db.prepare('INSERT INTO invites (code, created_by, note, expires_at) VALUES (?, ?, ?, unixepoch() + ?)').run(code, req.me.id, note, days * 86400);
+    await db.run('INSERT INTO invites (code, created_by, note, expires_at) VALUES (?, ?, ?, unixepoch() + ?)', [code, req.me.id, note, days * 86400]);
     flash(res, 'ok', `招待コード ${code} を発行しました。登録リンクを相手に送ってください。`);
     res.redirect('/admin');
   });
 
-  app.post('/admin/invites/:code/delete', requireAdmin, (req, res) => {
-    db.prepare('DELETE FROM invites WHERE code = ? AND used_by IS NULL').run(req.params.code);
+  app.post('/admin/invites/:code/delete', requireAdmin, async (req, res) => {
+    await db.run('DELETE FROM invites WHERE code = ? AND used_by IS NULL', [req.params.code]);
     res.redirect('/admin');
   });
 
-  app.post('/admin/users/:id/toggle', requireAdmin, (req, res) => {
+  app.post('/admin/users/:id/toggle', requireAdmin, async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
     if (id === req.me.id) return res.redirect('/admin');
-    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    const user = await db.get('SELECT * FROM users WHERE id = ?', [id]);
     if (!user) return res.status(404).send('Not Found');
-    db.prepare('UPDATE users SET is_active = ? WHERE id = ?').run(user.is_active ? 0 : 1, id);
-    if (user.is_active) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id); // 停止したら即ログアウト
+    await db.run('UPDATE users SET is_active = ? WHERE id = ?', [user.is_active ? 0 : 1, id]);
+    if (user.is_active) await db.run('DELETE FROM sessions WHERE user_id = ?', [id]); // 停止したら即ログアウト
     flash(res, 'ok', `@${user.username} を${user.is_active ? '利用停止' : '再開'}しました。`);
     res.redirect('/admin');
   });
 
   app.use((req, res) => render(req, res, '見つかりません', '<p class="empty">ページが見つかりません。</p>', 404));
 
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    console.error(err);
+    res.status(500).type('text').send('エラーが発生しました。少し待ってからもう一度お試しください。');
+  });
+
   // 期限切れセッションの掃除 (1時間ごと)
-  const sweep = setInterval(() => db.prepare('DELETE FROM sessions WHERE expires_at <= unixepoch()').run(), 3600_000);
+  const sweep = setInterval(() => {
+    db.run('DELETE FROM sessions WHERE expires_at <= unixepoch()').catch((e) => console.error(e));
+  }, 3600_000);
   sweep.unref();
 
   return app;
-}
-
-// 「いいね」後に元のページへ戻る。同じサイト内のパスだけを許可する
-function safeBack(req, fallback) {
-  const ref = req.get('referer');
-  if (!ref) return fallback;
-  try {
-    const u = new URL(ref);
-    if (u.host !== req.get('host')) return fallback;
-    return u.pathname + u.search;
-  } catch { return fallback; }
 }
 
 module.exports = { createApp, USERNAME_RE };

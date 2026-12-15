@@ -1,16 +1,34 @@
 const { openDb } = require('./db');
-const { createApp } = require('./app');
+const { createApp, USERNAME_RE } = require('./app');
+const { hashPassword } = require('./auth');
 const { SITE_NAME } = require('./views');
 
-const db = openDb();
-const port = Number(process.env.PORT) || 3000;
+async function main() {
+  const db = await openDb();
+  const port = Number(process.env.PORT) || 3000;
 
-const userCount = db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
-if (userCount === 0) {
-  console.warn('まだユーザーがいません。最初に管理者を作ってください:');
-  console.warn('  npm run create-admin -- <username> <password> [表示名]');
+  // ユーザーが1人もいなければ、環境変数 ADMIN_USERNAME / ADMIN_PASSWORD から最初の管理者を作る
+  // (Render の無料プランのようにコマンドを打てない環境向け)
+  const { n } = await db.get('SELECT COUNT(*) AS n FROM users');
+  if (n === 0) {
+    const { ADMIN_USERNAME: username, ADMIN_PASSWORD: password } = process.env;
+    if (username && password && USERNAME_RE.test(username) && password.length >= 8) {
+      await db.run('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)',
+        [username, username, hashPassword(password)]);
+      console.log(`管理者 @${username} を作成しました`);
+    } else {
+      console.warn('まだユーザーがいません。最初の管理者を作ってください:');
+      console.warn('  npm run create-admin -- <username> <password> [表示名]');
+      console.warn('  または環境変数 ADMIN_USERNAME と ADMIN_PASSWORD (8文字以上) を設定して再起動');
+    }
+  }
+
+  createApp(db).listen(port, () => {
+    console.log(`${SITE_NAME} を http://localhost:${port} で起動しました`);
+  });
 }
 
-createApp(db).listen(port, () => {
-  console.log(`${SITE_NAME} を http://localhost:${port} で起動しました`);
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
 });
