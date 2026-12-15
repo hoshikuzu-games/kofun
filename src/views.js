@@ -41,10 +41,8 @@ function avatar(user, cls = '') {
   if (user.avatar_media_id) {
     return `<img class="avatar ${cls}" src="/media/${Number(user.avatar_media_id)}" alt="" loading="lazy">`;
   }
-  const name = user.display_name || user.username;
-  let h = 0;
-  for (const ch of user.username) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  return `<span class="avatar ${cls}" style="background:hsl(${h} 55% 45%)" aria-hidden="true">${esc([...name][0] || '?')}</span>`;
+  // アイコン未設定の人は共通の初期アイコン
+  return `<img class="avatar ${cls}" src="/default-avatar.jpg" alt="" loading="lazy">`;
 }
 
 const badge = (n) => (n > 0 ? `<span class="count">${n > 99 ? '99+' : n}</span>` : '');
