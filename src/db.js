@@ -100,6 +100,7 @@ const SCHEMA = `
 const COLUMNS = [
   ['users', 'avatar_media_id', 'INTEGER REFERENCES media(id)'],
   ['posts', 'repost_of', 'INTEGER REFERENCES posts(id)'],
+  ['users', 'verified', 'INTEGER NOT NULL DEFAULT 0'], // 金のチェックマーク
 ];
 
 const plain = (row) => (row ? { ...row } : null);
@@ -127,7 +128,11 @@ async function openDb(url = process.env.DATABASE_URL) {
   await client.executeMultiple(SCHEMA);
   for (const [table, column, type] of COLUMNS) {
     const cols = (await client.execute(`PRAGMA table_info(${table})`)).rows.map((r) => r.name);
-    if (!cols.includes(column)) await client.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    if (!cols.includes(column)) {
+      await client.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+      // チェックマークを追加したときは、管理者に最初から付けておく
+      if (column === 'verified') await client.execute('UPDATE users SET verified = 1 WHERE is_admin = 1');
+    }
   }
   // リポストは posts の1行 (本文なし・repost_of あり) として持つ。同じ投稿は1人1回まで
   await client.execute('CREATE UNIQUE INDEX IF NOT EXISTS posts_repost ON posts(user_id, repost_of) WHERE repost_of IS NOT NULL');

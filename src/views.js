@@ -37,6 +37,14 @@ function formatTime(unix) {
 }
 
 // user には username, display_name, avatar_media_id が入っている想定
+// 金のチェックマーク (verified な人だけ)
+function check(user) {
+  if (!user?.verified) return '';
+  return `<svg class="verified" viewBox="0 0 24 24" role="img" aria-label="認証済み"><title>認証済み</title>
+    <path fill="#E2A700" d="M12 1.5l2.4 1.9 3-.3 1.1 2.8 2.8 1.1-.3 3 1.9 2.4-1.9 2.4.3 3-2.8 1.1-1.1 2.8-3-.3L12 22.5l-2.4-1.9-3 .3-1.1-2.8-2.8-1.1.3-3L1.1 12 3 9.6l-.3-3 2.8-1.1 1.1-2.8 3 .3z"/>
+    <path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7.5 12.3l3 3 6-6.3"/></svg>`;
+}
+
 function avatar(user, cls = '') {
   if (user.avatar_media_id) {
     return `<img class="avatar ${cls}" src="/media/${Number(user.avatar_media_id)}" alt="" loading="lazy">`;
@@ -72,7 +80,7 @@ function layout({ title, me, body, flash, counts = {}, path = '' }) {
           <summary aria-label="メニュー">${avatar(me, 'small')}</summary>
           <div class="menu-panel">
             <a href="/u/${esc(me.username)}" class="menu-me">${avatar(me, 'big')}
-              <b>${esc(me.display_name)}</b><span class="handle">@${esc(me.username)}</span></a>
+              <b>${esc(me.display_name)}${check(me)}</b><span class="handle">@${esc(me.username)}</span></a>
             ${item(`/u/${esc(me.username)}`, 'user', 'プロフィール')}
             ${item('/bookmarks', 'bookmark', 'ブックマーク')}
             ${item('/members', 'users', 'メンバー')}
@@ -146,7 +154,7 @@ function postCard(p, me, { linkThread = true } = {}) {
     ${avatar(p)}
     <div class="post-main">
       <div class="post-head">
-        <a href="/u/${esc(p.username)}" class="name">${esc(p.display_name)}</a>
+        <a href="/u/${esc(p.username)}" class="name">${esc(p.display_name)}${check(p)}</a>
         <span class="handle">@${esc(p.username)}</span>
         <a href="/posts/${p.id}" class="time" title="${formatDate(p.created_at)}">${formatTime(p.created_at)}</a>
       </div>
@@ -187,7 +195,7 @@ function followButton(user, me) {
 function userList(users, me, empty = 'まだいません。') {
   if (!users.length) return `<p class="empty">${esc(empty)}</p>`;
   return `<ul class="members">${users.map((u) => `
-    <li>${avatar(u)}<div class="grow"><a href="/u/${esc(u.username)}" class="name">${esc(u.display_name)}</a>
+    <li>${avatar(u)}<div class="grow"><a href="/u/${esc(u.username)}" class="name">${esc(u.display_name)}${check(u)}</a>
       <span class="handle">@${esc(u.username)}</span>${u.follows_me ? ' <span class="badge">フォローされています</span>' : ''}
       ${u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ''}</div>${followButton(u, me)}</li>`).join('')}
   </ul>`;
@@ -195,5 +203,5 @@ function userList(users, me, empty = 'まだいません。') {
 
 module.exports = {
   SITE_NAME, esc, renderBody, layout, tabs, composer, postCard, postList, userList, followButton,
-  avatar, formatTime, formatDate,
+  avatar, check, formatTime, formatDate,
 };

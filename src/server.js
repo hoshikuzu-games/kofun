@@ -13,7 +13,7 @@ async function main() {
   if (n === 0) {
     const { ADMIN_USERNAME: username, ADMIN_PASSWORD: password } = process.env;
     if (username && password && USERNAME_RE.test(username) && password.length >= 8) {
-      await db.run('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)',
+      await db.run('INSERT INTO users (username, display_name, password_hash, is_admin, verified) VALUES (?, ?, ?, 1, 1)',
         [username, username, hashPassword(password)]);
       console.log(`管理者 @${username} を作成しました`);
     } else {

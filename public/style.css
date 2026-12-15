@@ -248,3 +248,6 @@ button.secondary, .button.secondary { background: transparent; color: var(--text
   .post { padding: 12px; }
   .actions { gap: 16px; }
 }
+
+/* 金のチェックマーク */
+.verified { width: 1.05em; height: 1.05em; vertical-align: -0.16em; margin-left: 3px; flex: none; display: inline-block; }

@@ -12,7 +12,7 @@ module.exports = (app, { db, v, flash, render, notFound }) => {
   app.get('/notifications', async (req, res) => {
     const before = Number.parseInt(req.query.before, 10) || null;
     const rows = await db.all(`
-      SELECT n.*, a.username, a.display_name, a.avatar_media_id, p.body AS post_body
+      SELECT n.*, a.username, a.display_name, a.avatar_media_id, a.verified, p.body AS post_body
       FROM notifications n
       JOIN users a ON a.id = n.actor_id AND a.is_active = 1
       LEFT JOIN posts p ON p.id = n.post_id
@@ -29,7 +29,7 @@ module.exports = (app, { db, v, flash, render, notFound }) => {
           <span class="n-icon n-${v.esc(n.type)}">${ICONS[n.type] || '•'}</span>
           <a href="/u/${v.esc(n.username)}">${v.avatar(n, 'small')}</a>
           <div class="grow">
-            <a href="${href}" class="n-text"><b>${v.esc(n.display_name)}</b> ${LABELS[n.type] || ''}</a>
+            <a href="${href}" class="n-text"><b>${v.esc(n.display_name)}${v.check(n)}</b> ${LABELS[n.type] || ''}</a>
             ${snippet ? `<p class="snippet">${v.esc(snippet)}</p>` : ''}
             <span class="hint">${v.formatTime(n.created_at)}</span>
           </div></li>`;
@@ -45,7 +45,7 @@ module.exports = (app, { db, v, flash, render, notFound }) => {
         SELECT id, CASE WHEN sender_id = :me THEN recipient_id ELSE sender_id END AS other_id
         FROM messages WHERE sender_id = :me OR recipient_id = :me
       ), latest AS (SELECT other_id, MAX(id) AS last_id FROM mine GROUP BY other_id)
-      SELECT u.username, u.display_name, u.avatar_media_id, m.body, m.created_at, m.sender_id,
+      SELECT u.username, u.display_name, u.avatar_media_id, u.verified, m.body, m.created_at, m.sender_id,
         (SELECT COUNT(*) FROM messages x WHERE x.sender_id = u.id AND x.recipient_id = :me AND x.is_read = 0) AS unread
       FROM latest JOIN users u ON u.id = latest.other_id AND u.is_active = 1
       JOIN messages m ON m.id = latest.last_id
@@ -59,7 +59,7 @@ module.exports = (app, { db, v, flash, render, notFound }) => {
       </form>
       ${convos.length ? `<ul class="members convos">${convos.map((c) => `
         <li class="${c.unread ? 'unread' : ''}"><a href="/messages/${v.esc(c.username)}" class="convo">
-          ${v.avatar(c)}<div class="grow"><span class="name">${v.esc(c.display_name)}</span> <span class="handle">@${v.esc(c.username)}</span>
+          ${v.avatar(c)}<div class="grow"><span class="name">${v.esc(c.display_name)}${v.check(c)}</span> <span class="handle">@${v.esc(c.username)}</span>
           <span class="hint right">${v.formatTime(c.created_at)}</span>
           <p class="snippet">${c.sender_id === req.me.id ? 'あなた: ' : ''}${v.esc([...c.body].slice(0, 60).join(''))}</p></div>
           ${c.unread ? `<span class="count">${c.unread}</span>` : ''}</a></li>`).join('')}</ul>`
@@ -80,7 +80,7 @@ module.exports = (app, { db, v, flash, render, notFound }) => {
     req.counts.messages = Math.max(0, req.counts.messages - r.changes);
     render(req, res, `${other.display_name} とのメッセージ`, `
       <p><a href="/messages">← メッセージ一覧</a></p>
-      <div class="chat-head">${v.avatar(other)}<div><a href="/u/${v.esc(other.username)}" class="name">${v.esc(other.display_name)}</a> <span class="handle">@${v.esc(other.username)}</span></div></div>
+      <div class="chat-head">${v.avatar(other)}<div><a href="/u/${v.esc(other.username)}" class="name">${v.esc(other.display_name)}${v.check(other)}</a> <span class="handle">@${v.esc(other.username)}</span></div></div>
       <section class="chat" data-chat>
         ${msgs.map((m) => `<div class="msg ${m.sender_id === req.me.id ? 'mine' : ''}">
           <div class="bubble">${v.renderBody(m.body)}</div><span class="hint">${v.formatTime(m.created_at)}</span></div>`).join('') || '<p class="empty">最初のメッセージを送ってみましょう。</p>'}

@@ -12,7 +12,7 @@ async function main() {
   if (password.length < 8) throw new Error('パスワードは 8 文字以上にしてください');
 
   const db = await openDb();
-  await db.run('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)',
+  await db.run('INSERT INTO users (username, display_name, password_hash, is_admin, verified) VALUES (?, ?, ?, 1, 1)',
     [username, displayName || username, hashPassword(password)]);
   console.log(`管理者 @${username} を作成しました`);
   db.close();

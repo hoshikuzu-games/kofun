@@ -173,3 +173,15 @@ test('使っているあいだはログインが延長される', async (t) => {
   await db.run("UPDATE sessions SET expires_at = unixepoch() - 1 WHERE user_id = (SELECT id FROM users WHERE username = 'alice')");
   assert.equal((await alice('/')).location, '/login');
 });
+
+test('金のチェックマーク', async (t) => {
+  const { db, admin, alice, id } = await world(t);
+  await alice('/posts', { method: 'POST', form: { body: 'チェックなし' } });
+  assert.doesNotMatch((await admin('/')).text, /class="verified"/);
+  // 一般メンバーは付けられない
+  assert.equal((await alice(`/admin/users/${await id('alice')}/verify`, { method: 'POST' })).status, 404);
+  await admin(`/admin/users/${await id('alice')}/verify`, { method: 'POST' });
+  assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 1);
+  assert.match((await admin('/')).text, /alice<svg class="verified"/);
+  assert.match((await admin('/u/alice')).text, /<h1>alice<svg class="verified"/);
+});

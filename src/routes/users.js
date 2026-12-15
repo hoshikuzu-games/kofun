@@ -19,7 +19,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       <div class="grow">
         <div class="profile-top">
           <div>
-            <h1>${v.esc(user.display_name)}</h1>
+            <h1>${v.esc(user.display_name)}${v.check(user)}</h1>
             <p class="handle">@${v.esc(user.username)}${user.is_admin ? ' <span class="badge">管理者</span>' : ''}${user.follows_me ? ' <span class="badge">フォローされています</span>' : ''}</p>
           </div>
           <div class="profile-actions">

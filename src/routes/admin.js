@@ -36,11 +36,13 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
         <table class="table">
           <thead><tr><th>ユーザー</th><th>投稿</th><th>状態</th><th></th></tr></thead>
           <tbody>${users.map((u) => `<tr class="${u.is_active ? '' : 'muted'}">
-            <td><a href="/u/${v.esc(u.username)}">${v.esc(u.display_name)}</a> <span class="handle">@${v.esc(u.username)}</span>${u.is_admin ? ' <span class="badge">管理者</span>' : ''}
+            <td><a href="/u/${v.esc(u.username)}">${v.esc(u.display_name)}${v.check(u)}</a> <span class="handle">@${v.esc(u.username)}</span>${u.is_admin ? ' <span class="badge">管理者</span>' : ''}
               <br><span class="hint">${v.formatDate(u.created_at)} 登録</span></td>
             <td>${u.post_count}</td>
             <td>${u.is_active ? '有効' : '停止中'}</td>
-            <td class="nowrap">${u.id !== req.me.id ? `
+            <td class="nowrap">
+              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><button class="link">${u.verified ? 'チェックを外す' : '金チェックを付ける'}</button></form><br>
+              ${u.id !== req.me.id ? `
               <form method="post" action="/admin/users/${u.id}/reset-password" class="inline" data-confirm="@${v.esc(u.username)} のパスワードを再設定しますか？"><button class="link">パスワード再設定</button></form><br>
               <form method="post" action="/admin/users/${u.id}/toggle" class="inline"><button class="link ${u.is_active ? 'danger' : ''}">${u.is_active ? '利用停止' : '再開'}</button></form>` : ''}</td>
           </tr>`).join('')}</tbody>
@@ -70,6 +72,14 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
     await db.run('UPDATE users SET is_active = ? WHERE id = ?', [user.is_active ? 0 : 1, id]);
     if (user.is_active) await db.run('DELETE FROM sessions WHERE user_id = ?', [id]); // 停止したら即ログアウト
     flash(res, 'ok', `@${user.username} を${user.is_active ? '利用停止' : '再開'}しました。`);
+    res.redirect('/admin');
+  });
+
+  app.post('/admin/users/:id/verify', requireAdmin, async (req, res) => {
+    const user = await db.get('SELECT * FROM users WHERE id = ?', [Number.parseInt(req.params.id, 10)]);
+    if (!user) return res.status(404).send('Not Found');
+    await db.run('UPDATE users SET verified = ? WHERE id = ?', [user.verified ? 0 : 1, user.id]);
+    flash(res, 'ok', `@${user.username} の金チェックを${user.verified ? '外しました' : '付けました'}。`);
     res.redirect('/admin');
   });
 
