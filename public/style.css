@@ -663,5 +663,5 @@ body:has(.shogi) a.fab { display: none; }
 @media (prefers-reduced-motion: reduce) { .sg-cell.fx-drop .sg-pc, .sg-banner, .shogi.shake .sg-board, .sg-confetti i, .sg-cell.fx-cap::before, .sg-cell.fx-pro::before { animation: none; } .sg-confetti { display: none; } }
 
 .theme-choice { display: flex; gap: 8px; }
-.theme-choice button { flex: 1; }
+.theme-choice button { flex: 1; font-size: 13px; padding-inline: 4px; }
 .theme-choice button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

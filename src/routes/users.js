@@ -329,9 +329,9 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       <section class="card narrow">
         <h1>見た目</h1>
         <form method="post" action="/settings/theme" class="theme-choice">
-          ${[['auto', '自動'], ['light', 'ライト'], ['dark', 'ダーク']].map(([k, t]) => `<button name="theme" value="${k}" class="secondary${(req.cookies?.kofun_theme || 'auto') === k ? ' on' : ''}">${t}</button>`).join('')}
+          ${[['auto', 'システムに従う'], ['light', 'ライト'], ['dark', 'ダーク']].map(([k, t]) => `<button name="theme" value="${k}" class="secondary${(req.cookies?.kofun_theme || 'auto') === k ? ' on' : ''}">${t}</button>`).join('')}
         </form>
-        <p class="hint">「自動」は、端末の設定に合わせます。この設定は、この端末だけに保存されます。</p>
+        <p class="hint">「システムに従う」は、端末のライト・ダークの設定に合わせて自動で切り替わります。この設定は、この端末だけに保存されます。</p>
       </section>
       <section class="card narrow">
         <h1>ヘッダー画像</h1>
