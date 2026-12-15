@@ -28,10 +28,10 @@ const clock = (ms) => new Intl.DateTimeFormat('ja-JP', {
 function banner(v, winner, now = Math.floor(Date.now() / 1000)) {
   const open = now - dayStart(now) < WINDOW;
   if (!winner) {
-    return `<div class="card newyear"><div class="ny-title">🎍 毎日0時のハッピーニューイヤー</div>
+    return `<div class="card newyear"><div class="ny-title">${v.icon('newyear')} 毎日0時のハッピーニューイヤー</div>
       <p class="hint">${open ? '0時ぴったりに「ハッピーニューイヤー」と投稿しよう。今日の一番乗りはまだいません。' : '今日は一番乗りがいませんでした。明日の0時に挑戦しよう！ (受付は 0:00〜9:59)'}</p></div>`;
   }
-  return `<div class="card newyear"><div class="ny-title">🎍 今日のハッピーニューイヤー一番乗り</div>
+  return `<div class="card newyear"><div class="ny-title">${v.icon('newyear')} 今日のハッピーニューイヤー一番乗り</div>
     <a class="ny-winner" href="/posts/${winner.post_id}">${v.avatar(winner, 'small')}
       <span class="name">${v.esc(winner.display_name)}${v.check(winner)}</span>
       <span class="handle">@${v.esc(winner.username)}</span>

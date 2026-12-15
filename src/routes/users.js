@@ -36,7 +36,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
           </div>
         </div>
         ${user.bio ? `<p class="bio">${v.renderBody(user.bio)}</p>` : ''}
-        ${birthdayLine(user) ? `<p class="birthday">🎂 ${birthdayLine(user)}</p>` : ''}
+        ${birthdayLine(user) ? `<p class="birthday">${v.icon('cake')}${birthdayLine(user)}</p>` : ''}
         <p class="stats">
           <span><b>${user.post_count}</b> 投稿</span>
           <a href="/u/${v.esc(user.username)}/following"><b>${user.following_count}</b> フォロー</a>

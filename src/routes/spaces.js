@@ -67,7 +67,7 @@ module.exports = (app, { db, v, flash, render, notFound, spaces, push }) => {
           <h2>リスナー</h2><div class="people" data-listeners></div>
           <div class="space-bar">
             <button type="button" data-mic hidden></button>
-            <button type="button" class="secondary" data-hand hidden>✋ 手を挙げる</button>
+            <button type="button" class="secondary" data-hand hidden>${v.icon('hand')}手を挙げる</button>
             <button type="button" class="secondary" data-selfdemote hidden>聞くだけに戻る</button>
             <button type="button" class="secondary" data-leave>退出</button>
             <button type="button" class="secondary danger" data-end hidden>スペースを終了</button>

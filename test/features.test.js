@@ -539,7 +539,7 @@ test('誕生日を設定してプロフィールに出す', async (t) => {
 
   // 空にすれば消える
   await save({});
-  assert.doesNotMatch((await bob('/u/alice')).text, /🎂/);
+  assert.doesNotMatch((await bob('/u/alice')).text, /class="birthday"/);
 });
 
 // スペース (音声ルーム)。音声そのものはブラウザ同士なので、ここでは参加者の管理と取り次ぎを調べる
@@ -636,4 +636,45 @@ test('スペース: 退出させる・満員・タイトル必須', async (t) =>
   await A.until(() => A.last('state')?.members.length === 1);
   await Promise.all([A.close(), B.close()]);
   await post(alice, `/spaces/${sid}/action`, { type: 'end' });
+});
+
+test('ユーザー名はどの言語でも使える', async (t) => {
+  const { db, admin, base } = await world(t);
+  const reg = async (username) => {
+    await admin('/admin/invites', { method: 'POST', form: { days: '7' } });
+    const { code } = await db.get('SELECT code FROM invites WHERE used_by IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1');
+    const c = client(base);
+    const r = await c('/register', { method: 'POST', form: { code, username, display_name: 'x', password: 'password1' } });
+    return { c, r };
+  };
+  const taro = await reg('たろう');
+  assert.equal(taro.r.location, '/'); // 登録できた
+  assert.ok(await db.get("SELECT 1 FROM users WHERE username = 'たろう'"));
+  assert.equal((await reg('たろう')).r.location.startsWith('/register'), true); // 同じ名前は不可
+  assert.equal((await reg('太郎')).r.location, '/');
+  assert.equal((await reg('Привет')).r.location, '/');
+  assert.equal((await reg('привет')).r.location.startsWith('/register'), true); // 大文字小文字だけ違うのも不可
+  assert.equal((await reg('ａｂｃ')).r.location, '/'); // 全角英数字は半角になる
+  assert.ok(await db.get("SELECT 1 FROM users WHERE username = 'abc'"));
+  assert.equal((await reg('a')).r.location.startsWith('/register'), true); // 1文字は短すぎる
+  assert.equal((await reg('a b')).r.location.startsWith('/register'), true); // 空白などは不可
+  assert.equal((await reg('x😀y')).r.location.startsWith('/register'), true); // 絵文字は不可
+
+  // ログイン・プロフィール・メンション
+  const login = client(base);
+  assert.equal((await login('/login', { method: 'POST', form: { username: 'タロウ'.toLowerCase(), password: 'password1' } })).location.startsWith('/login'), true);
+  assert.equal((await login('/login', { method: 'POST', form: { username: 'たろう', password: 'password1' } })).location, '/');
+  assert.match((await login('/u/' + encodeURIComponent('たろう'))).text, /@たろう/);
+  await login('/posts', { method: 'POST', form: { body: 'こんにちは @太郎 さん' } });
+  const mention = await db.get("SELECT COUNT(*) n FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.type = 'mention' AND u.username = '太郎'");
+  assert.equal(mention.n, 1);
+  assert.match((await login('/')).text, /href="\/u\/太郎"/);
+});
+
+test('アイコンを押してもプロフィールへ飛べる', async (t) => {
+  const { alice, bob } = await world(t);
+  await bob('/posts', { method: 'POST', form: { body: 'bobの投稿です' } });
+  const html = (await alice('/')).text;
+  assert.match(html, /<a href="\/u\/bob" class="avatar-link"/);
+  assert.match((await alice('/members')).text, /class="avatar-link"/);
 });

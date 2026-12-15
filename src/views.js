@@ -12,7 +12,7 @@ function esc(value) {
 }
 
 // 本文: エスケープしてから URL・@メンション・#ハッシュタグ をリンクにする (1回の走査で処理)
-const TOKEN_RE = /(https?:\/\/[^\s<]+)|(^|[^\w/&])@([a-zA-Z0-9_]{3,20})|(^|[^\w/&])([#＃])([\p{L}\p{N}_]{1,50})/gu;
+const TOKEN_RE = /(https?:\/\/[^\s<]+)|(^|[^\w/&])@([\p{L}\p{M}\p{N}_]{2,20})|(^|[^\w/&])([#＃])([\p{L}\p{N}_]{1,50})/gu;
 function renderBody(text) {
   return esc(text).replace(TOKEN_RE, (m, url, p1, name, p2, hash, tag) => {
     if (url) return `<a href="${url}" target="_blank" rel="noopener noreferrer nofollow">${url}</a>`;
@@ -47,6 +47,11 @@ function check(user) {
     <path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7.5 12.3l3 3 6-6.3"/></svg>`;
 }
 
+// アイコンを押すとプロフィールへ飛べる
+function avatarLink(user, cls = '') {
+  return `<a href="/u/${esc(user.username)}" class="avatar-link" aria-label="${esc(user.display_name || user.username)}のプロフィール">${avatar(user, cls)}</a>`;
+}
+
 function avatar(user, cls = '') {
   if (user.avatar_media_id) {
     return `<img class="avatar ${cls}" src="/media/${Number(user.avatar_media_id)}" alt="" loading="lazy">`;
@@ -63,6 +68,12 @@ const ICON_PATHS = {
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   quote: '<path d="M4 5h16v11H9l-5 4z"/>',
+  micoff: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>',
+  hand: '<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v6.5c0 4.2-2.4 7.5-6.2 7.5-2.8 0-4-1.4-5.8-4.4l-1.3-2.1a1.5 1.5 0 0 1 2.5-1.6L8 13"/>',
+  cake: '<path d="M4 20h16v-6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2z"/><path d="M4 16.5c2 1.5 3 1.5 4 0s2-1.5 4 0 3 1.5 4 0 2-1.5 4 0M12 12V8.5M12 5v.01"/>',
+  newyear: '<path d="M6 20V11M12 20V4.5M18 20V11M4.5 12.5l3-3M10.5 6l3-3M16.5 12.5l3-3M5 16h2M11 12.5h2M17 16h2M3 21.5h18"/>',
+  at: '<circle cx="12" cy="12" r="4"/><path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1"/>',
+  follow: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
@@ -184,7 +195,7 @@ function postCard(p, me, { linkThread = true } = {}) {
   return `<article class="post" id="p${p.id}">
     ${p.reposted_by_username ? `<div class="repost-by">${icon('repost')}<a href="/u/${esc(p.reposted_by_username)}">${esc(p.reposted_by_name)}</a> がリポスト</div>` : ''}
     <div class="post-inner">
-    ${avatar(p)}
+    ${avatarLink(p)}
     <div class="post-main">
       <div class="post-head">
         <a href="/u/${esc(p.username)}" class="name">${esc(p.display_name)}${check(p)}</a>
@@ -235,13 +246,13 @@ function followButton(user, me) {
 function userList(users, me, empty = 'まだいません。') {
   if (!users.length) return `<p class="empty">${esc(empty)}</p>`;
   return `<ul class="members">${users.map((u) => `
-    <li>${avatar(u)}<div class="grow"><a href="/u/${esc(u.username)}" class="name">${esc(u.display_name)}${check(u)}</a>
+    <li>${avatarLink(u)}<div class="grow"><a href="/u/${esc(u.username)}" class="name">${esc(u.display_name)}${check(u)}</a>
       <span class="handle">@${esc(u.username)}</span>${u.follows_me ? ' <span class="badge">フォローされています</span>' : ''}
       ${u.bio ? `<p class="bio">${esc(u.bio)}</p>` : ''}</div>${followButton(u, me)}</li>`).join('')}
   </ul>`;
 }
 
 module.exports = {
-  SITE_NAME, esc, renderBody, layout, tabs, composer, postCard, quoteEmbed, postList, userList, followButton,
-  avatar, check, formatTime, formatDate,
+  SITE_NAME, esc, renderBody, layout, tabs, composer, postCard, quoteEmbed, icon, postList, userList, followButton,
+  avatar, avatarLink, check, formatTime, formatDate,
 };

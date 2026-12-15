@@ -10,7 +10,7 @@ module.exports = (app, { db, v, flash, render, notFound, push }) => {
     mention: 'があなたをメンションしました',
     follow: 'があなたをフォローしました',
   };
-  const ICONS = { like: '♥', repost: '↻', quote: '❝', reply: '💬', mention: '@', follow: '👤' };
+  const ICONS = { like: 'heart', repost: 'repost', quote: 'quote', reply: 'reply', mention: 'at', follow: 'follow' };
 
   app.get('/notifications', async (req, res) => {
     const before = Number.parseInt(req.query.before, 10) || null;
@@ -25,12 +25,12 @@ module.exports = (app, { db, v, flash, render, notFound, push }) => {
     const items = rows.slice(0, 50);
     req.counts.notifications = 0;
     render(req, res, '通知', `<h1>通知</h1>
-      <a href="/settings#push" class="card push-hint" data-push-hint hidden>🔔 スマホにも通知を届けるには、ここから設定してください</a>
+      <a href="/settings#push" class="card push-hint" data-push-hint hidden>${v.icon('bell')}スマホにも通知を届けるには、ここから設定してください</a>
       ${items.length ? `<ul class="notifications">${items.map((n) => {
         const href = n.post_id ? `/posts/${n.post_id}` : `/u/${v.esc(n.username)}`;
         const snippet = n.post_body ? [...n.post_body].slice(0, 80).join('') : '';
         return `<li class="${n.is_read ? '' : 'unread'}">
-          <span class="n-icon n-${v.esc(n.type)}">${ICONS[n.type] || '•'}</span>
+          <span class="n-icon n-${v.esc(n.type)}">${ICONS[n.type] ? v.icon(ICONS[n.type]) : ''}</span>
           <a href="/u/${v.esc(n.username)}">${v.avatar(n, 'small')}</a>
           <div class="grow">
             <a href="${href}" class="n-text"><b>${v.esc(n.display_name)}${v.check(n)}</b> ${LABELS[n.type] || ''}</a>
@@ -88,7 +88,7 @@ module.exports = (app, { db, v, flash, render, notFound, push }) => {
     req.counts.messages = unread;
     render(req, res, `${other.display_name} とのメッセージ`, `
       <p><a href="/messages">← メッセージ一覧</a></p>
-      <div class="chat-head">${v.avatar(other)}<div><a href="/u/${v.esc(other.username)}" class="name">${v.esc(other.display_name)}${v.check(other)}</a> <span class="handle">@${v.esc(other.username)}</span></div></div>
+      <div class="chat-head">${v.avatarLink(other)}<div><a href="/u/${v.esc(other.username)}" class="name">${v.esc(other.display_name)}${v.check(other)}</a> <span class="handle">@${v.esc(other.username)}</span></div></div>
       <section class="chat" data-chat>
         ${msgs.map((m) => `<div class="msg ${m.sender_id === req.me.id ? 'mine' : ''}">
           <div class="bubble">${v.renderBody(m.body)}</div><span class="hint">${v.formatTime(m.created_at)}</span></div>`).join('') || '<p class="empty">最初のメッセージを送ってみましょう。</p>'}

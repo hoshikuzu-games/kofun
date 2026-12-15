@@ -4,7 +4,10 @@ const auth = require('./auth');
 const v = require('./views');
 const { createSpaces } = require('./spaces');
 
-const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
+// ユーザー名 (ID): どの言語の文字・数字・_ が使える (2〜20文字)
+const USERNAME_RE = /^[\p{L}\p{M}\p{N}_]{2,20}$/u;
+// 全角英数字などを半角に揃え (NFKC)、英語以外の大文字も小文字にする (英語の大文字小文字は表示のため残す)
+const normalizeUsername = (s) => String(s || '').normalize('NFKC').trim().replace(/[^\x00-\x7f]/g, (c) => c.toLowerCase());
 const COOKIE = 'kofun_session';
 
 function parseCookies(header = '') {
@@ -91,7 +94,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // 通る他の人まで巻き込んでしまうので、パスワードを間違え続けたアカウントだけを一時的に止める
   const failures = new Map();
   const ctx = {
-    db, v, auth, USERNAME_RE, COOKIE, secureCookies, safeBack, push: pusher, spaces,
+    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, secureCookies, safeBack, push: pusher, spaces,
     flash: (res, type, text) =>
       res.cookie('kofun_flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 60_000 }),
     render: (req, res, title, body, status = 200) =>
@@ -161,4 +164,4 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   return app;
 }
 
-module.exports = { createApp, USERNAME_RE };
+module.exports = { createApp, USERNAME_RE, normalizeUsername };

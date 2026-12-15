@@ -3,10 +3,12 @@
 // Turso の場合は DATABASE_URL と DATABASE_AUTH_TOKEN を設定してから実行
 const { openDb } = require('../src/db');
 const { hashPassword } = require('../src/auth');
+const { normalizeUsername } = require('../src/app');
 
 async function main() {
-  const [username, password] = process.argv.slice(2);
-  if (!username || !password) throw new Error('使い方: npm run reset-password -- <username> <新しいパスワード>');
+  const [rawName, password] = process.argv.slice(2);
+  const username = normalizeUsername(rawName);
+  if (!rawName || !password) throw new Error('使い方: npm run reset-password -- <username> <新しいパスワード>');
   if (password.length < 8) throw new Error('パスワードは 8 文字以上にしてください');
   const db = await openDb();
   const r = await db.run('UPDATE users SET password_hash = ? WHERE username = ?', [hashPassword(password), username]);

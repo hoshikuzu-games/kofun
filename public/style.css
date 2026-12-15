@@ -369,3 +369,22 @@ h2 .hint { font-weight: 400; margin-left: 6px; }
 .pbtn button { padding: 4px 6px; font-size: 12px; }
 .space-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
 .vmark { color: #e2a700; }
+
+.newyear .icon { width: 22px; height: 22px; vertical-align: -4px; margin-right: 4px; }
+.birthday { display: flex; align-items: center; gap: 6px; }
+.birthday .icon { width: 18px; height: 18px; }
+.n-icon { display: inline-flex; align-items: center; justify-content: center; }
+.n-icon .icon { width: 20px; height: 20px; }
+.n-like { color: var(--like); } .n-like .icon { fill: currentColor; }
+.n-repost { color: #00ba7c; } .n-quote { color: #7856ff; } .n-reply { color: #1d9bf0; }
+.push-hint .icon { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; }
+.space-bar button { display: inline-flex; align-items: center; gap: 6px; }
+.space-bar .icon { width: 18px; height: 18px; }
+.person .mic { display: inline-flex; vertical-align: middle; color: #00ba7c; margin-left: 2px; }
+.person .mic.off { color: var(--muted); }
+.person .mic.hand { color: #e2a700; }
+.person .mic .icon { width: 16px; height: 16px; }
+.person .verified { width: 14px; height: 14px; vertical-align: -2px; margin-left: 2px; }
+.space-bar button[hidden], .space [hidden] { display: none !important; }
+
+.avatar-link { display: inline-flex; flex: none; align-self: flex-start; border-radius: 50%; -webkit-tap-highlight-color: transparent; }

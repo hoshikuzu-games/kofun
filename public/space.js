@@ -6,6 +6,14 @@
   const SID = root.dataset.space;
   const ME = Number(root.dataset.me);
   const $ = (s) => root.querySelector(s);
+  const SVG = (p) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const MIC = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>';
+  const ICON = {
+    mic: SVG(MIC),
+    micoff: SVG('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>'),
+    hand: SVG('<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v6.5c0 4.2-2.4 7.5-6.2 7.5-2.8 0-4-1.4-5.8-4.4l-1.3-2.1a1.5 1.5 0 0 1 2.5-1.6L8 13"/>'),
+    check: '<svg class="verified" viewBox="0 0 24 24" aria-label="認証済み"><path fill="#E2A700" d="M12 1.5l2.4 1.9 3-.3 1.1 2.8 2.8 1.1-.3 3 1.9 2.4-1.9 2.4.3 3-2.8 1.1-1.1 2.8-3-.3L12 22.5l-2.4-1.9-3 .3-1.1-2.8-2.8-1.1.3-3L1.1 12 3 9.6l-.3-3 2.8-1.1 1.1-2.8 3 .3z"/><path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7.5 12.3l3 3 6-6.3"/></svg>',
+  };
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   let es = null;
@@ -56,8 +64,8 @@
     ].join('') : '';
     return `<div class="person" data-uid="${m.id}">
       <a href="/u/${esc(m.username)}"><img class="avatar ${isSpk ? 'big' : 'small'}" src="${m.avatar ? `/media/${Number(m.avatar)}` : '/default-avatar.jpg'}" alt=""></a>
-      <div class="pname">${esc(m.name)}${m.verified ? ' <span class="vmark">✔</span>' : ''}${m.role === 'host' ? ' <span class="badge">ホスト</span>' : ''}
-        ${isSpk ? (m.muted ? '<span class="mic off" title="ミュート">🔇</span>' : '<span class="mic">🎙</span>') : ''}${m.hand ? ' ✋' : ''}</div>
+      <div class="pname">${esc(m.name)}${m.verified ? ICON.check : ''}${m.role === 'host' ? ' <span class="badge">ホスト</span>' : ''}
+        ${isSpk ? (m.muted ? `<span class="mic off" title="ミュート">${ICON.micoff}</span>` : `<span class="mic" title="話し中">${ICON.mic}</span>`) : ''}${m.hand ? `<span class="mic hand" title="手を挙げています">${ICON.hand}</span>` : ''}</div>
       ${buttons ? `<div class="pbtn">${buttons}</div>` : ''}</div>`;
   };
 
@@ -71,11 +79,11 @@
     $('[data-listeners]').innerHTML = ls.map((m) => person(m, me, host)).join('') || '<p class="hint">まだいません。</p>';
     const mic = $('[data-mic]');
     mic.hidden = !isSpk;
-    mic.textContent = me.muted ? '🔇 ミュート中 (タップで話す)' : '🎙 話し中 (タップでミュート)';
+    mic.innerHTML = me.muted ? `${ICON.micoff}ミュート中 (タップで話す)` : `${ICON.mic}話し中 (タップでミュート)`;
     mic.classList.toggle('secondary', me.muted);
     const hand = $('[data-hand]');
     hand.hidden = isSpk;
-    hand.textContent = me.hand ? '✋ 手を下ろす' : '✋ 手を挙げる';
+    hand.innerHTML = `${ICON.hand}${me.hand ? '手を下ろす' : '手を挙げる'}`;
     $('[data-selfdemote]').hidden = !(me.role === 'speaker');
     $('[data-end]').hidden = !host;
   }
