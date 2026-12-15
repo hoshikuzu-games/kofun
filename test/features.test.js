@@ -33,10 +33,10 @@ test('フォローとフォロー中タイムライン', async (t) => {
 
   // bob に通知が届く
   r = await bob('/');
-  assert.match(r.text, /通知<span class="count">1<\/span>/);
+  assert.match(r.text, /aria-label="通知">(?:(?!<\/a>)[^])*<span class="dot">1<\/span>/);
   r = await bob('/notifications');
   assert.match(r.text, /alice<\/b> があなたをフォローしました/);
-  assert.doesNotMatch((await bob('/')).text, /通知<span class="count">/); // 開いたら既読
+  assert.doesNotMatch((await bob('/')).text, /aria-label="通知">(?:(?!<\/a>)[^])*<span class="dot">/); // 開いたら既読
 
   // フォロー解除
   r = await alice('/u/bob/follow', { method: 'POST', headers: FETCH });
@@ -133,12 +133,12 @@ test('メッセージ (DM)', async (t) => {
   await alice('/messages/bob', { method: 'POST', form: { body: 'こんにちは bob' } });
 
   let r = await bob('/');
-  assert.match(r.text, /メッセージ<span class="count">1<\/span>/);
+  assert.match(r.text, /aria-label="メッセージ">(?:(?!<\/a>)[^])*<span class="dot">1<\/span>/);
   r = await bob('/messages');
   assert.match(r.text, /こんにちは bob/);
   r = await bob('/messages/alice');
   assert.match(r.text, /こんにちは bob/);
-  assert.doesNotMatch((await bob('/')).text, /メッセージ<span class="count">/);
+  assert.doesNotMatch((await bob('/')).text, /aria-label="メッセージ">(?:(?!<\/a>)[^])*<span class="dot">/);
 
   // 他の人 (管理者でも) には見えない
   assert.doesNotMatch((await admin('/messages')).text, /こんにちは bob/);

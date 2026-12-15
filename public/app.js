@@ -133,6 +133,24 @@
       try { await navigator.clipboard.writeText(input.value); input.title = 'コピーしました'; } catch { /* 選択だけ */ }
     });
   }
+  // ＋ボタン: 投稿欄へ移動して入力できる状態にする
+  const focusCompose = () => {
+    if (location.hash !== '#compose') return;
+    const t = document.querySelector('#compose textarea');
+    if (t) { t.focus(); t.scrollIntoView({ block: 'center' }); }
+  };
+  // 読み込み直後はブラウザの「#へのスクロール」と競合するので、読み込み完了後に行う
+  if (document.readyState === 'complete') focusCompose();
+  else window.addEventListener('load', () => setTimeout(focusCompose, 0));
+  window.addEventListener('hashchange', focusCompose);
+  document.querySelector('.fab')?.addEventListener('click', (e) => {
+    if (location.pathname === '/' && location.hash === '#compose') { e.preventDefault(); focusCompose(); }
+  });
+
+  // メニュー: Esc で閉じる
+  const menu = document.querySelector('details.menu');
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu?.open) menu.open = false; });
+
   const chat = document.querySelector('[data-chat]');
   if (chat) chat.scrollTop = chat.scrollHeight;
 })();

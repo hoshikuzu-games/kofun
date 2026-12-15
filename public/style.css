@@ -24,13 +24,65 @@ body {
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 header {
-  position: sticky; top: 0; z-index: 10; background: var(--card); border-bottom: 1px solid var(--line);
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 10px max(16px, calc(50% - 320px));
+  position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px;
+  padding: 8px max(16px, calc(50% - 320px));
+  background: var(--card); border-bottom: 1px solid var(--line);
 }
-.logo { font-weight: 700; font-size: 18px; color: var(--text); letter-spacing: .02em; }
-nav { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; font-size: 14px; }
-nav a { color: var(--text); }
+.logo { font-weight: 800; font-size: 20px; color: var(--text); letter-spacing: .04em; margin: 0 auto; }
+.logo:hover { text-decoration: none; }
+.header-spacer { width: 36px; flex: none; }
+
+/* 左上のアイコン → メニュー */
+.menu { position: relative; flex: none; }
+.menu summary { list-style: none; cursor: pointer; display: block; width: 36px; height: 36px; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary .avatar { width: 36px; height: 36px; }
+.menu[open] summary::before { content: ''; position: fixed; inset: 0; z-index: 30; background: rgba(0, 0, 0, .45); cursor: default; }
+.menu-panel {
+  position: fixed; z-index: 31; top: 0; left: 0; bottom: 0; width: min(300px, 82vw); overflow-y: auto;
+  background: var(--card); box-shadow: 4px 0 24px rgba(0, 0, 0, .25); padding: 20px 8px;
+  display: flex; flex-direction: column; gap: 2px; animation: slide-in .18s ease-out;
+}
+@keyframes slide-in { from { transform: translateX(-100%); } to { transform: none; } }
+.menu-panel a, .menu-panel button.link {
+  display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 10px;
+  color: var(--text); font-size: 17px; font-weight: 600; width: 100%; text-align: left;
+}
+.menu-panel a:hover, .menu-panel button.link:hover { background: var(--bg); text-decoration: none; }
+.menu-panel a.active { color: var(--accent); }
+.menu-panel form { margin: 8px 0 0; border-top: 1px solid var(--line); padding-top: 8px; }
+.menu-panel button.link { color: var(--muted); }
+.menu-panel .menu-me { flex-direction: column; align-items: flex-start; gap: 4px; margin-bottom: 8px; font-weight: 400; }
+.menu-panel .menu-me b { font-size: 18px; }
+.icon { width: 24px; height: 24px; flex: none; }
+
+/* 下のアイコンバー */
+.tabbar {
+  position: fixed; z-index: 20; left: 50%; transform: translateX(-50%);
+  bottom: calc(14px + env(safe-area-inset-bottom)); width: min(420px, calc(100% - 28px));
+  display: flex; justify-content: space-around; padding: 6px;
+  background: color-mix(in srgb, var(--card) 72%, transparent); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 8px 28px rgba(0, 0, 0, .18);
+}
+.tabbar .tab { position: relative; display: flex; align-items: center; justify-content: center; width: 56px; height: 44px; border-radius: 999px; color: var(--muted); }
+.tabbar .tab .icon { width: 26px; height: 26px; }
+.tabbar .tab:hover { color: var(--text); text-decoration: none; }
+.tabbar .tab.active { color: var(--text); }
+.tabbar .tab.active .icon { fill: currentColor; fill-opacity: .9; }
+.tabbar .tab.active[aria-label="検索"] .icon { fill: none; stroke-width: 2.8; }
+.dot {
+  position: absolute; top: 3px; left: 31px; min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px;
+  border-radius: 999px; background: var(--like); color: #fff; font-size: 11px; font-weight: 700; text-align: center;
+  border: 2px solid var(--card); box-sizing: content-box;
+}
+.fab {
+  position: fixed; z-index: 21; right: max(18px, calc(50% - 340px)); bottom: calc(86px + env(safe-area-inset-bottom));
+  width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 20px rgba(0, 0, 0, .28);
+}
+.fab .icon { width: 28px; height: 28px; stroke-width: 2.6; }
+.fab:hover { text-decoration: none; filter: brightness(1.08); }
+body.signed-in main { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
 main { max-width: 640px; margin: 0 auto; padding: 16px; }
 h1 { font-size: 18px; margin: 0 0 12px; }
 
@@ -119,7 +171,6 @@ a.button, label.button {
 }
 a.button:hover { text-decoration: none; }
 button.secondary, .button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
-nav a { position: relative; }
 .count {
   display: inline-block; min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; margin-left: 3px;
   border-radius: 999px; background: var(--like); color: #fff; font-size: 11px; font-weight: 700; text-align: center;
@@ -193,7 +244,6 @@ nav a { position: relative; }
 
 @media (max-width: 600px) {
   header { padding: 8px 12px; }
-  nav { gap: 10px; font-size: 13px; }
   main { padding: 10px; }
   .post { padding: 12px; }
   .actions { gap: 16px; }

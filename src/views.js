@@ -45,35 +45,65 @@ function avatar(user, cls = '') {
   return `<img class="avatar ${cls}" src="/default-avatar.jpg" alt="" loading="lazy">`;
 }
 
-const badge = (n) => (n > 0 ? `<span class="count">${n > 99 ? '99+' : n}</span>` : '');
+// 線画アイコン (24x24)
+const ICON_PATHS = {
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
+  logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+};
+const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
 
-function layout({ title, me, body, flash, counts = {} }) {
-  const nav = me
-    ? `<nav>
-        <a href="/">ホーム</a>
-        <a href="/search">検索</a>
-        <a href="/notifications">通知${badge(counts.notifications)}</a>
-        <a href="/messages">メッセージ${badge(counts.messages)}</a>
-        <a href="/bookmarks">ブックマーク</a>
-        <a href="/members">メンバー</a>
-        <a href="/u/${esc(me.username)}">プロフィール</a>
-        <a href="/settings">設定</a>
-        ${me.is_admin ? '<a href="/admin">管理</a>' : ''}
-        <form method="post" action="/logout" class="inline"><button class="link">ログアウト</button></form>
-      </nav>`
-    : '';
+function layout({ title, me, body, flash, counts = {}, path = '' }) {
+  const on = (prefix) => (prefix === '/' ? path === '/' : path.startsWith(prefix)) ? ' active' : '';
+  const tab = (href, name, label, n = 0) =>
+    `<a href="${href}" class="tab${on(href)}" aria-label="${label}">${icon(name)}${n > 0 ? `<span class="dot">${n > 99 ? '99+' : n}</span>` : ''}</a>`;
+  const item = (href, name, label) => `<a href="${href}" class="${on(href).trim()}">${icon(name)}${label}</a>`;
+  const header = me
+    ? `<header>
+        <details class="menu">
+          <summary aria-label="メニュー">${avatar(me, 'small')}</summary>
+          <div class="menu-panel">
+            <a href="/u/${esc(me.username)}" class="menu-me">${avatar(me, 'big')}
+              <b>${esc(me.display_name)}</b><span class="handle">@${esc(me.username)}</span></a>
+            ${item(`/u/${esc(me.username)}`, 'user', 'プロフィール')}
+            ${item('/bookmarks', 'bookmark', 'ブックマーク')}
+            ${item('/members', 'users', 'メンバー')}
+            ${item('/settings', 'gear', '設定')}
+            ${me.is_admin ? item('/admin', 'shield', '管理') : ''}
+            <form method="post" action="/logout"><button class="link">${icon('logout')}ログアウト</button></form>
+          </div>
+        </details>
+        <a class="logo" href="/">${esc(SITE_NAME)}</a>
+        <span class="header-spacer"></span>
+      </header>
+      <nav class="tabbar" aria-label="メインメニュー">
+        ${tab('/', 'home', 'ホーム')}
+        ${tab('/search', 'search', '検索')}
+        ${tab('/notifications', 'bell', '通知', counts.notifications)}
+        ${tab('/messages', 'chat', 'メッセージ', counts.messages)}
+      </nav>
+      ${path.startsWith('/messages/') ? '' : `<a href="/#compose" class="fab" aria-label="投稿する">${icon('plus')}</a>`}`
+    : `<header><span class="header-spacer"></span><a class="logo" href="/">${esc(SITE_NAME)}</a><span class="header-spacer"></span></header>`;
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(title ? `${title} - ${SITE_NAME}` : SITE_NAME)}</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/app.js" defer></script>
 </head>
-<body>
-<header><a class="logo" href="/">${esc(SITE_NAME)}</a>${nav}</header>
+<body class="${me ? 'signed-in' : ''}">
+${header}
 <main>
 ${flash ? `<p class="flash ${esc(flash.type)}">${esc(flash.text)}</p>` : ''}
 ${body}
@@ -88,7 +118,7 @@ function tabs(items, active) {
 }
 
 function composer({ replyTo, placeholder = 'いまどうしてる？' } = {}) {
-  return `<form method="post" action="/posts" class="composer" data-composer>
+  return `<form method="post" action="/posts" class="composer" data-composer${replyTo ? '' : ' id="compose"'}>
     ${replyTo ? `<input type="hidden" name="reply_to" value="${Number(replyTo)}">` : ''}
     <textarea name="body" maxlength="500" placeholder="${esc(placeholder)}" rows="3" data-counter></textarea>
     <div class="previews" data-previews></div>
