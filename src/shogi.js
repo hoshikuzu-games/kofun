@@ -151,4 +151,4 @@ function status(g) {
   return { check, mate };
 }
 
-module.exports = { newGame, legalMoves, tryMove, status, inCheck, HAND_ORDER };
+module.exports = { newGame, legalMoves, tryMove, status, inCheck, play, HAND_ORDER };

@@ -1236,3 +1236,34 @@ test('固定: 自分のはにわをプロフィールの先頭に固定・解除
   await alice(`/posts/${old.id}/delete`, { method: 'POST' }); forget();
   assert.equal((await db.get("SELECT pinned_post_id AS p FROM users WHERE username = 'alice'")).p, null);
 });
+
+test('将棋: CPUと対局できる(CPUは合法手だけを指す)', async (t) => {
+  const s = require('../src/shogi'); const ai = require('../src/shogiai');
+  // 3段階とも合法手を返し、詰みが見えれば詰ませる
+  for (const lv of [1, 2, 3]) {
+    let g = s.newGame();
+    for (let i = 0; i < 20; i++) {
+      const m = ai.pickMove(g, lv, { budgetMs: 300 }); assert.ok(m);
+      const r = s.tryMove(g, m); assert.ok(r, `level ${lv} illegal`); g = r.game;
+    }
+  }
+  const e = () => ({ board: Array.from({ length: 9 }, () => Array(9).fill(null)), hands: [{}, {}], turn: 0, moves: [] });
+  const g = e(); g.board[0][4] = { t: 'K', o: 1 }; g.board[8][4] = { t: 'K', o: 0 };
+  g.board[1][3] = { t: 'P', o: 1 }; g.board[1][5] = { t: 'P', o: 1 }; g.board[3][4] = { t: 'L', o: 0 }; g.board[2][4] = { t: 'G', o: 0 };
+  const mate = ai.pickMove(g, 2);
+  assert.ok(s.status(s.tryMove(g, mate).game).mate); // 頭金
+  // 部屋: すぐ始まり、人が指すとCPUが返す
+  const { createShogi } = require('../src/shogigames');
+  const room0 = createShogi({ cpuDelay: () => 1 });
+  const r = room0.create({ id: 1, username: 'a' }, 'cpu戦', 'casual', 'sente', 1);
+  assert.equal(r.status, 'play'); assert.match(r.players[1].name, /CPU/);
+  assert.equal(room0.move(r, 1, { f: [2, 6], t: [2, 5] }), null);
+  await new Promise((ok) => setTimeout(ok, 80));
+  assert.equal(r.moves.length, 2); assert.equal(r.g.turn, 0);
+  room0.act(r, 1, { type: 'resign' });
+  // 人が後手なら、CPUが先に指す
+  const r2 = room0.create({ id: 2, username: 'b' }, 'cpu戦', 'casual', 'gote', 2);
+  await new Promise((ok) => setTimeout(ok, 80));
+  assert.equal(r2.moves.length, 1);
+  room0.act(r2, 2, { type: 'resign' });
+});

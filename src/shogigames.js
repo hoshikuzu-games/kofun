@@ -1,6 +1,7 @@
 // 将棋の対局部屋(メモリ上)。参加・指し手・投了・時間切れを管理し、SSEで全員に局面を配る。
 const crypto = require('node:crypto');
 const shogi = require('./shogi');
+const { pickMove } = require('./shogiai');
 
 // 持ち時間: main=持ち時間(秒) byo=秒読み(秒) inc=1手ごとの加算(秒)。null は無制限
 const MODES = {
@@ -13,8 +14,10 @@ const KAN = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
 const ZEN = ['', '１', '２', '３', '４', '５', '６', '７', '８', '９'];
 const NAME = { P: '歩', L: '香', N: '桂', S: '銀', G: '金', B: '角', R: '飛', K: '玉', '+P': 'と', '+L': '成香', '+N': '成桂', '+S': '成銀', '+B': '馬', '+R': '龍' };
 const MAX_GAMES = 100;
+const CPU_ID = -1;
+const CPU_LEVELS = { 1: '初級', 2: '中級', 3: '上級' };
 
-function createShogi({ now = () => Date.now() } = {}) {
+function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.random() * 700 } = {}) {
   const games = new Map();
 
   const snap = (g) => ({ board: g.board.map((r) => r.map((p) => (p ? { ...p } : null))), hands: g.hands.map((h) => ({ ...h })) });
@@ -45,7 +48,7 @@ function createShogi({ now = () => Date.now() } = {}) {
     const mine = r.players.findIndex((p) => p && p.id === uid);
     const st = r.status === 'play' || r.status === 'done' ? shogi.status(r.g) : { check: false, mate: false };
     const out = {
-      id: r.id, title: r.title, mode: r.mode, modeLabel: m.label, timed: m.main != null, byo: m.byo, inc: m.inc,
+      id: r.id, title: r.title, cpu: r.cpu || 0, mode: r.mode, modeLabel: m.label, timed: m.main != null, byo: m.byo, inc: m.inc,
       status: r.status, you: mine, players: r.players.map((p) => p && { id: p.id, name: p.name }),
       board: r.g.board, hands: r.g.hands, turn: r.g.turn, check: r.status === 'play' && st.check,
       last: r.moves.length ? r.moves[r.moves.length - 1].mv : null,
@@ -76,6 +79,25 @@ function createShogi({ now = () => Date.now() } = {}) {
     r.timer.unref?.();
   };
 
+  const start = (r) => {
+    r.status = 'play'; r.turnAt = now(); r.updatedAt = now();
+    const m = MODES[r.mode];
+    r.clock = [m.main == null ? 0 : m.main * 1000, m.main == null ? 0 : m.main * 1000];
+    r.snaps.push(snap(r.g));
+    arm(r); broadcast(r); cpuTurn(r);
+  };
+  // CPUの番なら、少し間をおいて指す
+  const cpuTurn = (r) => {
+    if (r.status !== 'play' || !r.cpu || r.players[r.g.turn]?.id !== CPU_ID) return;
+    const timer = setTimeout(() => {
+      if (r.status !== 'play' || r.players[r.g.turn]?.id !== CPU_ID) return;
+      const m = pickMove(r.g, r.cpu);
+      const err = m && api.move(r, CPU_ID, m, { fromCpu: true });
+      if (err) finish(r, 1 - r.g.turn, 'resign');
+    }, cpuDelay());
+    timer.unref?.();
+  };
+
   const sweep = () => {
     for (const [id, r] of games) {
       const idle = now() - (r.endedAt || r.updatedAt);
@@ -83,17 +105,21 @@ function createShogi({ now = () => Date.now() } = {}) {
     }
   };
 
-  return {
-    MODES,
-    create(user, title, mode, side) {
+  const api = {
+    MODES, CPU_LEVELS,
+    create(user, title, mode, side, cpu = 0) {
       sweep();
       if (games.size >= MAX_GAMES) return null;
       const id = crypto.randomBytes(5).toString('hex');
       const r = { id, title, mode: MODES[mode] ? mode : 'casual', players: [null, null], status: 'wait', g: shogi.newGame(),
-        moves: [], snaps: [], conns: new Set(), result: null, clock: [0, 0], turnAt: 0, updatedAt: now(), hostId: user.id };
+        moves: [], snaps: [], cpu: CPU_LEVELS[cpu] ? Number(cpu) : 0, conns: new Set(), result: null, clock: [0, 0], turnAt: 0, updatedAt: now(), hostId: user.id };
       const slot = side === 'gote' ? 1 : side === 'random' ? (Math.random() < 0.5 ? 0 : 1) : 0;
       r.players[slot] = { id: user.id, name: user.display_name || user.username };
       games.set(id, r);
+      if (r.cpu) { // CPU戦は、すぐ始まる
+        r.players[1 - slot] = { id: CPU_ID, name: `CPU(${CPU_LEVELS[r.cpu]})` };
+        start(r);
+      }
       return r;
     },
     get: (id) => games.get(id),
@@ -112,14 +138,10 @@ function createShogi({ now = () => Date.now() } = {}) {
       if (r.players.some((p) => p && p.id === user.id)) return 'すでに参加しています。';
       const slot = r.players[0] ? 1 : 0;
       r.players[slot] = { id: user.id, name: user.display_name || user.username };
-      r.status = 'play'; r.turnAt = now(); r.updatedAt = now();
-      const m = MODES[r.mode];
-      r.clock = [m.main == null ? 0 : m.main * 1000, m.main == null ? 0 : m.main * 1000];
-      r.snaps.push(snap(r.g));
-      arm(r); broadcast(r);
+      start(r);
       return null;
     },
-    move(r, uid, input) {
+    move(r, uid, input, opts = {}) {
       if (r.status !== 'play') return '対局中ではありません。';
       const o = r.players.findIndex((p) => p && p.id === uid);
       if (o !== r.g.turn) return 'あなたの番ではありません。';
@@ -136,7 +158,7 @@ function createShogi({ now = () => Date.now() } = {}) {
       r.g = res.game; r.turnAt = t; r.updatedAt = t;
       r.snaps.push(snap(r.g));
       const st = shogi.status(r.g);
-      if (st.mate) finish(r, o, 'mate'); else { arm(r); broadcast(r); }
+      if (st.mate) finish(r, o, 'mate'); else { arm(r); broadcast(r); if (!opts.fromCpu) cpuTurn(r); }
       return null;
     },
     act(r, uid, body) {
@@ -155,5 +177,6 @@ function createShogi({ now = () => Date.now() } = {}) {
     },
     history: (r) => ({ snaps: r.snaps, kifu: r.moves.map((m) => m.text), moves: r.moves.map((m) => m.mv) }),
   };
+  return api;
 }
 module.exports = { createShogi, MODES };

@@ -20,13 +20,14 @@ module.exports = (app, { db, v, flash, render, shogi, push }) => {
     render(req, res, '将棋', `
       <section class="card narrow">
         <h1>将棋</h1>
-        <p class="hint">メンバーと対局できます。持ち時間を選べて、指し手は棋譜に残り、終わったあとは見返せます。ほかの人は観戦できます。</p>
+        <p class="hint">メンバーと対局できます。持ち時間を選べて、指し手は棋譜に残り、終わったあとは見返せます。ほかの人は観戦できます。CPUとも対局できます。</p>
         ${mine ? `<p><a class="button" href="/shogi/${mine.id}">対局に戻る</a></p>` : `
         <form method="post" action="/shogi" class="stack">
           <label>部屋の名前<input name="title" maxlength="30" required placeholder="例: 一局どうですか"></label>
+          <label>対局相手<select name="cpu"><option value="0">メンバーと対局(募集する)</option>${Object.entries(shogi.CPU_LEVELS).map(([k, t]) => `<option value="${k}">CPUと対局(${t})</option>`).join('')}</select></label>
           <label>持ち時間<select name="mode">${modes}</select></label>
           <label>自分の手番<select name="side">${Object.entries(SIDE).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
-          <button>対局相手を募集する</button>
+          <button>対局をはじめる</button>
         </form>`}
       </section>
       <section class="card narrow"><h1>募集中</h1>${open.length ? open.map(card).join('') : '<p class="empty">募集中の対局はありません。</p>'}</section>
@@ -39,8 +40,9 @@ module.exports = (app, { db, v, flash, render, shogi, push }) => {
     if (mine) return res.redirect(`/shogi/${mine.id}`);
     const title = String(req.body.title || '').trim().slice(0, 30);
     if (!title) { flash(res, 'error', '部屋の名前を入力してください。'); return res.redirect('/shogi'); }
-    const r = shogi.create(req.me, title, String(req.body.mode), String(req.body.side));
+    const r = shogi.create(req.me, title, String(req.body.mode), String(req.body.side), Number(req.body.cpu) || 0);
     if (!r) { flash(res, 'error', 'いまは部屋がいっぱいです。あとでもう一度試してください。'); return res.redirect('/shogi'); }
+    if (r.cpu) return res.redirect(`/shogi/${r.id}`);
     const followers = await db.all(`SELECT f.follower_id AS id FROM follows f JOIN users u ON u.id = f.follower_id
       WHERE f.followee_id = ? AND u.is_active = 1`, [req.me.id]);
     if (followers.length) push.toUsers(followers.map((f) => f.id), messageFor('shogi', req.me, { url: `/shogi/${r.id}`, body: title }));
