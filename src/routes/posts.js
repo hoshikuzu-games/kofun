@@ -25,6 +25,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const tab = ['following', 'random'].includes(req.query.tab) ? req.query.tab : 'all';
     const tabs = v.tabs([['all', 'みんな', '/'], ['random', 'おすすめ', '/?tab=random'], ['following', 'フォロー中', '/?tab=following']], tab);
     const winnerP = newyear.findWinner(db);
+    const rankP = newyear.ranking(db, req.me.id);
 
     if (tab === 'random') {
       // おすすめ: 全員の元の投稿 (返信・リポストを除く) から完全ランダムに。開くたびに変わる
@@ -33,19 +34,19 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
         orderBy: 'random()', limit: `LIMIT ${feed.PAGE_SIZE}`,
       }), { me: req.me.id });
       return render(req, res, 'ホーム', `
-        ${newyear.banner(v, await winnerP)}
+        ${newyear.banner(v, await winnerP, undefined, await rankP)}
         ${liveSpaces()}
         ${tabs}
         <section class="timeline">${v.postList(posts, req.me, null, 'まだ投稿がありません。')}
         <p class="more"><a href="/?tab=random">もう一度シャッフル</a></p></section>`);
     }
 
-    const [winner, { posts, moreHref }] = await Promise.all([winnerP, feed.page(db, req, {
+    const [winner, rank, { posts, moreHref }] = await Promise.all([winnerP, rankP, feed.page(db, req, {
       where: `${HOME} ${tab === 'following' ? FOLLOWING : ''}`,
       baseHref: tab === 'following' ? '/?tab=following' : '/',
     })]);
     render(req, res, 'ホーム', `
-      ${newyear.banner(v, winner)}
+      ${newyear.banner(v, winner, undefined, rank)}
       ${liveSpaces()}
       ${tabs}
       <section class="timeline">${v.postList(posts, req.me, moreHref,

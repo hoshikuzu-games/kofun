@@ -469,6 +469,13 @@ test('ハッピーニューイヤーはミリ秒で順位を決める', async (t
   assert.equal(w.username, 'bob');
   assert.equal(w.ms, start * 1000 + 1234);
   assert.match(ny.banner(require('../src/views'), w), /00:00:01\.234/);
+  // 順位: 1人1回 (その人の最速)、差も出る
+  await put(await id('bob'), start * 1000 + 9000); // bob の2回目は数えない
+  const rank = await ny.ranking(db, await id('alice'), start + 10);
+  assert.deepEqual(rank.map((r) => r.username), ['bob', 'alice']);
+  const html = ny.banner(require('../src/views'), w, start + 10, rank);
+  assert.match(html, /順位を見る \(2人\)/);
+  assert.match(html, /\+0\.266秒/);
   // 実際の投稿もミリ秒が記録される
   await alice('/posts', { method: 'POST', form: { body: 'ふつう' } });
   const r = await db.get("SELECT created_ms, created_at FROM posts WHERE body = 'ふつう'");

@@ -1,4 +1,5 @@
 // 毎日0時 (日本時間) のイベント: いちばん早く「ハッピーニューイヤー」と投稿した人を、その日1日ホームに表示する
+const { canSee } = require('./visibility');
 const JST = 9 * 3600;
 const DAY = 86400;
 const WINDOW = 10 * 3600; // 0:00〜9:59:59 だけ対象
@@ -21,11 +22,34 @@ async function findWinner(db, now) {
     ORDER BY ${MS}, p.id LIMIT 1`, [start * 1000, (start + WINDOW) * 1000, ...PHRASES.map((s) => `%${s}%`)]);
 }
 
+// 今日の順位 (1人1回、その人のいちばん早い投稿)。見えない人 (ブロック・鍵アカウント) は除く
+async function ranking(db, me, now = Math.floor(Date.now() / 1000), limit = 10) {
+  const start = dayStart(now);
+  const like = PHRASES.map((_, i) => `lower(p.body) LIKE :ph${i}`).join(' OR ');
+  const args = { me, from: start * 1000, to: (start + WINDOW) * 1000, limit };
+  PHRASES.forEach((x, i) => { args[`ph${i}`] = `%${x}%`; });
+  return db.all(`SELECT * FROM (
+      SELECT p.id AS post_id, ${MS} AS ms, u.username, u.display_name, u.avatar_media_id, u.verified,
+        ROW_NUMBER() OVER (PARTITION BY p.user_id ORDER BY ${MS}, p.id) AS rn
+      FROM posts p JOIN users u ON u.id = p.user_id
+      WHERE u.is_active = 1 AND p.repost_of IS NULL AND p.reply_to IS NULL AND p.quote_of IS NULL
+        AND ${MS} >= :from AND ${MS} < :to AND (${like}) AND ${canSee('p.user_id', { mute: false })}
+    ) WHERE rn = 1 ORDER BY ms, post_id LIMIT :limit`, args);
+}
+
 const clock = (ms) => new Intl.DateTimeFormat('ja-JP', {
   timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
 }).format(new Date(ms)) + '.' + String(ms % 1000).padStart(3, '0');
 
-function banner(v, winner, now = Math.floor(Date.now() / 1000)) {
+function rankList(v, rank) {
+  const first = rank[0].ms;
+  return `<details class="ny-rank"><summary>順位を見る (${rank.length}人)</summary><ol>${rank.map((r, i) => `<li>
+    <span class="ny-pos">${i + 1}</span>${v.avatar(r, 'tiny')}
+    <a href="/posts/${r.post_id}" class="grow"><span class="name">${v.esc(r.display_name)}${v.check(r)}</span> <span class="handle">@${v.esc(r.username)}</span></a>
+    <span class="handle">${clock(r.ms)}${i ? ` (+${((r.ms - first) / 1000).toFixed(3)}秒)` : ''}</span></li>`).join('')}</ol></details>`;
+}
+
+function banner(v, winner, now = Math.floor(Date.now() / 1000), rank = []) {
   const open = now - dayStart(now) < WINDOW;
   if (!winner) {
     return `<div class="card newyear"><div class="ny-title">${v.icon('newyear')} 毎日0時のハッピーニューイヤー</div>
@@ -35,7 +59,8 @@ function banner(v, winner, now = Math.floor(Date.now() / 1000)) {
     <a class="ny-winner" href="/posts/${winner.post_id}">${v.avatar(winner, 'small')}
       <span class="name">${v.esc(winner.display_name)}${v.check(winner)}</span>
       <span class="handle">@${v.esc(winner.username)}</span>
-      <span class="handle">${clock(winner.ms)}</span></a></div>`;
+      <span class="handle">${clock(winner.ms)}</span></a>
+    ${rank.length > 1 ? rankList(v, rank) : ''}</div>`;
 }
 
-module.exports = { WINDOW, dayStart, findWinner, banner };
+module.exports = { WINDOW, dayStart, findWinner, ranking, banner };

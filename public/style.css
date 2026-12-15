@@ -518,3 +518,17 @@ main:has(.compose-screen) > .flash { position: fixed; z-index: 70; left: 12px; r
   .compose-screen { left: 50%; right: auto; width: 600px; transform: translateX(-50%); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 }
 .compose-bar .compose-drafts { color: var(--accent); }
+
+/* ハッピーニューイヤーの順位 */
+.ny-rank { margin-top: 10px; }
+.ny-rank summary { cursor: pointer; font-size: 13px; font-weight: 700; color: #6b5320; list-style: none; }
+.ny-rank summary::-webkit-details-marker { display: none; }
+.ny-rank summary::after { content: ' ▾'; }
+.ny-rank[open] summary::after { content: ' ▴'; }
+.ny-rank ol { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.ny-rank li { display: flex; align-items: center; gap: 8px; font-size: 14px; flex-wrap: wrap; }
+.ny-rank a { color: inherit; text-decoration: none; min-width: 0; }
+.ny-rank .ny-pos { width: 1.6em; font-weight: 800; text-align: center; color: #6b5320; }
+.ny-rank .name { font-weight: 700; }
+.ny-rank .handle { color: #6b5320; font-size: 12px; }
+.ny-rank ol, .ny-rank li, .ny-rank a { text-align: left; } .ny-rank a.grow { flex: 1; }
