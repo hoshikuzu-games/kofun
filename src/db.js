@@ -94,6 +94,22 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS messages_pair ON messages(sender_id, recipient_id, id);
   CREATE INDEX IF NOT EXISTS messages_recipient ON messages(recipient_id, is_read);
+
+  -- サーバーの設定 (プッシュ通知の鍵など。初回起動時に自動で作る)
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  -- プッシュ通知を受け取る端末 (1人で複数台可)
+  CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS push_user ON push_subscriptions(user_id);
 `;
 
 // 既存のデータベースに後から足した列 (無ければ追加する)

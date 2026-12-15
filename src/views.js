@@ -113,6 +113,12 @@ function layout({ title, me, body, flash, counts = {}, path = '' }) {
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(title ? `${title} - ${SITE_NAME}` : SITE_NAME)}</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon-192.png">
+<meta name="theme-color" content="#7a5c3e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="kofun">
 <script src="/app.js" defer></script>
 </head>
 <body class="${me ? 'signed-in' : ''}">

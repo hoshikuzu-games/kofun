@@ -1,6 +1,7 @@
 const { openDb } = require('../src/db');
 const { createApp } = require('../src/app');
 const { hashPassword } = require('../src/auth');
+const { loadKeys, createPusher } = require('../src/push');
 
 async function setup() {
   // TEST_DB_URL を指定すると Turso (libsql サーバー) で実行する。毎回テーブルを空にする
@@ -10,20 +11,29 @@ async function setup() {
     for (const t of ['notifications', 'messages', 'post_media', 'likes', 'bookmarks', 'follows', 'posts', 'media', 'sessions', 'invites']) {
       await db.run(`DELETE FROM ${t}`);
     }
+    await db.run('DELETE FROM push_subscriptions');
     await db.run('DELETE FROM users');
   }
   await db.run('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)',
     ['admin', '管理人', hashPassword('adminpass')]);
-  const server = createApp(db).listen(0);
+  // プッシュ通知は実際には送らず、送ったはずの内容を sent に記録する。endpoint に gone を含む端末は「解除済み」扱い
+  const sent = [];
+  const pusher = createPusher(db, await loadKeys(db), {
+    send: async (sub, payload) => {
+      if (sub.endpoint.includes('gone')) throw Object.assign(new Error('gone'), { statusCode: 410 });
+      sent.push({ endpoint: sub.endpoint, ...JSON.parse(payload) });
+    },
+  });
+  const server = createApp(db, { pusher }).listen(0);
   await new Promise((r) => server.once('listening', r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  return { db, server, base };
+  return { db, server, base, sent, pusher };
 }
 
 // Cookie を持ち回る小さなクライアント
 function client(base) {
   const jar = {};
-  return async function req(path, { method = 'GET', form, headers = {} } = {}) {
+  return async function req(path, { method = 'GET', form, headers = {}, raw } = {}) {
     const res = await fetch(base + path, {
       method,
       redirect: 'manual',
@@ -32,7 +42,7 @@ function client(base) {
         ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
         ...headers,
       },
-      body: form ? new URLSearchParams(form).toString() : undefined,
+      body: raw ?? (form ? new URLSearchParams(form).toString() : undefined),
     });
     for (const c of res.headers.getSetCookie()) {
       const [pair] = c.split(';');

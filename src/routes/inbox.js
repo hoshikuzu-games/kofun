@@ -1,5 +1,7 @@
 // 通知・メッセージ (DM)
-module.exports = (app, { db, v, flash, render, notFound }) => {
+const { messageFor } = require('../push');
+
+module.exports = (app, { db, v, flash, render, notFound, push }) => {
   const LABELS = {
     like: 'があなたの投稿にいいねしました',
     repost: 'があなたの投稿をリポストしました',
@@ -22,6 +24,7 @@ module.exports = (app, { db, v, flash, render, notFound }) => {
     const items = rows.slice(0, 50);
     req.counts.notifications = 0;
     render(req, res, '通知', `<h1>通知</h1>
+      <a href="/settings#push" class="card push-hint" data-push-hint hidden>🔔 スマホにも通知を届けるには、ここから設定してください</a>
       ${items.length ? `<ul class="notifications">${items.map((n) => {
         const href = n.post_id ? `/posts/${n.post_id}` : `/u/${v.esc(n.username)}`;
         const snippet = n.post_body ? [...n.post_body].slice(0, 80).join('') : '';
@@ -103,6 +106,7 @@ module.exports = (app, { db, v, flash, render, notFound }) => {
       flash(res, 'error', 'メッセージは 1〜1000 文字にしてください。');
     } else {
       await db.run('INSERT INTO messages (sender_id, recipient_id, body) VALUES (?, ?, ?)', [req.me.id, other.id, body]);
+      push.toUsers([other.id], messageFor('dm', req.me, { body }));
     }
     res.redirect(`/messages/${encodeURIComponent(other.username)}`);
   });

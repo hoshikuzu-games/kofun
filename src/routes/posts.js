@@ -2,7 +2,9 @@
 const feed = require('../feed');
 const { parseImages } = require('../media');
 
-module.exports = (app, { db, v, flash, render, notFound, respondToggle }) => {
+const { messageFor } = require('../push');
+
+module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) => {
   const FOLLOWING = 'AND (f.user_id = :me OR f.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :me))';
 
   app.get('/', async (req, res) => {
@@ -48,8 +50,12 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle }) => {
       WHERE is_active = 1 AND id != :me AND lower(username) IN (SELECT value FROM json_each(:names))
         AND id IS NOT (SELECT user_id FROM posts WHERE id = :reply)`, a]);
     stmts.push([`SELECT ${NEW} AS id`, a]);
+    stmts.push([`SELECT user_id, type FROM notifications WHERE actor_id = :me AND post_id = ${NEW}`, a]);
     const results = await db.batch(stmts);
-    const postId = results[results.length - 1][0].id;
+    const postId = results[results.length - 2][0].id;
+    for (const n of results[results.length - 1]) {
+      push.toUsers([n.user_id], messageFor(n.type, req.me, { postId: replyTo && n.type === 'reply' ? replyTo : postId, body }));
+    }
     res.redirect(replyTo ? `/posts/${replyTo}#p${postId}` : '/');
   });
 
@@ -127,11 +133,16 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle }) => {
       if (req.body.on === '1' || req.body.on === '0') on = req.body.on === '1';
       else on = !(await db.get(t.exists, args));
       const stmts = (on ? t.on : t.off).map((sql) => [sql, args]);
-      stmts.push(['SELECT id FROM posts WHERE id = :id AND repost_of IS NULL', args]);
+      // changes() = 直前の通知の追加件数 (SELECT では変わらない)。1 ならプッシュ通知も送る
+      stmts.push(['SELECT id, user_id, body, changes() AS notified FROM posts WHERE id = :id AND repost_of IS NULL', args]);
       if (t.count) stmts.push([t.count, args]);
       const results = await db.batch(stmts);
       const found = results[(on ? t.on : t.off).length];
       if (!found.length) return notFound(req, res, '投稿');
+      const post = found[0];
+      if (on && kind !== 'bookmark' && post.notified > 0) {
+        push.toUsers([post.user_id], messageFor(kind, req.me, { postId: post.id, body: post.body }));
+      }
       const data = { on };
       if (t.count) data.count = results[results.length - 1][0].n;
       respondToggle(req, res, data, `/posts/${args.id}`);

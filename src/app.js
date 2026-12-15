@@ -28,7 +28,10 @@ function safeBack(req, fallback) {
   } catch { return fallback; }
 }
 
-function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' } = {}) {
+// プッシュ通知を使わないとき (テストなど) の代わり
+const NO_PUSH = { publicKey: null, toUsers() {}, flush: async () => {} };
+
+function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
@@ -48,6 +51,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
   app.use(express.static(path.join(__dirname, '..', 'public'), { index: false }));
   // 画像を送る画面だけ大きめのフォームを受け付ける
   app.use(['/posts', '/settings/avatar'], express.urlencoded({ extended: false, limit: '16mb', parameterLimit: 20 }));
+  app.use('/push', express.json({ limit: '10kb' }));
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
   app.use((req, res, next) => { req.body ??= {}; next(); });
 
@@ -81,9 +85,11 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
   });
 
   // ---- 各画面で使う道具 ----
-  const failures = new Map(); // ログイン失敗の回数 (IP ごと、15 分)
+  // ログイン失敗の回数 (アカウントごと、15 分)。IP ごとにすると、同じ回線や Render の中継を
+  // 通る他の人まで巻き込んでしまうので、パスワードを間違え続けたアカウントだけを一時的に止める
+  const failures = new Map();
   const ctx = {
-    db, v, auth, USERNAME_RE, COOKIE, secureCookies, safeBack,
+    db, v, auth, USERNAME_RE, COOKIE, secureCookies, safeBack, push: pusher,
     flash: (res, type, text) =>
       res.cookie('kofun_flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 60_000 }),
     render: (req, res, title, body, status = 200) =>
@@ -130,6 +136,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
   require('./routes/users')(app, ctx);
   require('./routes/inbox')(app, ctx);
   require('./routes/admin')(app, ctx);
+  require('./routes/push')(app, ctx);
 
   app.use((req, res) => ctx.notFound(req, res));
 

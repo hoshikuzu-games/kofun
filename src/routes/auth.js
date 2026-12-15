@@ -15,19 +15,20 @@ module.exports = (app, { db, v, auth, USERNAME_RE, COOKIE, flash, render, setSes
   });
 
   app.post('/login', async (req, res) => {
-    if (tooMany(req.ip)) {
-      flash(res, 'error', 'ログインの失敗が多すぎます。しばらくしてからお試しください。');
+    const { username = '', password = '' } = req.body;
+    const key = String(username).toLowerCase();
+    if (tooMany(key)) {
+      flash(res, 'error', 'このアカウントはパスワードを続けて間違えたため、15分ほどログインできません。');
       return res.redirect('/login');
     }
-    const { username = '', password = '' } = req.body;
     const user = await db.get('SELECT * FROM users WHERE username = ?', [String(username)]);
     const ok = auth.verifyPassword(String(password), user ? user.password_hash : auth.DUMMY_HASH);
     if (!user || !ok || !user.is_active) {
-      recordFailure(req.ip);
+      if (user) recordFailure(key);
       flash(res, 'error', 'ユーザー名またはパスワードが違います。');
       return res.redirect('/login');
     }
-    clearFailures(req.ip);
+    clearFailures(key);
     await setSessionCookie(res, user.id);
     res.redirect('/');
   });
@@ -60,7 +61,6 @@ module.exports = (app, { db, v, auth, USERNAME_RE, COOKIE, flash, render, setSes
     const password = String(req.body.password || '');
     const back = (msg) => { flash(res, 'error', msg); res.redirect(`/register?code=${encodeURIComponent(code)}`); };
 
-    if (tooMany(req.ip)) return back('試行回数が多すぎます。しばらくしてからお試しください。');
     if (!USERNAME_RE.test(username)) return back('ユーザー名は英数字と _ で 3〜20 文字にしてください。');
     if (!displayName) return back('表示名を入力してください。');
     if (password.length < 8) return back('パスワードは 8 文字以上にしてください。');
@@ -76,7 +76,6 @@ module.exports = (app, { db, v, auth, USERNAME_RE, COOKIE, flash, render, setSes
       return { userId };
     });
     if (result.error === 'invite') {
-      recordFailure(req.ip);
       return back('招待コードが無効か、期限切れか、人数の上限に達しています。');
     }
     if (result.error === 'taken') return back('そのユーザー名はすでに使われています。');

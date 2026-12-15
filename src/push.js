@@ -1,0 +1,74 @@
+// スマホ・パソコンへのプッシュ通知 (Web Push)
+const webpush = require('web-push');
+
+// プッシュ用の鍵 (VAPID)。無ければ作ってデータベースに保存する (Render 側の設定は不要)
+async function loadKeys(db) {
+  const row = await db.get("SELECT value FROM settings WHERE key = 'vapid'");
+  if (row) return JSON.parse(row.value);
+  await db.run("INSERT OR IGNORE INTO settings (key, value) VALUES ('vapid', ?)", [JSON.stringify(webpush.generateVAPIDKeys())]);
+  return JSON.parse((await db.get("SELECT value FROM settings WHERE key = 'vapid'")).value);
+}
+
+// send を差し替えるとテストで実際には送らずに済む
+function createPusher(db, keys, { send } = {}) {
+  // 連絡先 (プッシュのサービスが問題時に使う)。Render は RENDER_EXTERNAL_URL を自動で設定する
+  const subject = process.env.PUSH_CONTACT || process.env.RENDER_EXTERNAL_URL || 'mailto:kofun@example.invalid';
+  const sendOne = send || ((sub, payload) => webpush.sendNotification(sub, payload, {
+    vapidDetails: { subject, publicKey: keys.publicKey, privateKey: keys.privateKey },
+    TTL: 24 * 3600,
+  }));
+  const inflight = new Set();
+
+  async function deliver(userIds, message) {
+    const ids = [...new Set(userIds.filter(Boolean))];
+    if (!ids.length) return;
+    const subs = await db.all('SELECT * FROM push_subscriptions WHERE user_id IN (SELECT value FROM json_each(?))', [JSON.stringify(ids)]);
+    const payload = JSON.stringify(message);
+    await Promise.all(subs.map(async (s) => {
+      try {
+        await sendOne({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload);
+      } catch (e) {
+        // 404 / 410 = 通知を切った・アプリを消した端末。登録を消す
+        if (e.statusCode === 404 || e.statusCode === 410) {
+          await db.run('DELETE FROM push_subscriptions WHERE endpoint = ?', [s.endpoint]);
+        } else {
+          console.error('push failed:', e.statusCode || '', e.body || e.message);
+        }
+      }
+    }));
+  }
+
+  return {
+    publicKey: keys.publicKey,
+    // 返事を待たずに裏で送る (画面の反応を遅くしない)
+    toUsers(userIds, message) {
+      const p = deliver(userIds, message).catch((e) => console.error('push error:', e));
+      inflight.add(p);
+      p.finally(() => inflight.delete(p));
+    },
+    // テスト用: 送信中のものが終わるまで待つ
+    flush: () => Promise.all([...inflight]),
+  };
+}
+
+// 通知の文面
+const snippet = (text, n = 60) => {
+  const chars = [...String(text || '').replace(/\s+/g, ' ').trim()];
+  return chars.length > n ? `${chars.slice(0, n).join('')}…` : chars.join('');
+};
+
+function messageFor(type, actor, { postId, body } = {}) {
+  const who = actor.display_name;
+  const t = {
+    like: `${who} さんがいいねしました`,
+    repost: `${who} さんがリポストしました`,
+    reply: `${who} さんが返信しました`,
+    mention: `${who} さんがあなたをメンションしました`,
+    follow: `${who} さんにフォローされました`,
+    dm: `${who} さんからメッセージ`,
+  }[type];
+  const url = type === 'follow' ? `/u/${actor.username}` : type === 'dm' ? `/messages/${actor.username}` : postId ? `/posts/${postId}` : '/notifications';
+  return { title: t, body: snippet(body), url, tag: `${type}-${postId || actor.username}` };
+}
+
+module.exports = { loadKeys, createPusher, messageFor };

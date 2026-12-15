@@ -2,7 +2,9 @@
 const feed = require('../feed');
 const { decodeImage } = require('../media');
 
-module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie, respondToggle }) => {
+const { messageFor } = require('../push');
+
+module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie, respondToggle, push }) => {
   const USER_COLS = `u.*,
     EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS following,
     EXISTS (SELECT 1 FROM follows WHERE follower_id = u.id AND followee_id = :me) AS follows_me`;
@@ -83,10 +85,11 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       [`DELETE FROM follows WHERE follower_id = :me AND followee_id = ${target}`, args],
       [`DELETE FROM notifications WHERE actor_id = :me AND type = 'follow' AND is_read = 0 AND user_id = ${target}`, args],
     ];
-    stmts.push([`SELECT username FROM users WHERE id = ${target}`, args]);
+    stmts.push([`SELECT id, username, changes() AS notified FROM users WHERE id = ${target}`, args]);
     const results = await db.batch(stmts);
     const user = results[results.length - 1][0];
     if (!user) return notFound(req, res, 'ユーザー');
+    if (on && user.notified > 0) push.toUsers([user.id], messageFor('follow', req.me));
     respondToggle(req, res, { on }, `/u/${user.username}`);
   });
 
@@ -99,6 +102,27 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
   app.get('/settings', (req, res) => {
     const me = req.me;
     render(req, res, '設定', `
+      <section class="card narrow" id="push">
+        <h1>スマホに通知</h1>
+        <p class="hint">いいね・返信・メンション・フォロー・メッセージが来たら、この端末に通知します。端末ごとに設定します。</p>
+        <div data-push-panel>
+          <p data-push-status class="push-status">確認中…</p>
+          <div class="row-form">
+            <button type="button" data-push-on hidden>この端末で通知を受け取る</button>
+            <button type="button" class="secondary" data-push-test hidden>テスト通知を送る</button>
+            <button type="button" class="secondary" data-push-off hidden>この端末の通知をオフ</button>
+          </div>
+        </div>
+        <div class="ios-help" data-push-ios hidden>
+          <p><b>iPhone / iPad の場合</b>は、先にホーム画面に追加してください:</p>
+          <ol>
+            <li>Safari でこのサイトを開く</li>
+            <li>下の共有ボタン (□↑) →「ホーム画面に追加」</li>
+            <li>ホーム画面にできた <b>kofun</b> アイコンから開いてログイン</li>
+            <li>設定 → このボタンで通知をオン</li>
+          </ol>
+        </div>
+      </section>
       <section class="card narrow">
         <h1>アイコン</h1>
         <form method="post" action="/settings/avatar" class="avatar-form" data-avatar-form>

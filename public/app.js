@@ -168,6 +168,104 @@
   const menu = document.querySelector('details.menu');
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu?.open) menu.open = false; });
 
+  // ---- プッシュ通知 ----
+  const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const swReady = pushSupported ? navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready) : null;
+
+  const b64ToBytes = (b64) => {
+    const s = atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(s, (c) => c.charCodeAt(0));
+  };
+  const postJson = (url, body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const currentSub = async () => (swReady ? (await swReady).pushManager.getSubscription() : null);
+
+  // 通知ページ: まだ設定していなければ案内を出す
+  const hint = document.querySelector('[data-push-hint]');
+  if (hint) {
+    (async () => {
+      if (pushSupported && Notification.permission === 'granted' && await currentSub()) return;
+      if (!pushSupported && !isIOS) return;
+      hint.hidden = false;
+    })();
+  }
+
+  // 設定ページの「スマホに通知」
+  const panel = document.querySelector('[data-push-panel]');
+  if (panel) {
+    const status = panel.querySelector('[data-push-status]');
+    const onBtn = panel.querySelector('[data-push-on]');
+    const offBtn = panel.querySelector('[data-push-off]');
+    const testBtn = panel.querySelector('[data-push-test]');
+    const iosHelp = document.querySelector('[data-push-ios]');
+
+    const refresh = async () => {
+      onBtn.hidden = offBtn.hidden = testBtn.hidden = true;
+      if (isIOS && !standalone) {
+        status.textContent = 'iPhone では、ホーム画面に追加した kofun アプリから設定できます。';
+        iosHelp.hidden = false;
+        return;
+      }
+      if (!pushSupported) {
+        status.textContent = 'このブラウザはプッシュ通知に対応していません。';
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        status.textContent = isIOS
+          ? '通知がオフになっています。iPhone の「設定 → 通知 → kofun」で許可してください。'
+          : '通知がブロックされています。ブラウザのアドレスバー横の 🔒 → 通知 を「許可」にしてください。';
+        return;
+      }
+      const sub = await currentSub();
+      if (sub && Notification.permission === 'granted') {
+        await postJson('/push/subscribe', sub.toJSON()); // サーバー側の登録を最新にしておく
+        status.textContent = '✅ この端末で通知を受け取る設定になっています。';
+        offBtn.hidden = testBtn.hidden = false;
+      } else {
+        status.textContent = 'この端末ではまだ通知を受け取りません。';
+        onBtn.hidden = false;
+      }
+    };
+
+    onBtn.addEventListener('click', async () => {
+      onBtn.disabled = true;
+      try {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') { await refresh(); return; }
+        const { publicKey } = await (await fetch('/push/key')).json();
+        const reg = await swReady;
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(publicKey) });
+        const res = await postJson('/push/subscribe', sub.toJSON());
+        if (!res.ok) throw new Error(res.status);
+        await postJson('/push/test');
+      } catch (e) {
+        alert(`通知をオンにできませんでした (${e.message || e})`);
+      } finally {
+        onBtn.disabled = false;
+        await refresh();
+      }
+    });
+
+    offBtn.addEventListener('click', async () => {
+      const sub = await currentSub();
+      if (sub) {
+        await postJson('/push/unsubscribe', { endpoint: sub.endpoint });
+        await sub.unsubscribe();
+      }
+      await refresh();
+    });
+
+    testBtn.addEventListener('click', async () => {
+      testBtn.disabled = true;
+      await postJson('/push/test');
+      testBtn.textContent = '送りました';
+      setTimeout(() => { testBtn.disabled = false; testBtn.textContent = 'テスト通知を送る'; }, 3000);
+    });
+
+    refresh();
+  }
+
   const chat = document.querySelector('[data-chat]');
   if (chat) chat.scrollTop = chat.scrollHeight;
 })();

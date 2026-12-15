@@ -2,6 +2,7 @@ const { openDb } = require('./db');
 const { createApp, USERNAME_RE } = require('./app');
 const { hashPassword } = require('./auth');
 const { SITE_NAME } = require('./views');
+const { loadKeys, createPusher } = require('./push');
 
 async function main() {
   const db = await openDb();
@@ -23,7 +24,8 @@ async function main() {
     }
   }
 
-  createApp(db).listen(port, () => {
+  const pusher = createPusher(db, await loadKeys(db));
+  createApp(db, { pusher }).listen(port, () => {
     console.log(`${SITE_NAME} を http://localhost:${port} で起動しました`);
   });
 }

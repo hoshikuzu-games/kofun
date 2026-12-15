@@ -7,14 +7,14 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 const FETCH = { 'x-requested-with': 'fetch' };
 
 async function world(t) {
-  const { db, server, base } = await setup();
+  const { db, server, base, sent, pusher } = await setup();
   t.after(() => server.close());
   const admin = client(base);
   await admin('/login', { method: 'POST', form: { username: 'admin', password: 'adminpass' } });
   const alice = await invite(db, admin, base, 'alice');
   const bob = await invite(db, admin, base, 'bob');
   const id = async (name) => (await db.get('SELECT id FROM users WHERE username = ?', [name])).id;
-  return { db, base, admin, alice, bob, id };
+  return { db, base, admin, alice, bob, id, sent, pusher };
 }
 
 test('フォローとフォロー中タイムライン', async (t) => {
@@ -209,4 +209,72 @@ test('何人でも使える招待コード', async (t) => {
   await late('/register', { method: 'POST', form: { code, username: 'frank', display_name: 'frank', password: 'password1' } });
   assert.equal((await db.get("SELECT COUNT(*) n FROM users WHERE username = 'frank'")).n, 0);
   assert.equal((await db.get("SELECT COUNT(*) n FROM users WHERE invite_code = ?", [code])).n, 3);
+});
+
+const sub = (endpoint) => ({ endpoint, keys: { p256dh: 'BPx'.padEnd(87, 'A'), auth: 'abcdefghijklmnopqrstuv' } });
+
+test('プッシュ通知', async (t) => {
+  const { db, alice, bob, sent, pusher } = await world(t);
+  // JSON で登録する (helpers の client は form しか送らないので fetch で直接)
+  const json = (c, path, body) => c(path, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: JSON.stringify(body) });
+  assert.equal((await json(alice, '/push/subscribe', sub('https://push.example/alice'))).status, 200);
+  assert.equal((await json(alice, '/push/subscribe', { endpoint: 'http://insecure', keys: {} })).status, 400);
+  assert.ok(JSON.parse((await alice('/push/key')).text).publicKey);
+
+  await alice('/posts', { method: 'POST', form: { body: 'aliceの投稿' } });
+  const postId = (await db.get('SELECT id FROM posts')).id;
+  await bob(`/posts/${postId}/like`, { method: 'POST', headers: FETCH, form: { on: '1' } });
+  await bob(`/posts/${postId}/like`, { method: 'POST', headers: FETCH, form: { on: '1' } }); // 二度押し: 2回目は送らない
+  await bob('/posts', { method: 'POST', form: { body: '返信', reply_to: String(postId) } });
+  await bob('/posts', { method: 'POST', form: { body: '@alice やあ' } });
+  await bob('/u/alice/follow', { method: 'POST', headers: FETCH, form: { on: '1' } });
+  await bob('/messages/alice', { method: 'POST', form: { body: 'DMです' } });
+  await bob(`/posts/${postId}/bookmark`, { method: 'POST', headers: FETCH, form: { on: '1' } }); // ブックマークは通知しない
+  await pusher.flush();
+
+  assert.deepEqual(sent.map((m) => m.title), [
+    'bob さんがいいねしました', 'bob さんが返信しました', 'bob さんがあなたをメンションしました',
+    'bob さんにフォローされました', 'bob さんからメッセージ',
+  ]);
+  assert.equal(sent[0].body, 'aliceの投稿');
+  assert.equal(sent[0].url, `/posts/${postId}`);
+  assert.equal(sent[4].url, '/messages/bob');
+  assert.ok(sent.every((m) => m.endpoint === 'https://push.example/alice'));
+
+  // 自分の操作では自分に届かない
+  sent.length = 0;
+  await alice(`/posts/${postId}/like`, { method: 'POST', headers: FETCH, form: { on: '1' } });
+  await pusher.flush();
+  assert.equal(sent.length, 0);
+
+  // 解除済みの端末 (410) は自動で登録が消える
+  await json(alice, '/push/subscribe', sub('https://push.example/gone'));
+  await json(alice, '/push/test', {});
+  await pusher.flush();
+  assert.equal((await db.get("SELECT COUNT(*) n FROM push_subscriptions WHERE endpoint LIKE '%gone%'")).n, 0);
+  assert.equal(sent.at(-1).title, 'kofun');
+
+  // オフにすると届かない
+  await json(alice, '/push/unsubscribe', { endpoint: 'https://push.example/alice' });
+  sent.length = 0;
+  await bob('/messages/alice', { method: 'POST', form: { body: 'もう1通' } });
+  await pusher.flush();
+  assert.equal(sent.length, 0);
+});
+
+test('ログイン失敗の制限は他の人を巻き込まない', async (t) => {
+  const { base } = await world(t);
+  const attacker = client(base);
+  for (let i = 0; i < 12; i++) {
+    await attacker('/login', { method: 'POST', form: { username: 'alice', password: 'wrong' } });
+  }
+  // alice は一時的にロック (正しいパスワードでも)
+  const r = await client(base)('/login', { method: 'POST', form: { username: 'alice', password: 'password1' } });
+  assert.equal(r.location, '/login');
+  // 同じ回線の bob は普通にログインできる
+  const bob = client(base);
+  assert.equal((await bob('/login', { method: 'POST', form: { username: 'bob', password: 'password1' } })).location, '/');
+  // 存在しないユーザー名を何度試しても誰もロックされない
+  for (let i = 0; i < 12; i++) await attacker('/login', { method: 'POST', form: { username: 'nobody', password: 'x' } });
+  assert.equal((await client(base)('/login', { method: 'POST', form: { username: 'bob', password: 'password1' } })).location, '/');
 });
