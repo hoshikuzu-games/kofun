@@ -3,6 +3,90 @@
   const MAX_IMAGES = 4;
 
   // 画像を縮小して data URL にする (長辺 max px、JPEG)
+
+  // アイコンの位置・大きさを決める切り抜き画面。決定すると 400px の正方形 JPEG を返す
+  function cropAvatar(file) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+      img.onload = () => {
+        const BOX = 280, OUT = 400;
+        const base = BOX / Math.min(img.naturalWidth, img.naturalHeight); // 短辺が枠にちょうど収まる倍率
+        let zoom = 1, ox = 0, oy = 0; // 画像中心の枠中心からのずれ(px)
+        const wrap = document.createElement('div');
+        wrap.className = 'crop-back';
+        wrap.innerHTML = `<div class="crop" role="dialog" aria-label="アイコンの調整">
+          <p class="crop-title">アイコンの位置と大きさ</p>
+          <div class="crop-stage"><img alt="" draggable="false"><div class="crop-ring"></div></div>
+          <input class="crop-zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="拡大">
+          <p class="hint">ドラッグで動かして、スライダー(またはピンチ)で大きさを変えられます。</p>
+          <div class="crop-actions"><button type="button" class="secondary" data-no>キャンセル</button><button type="button" data-ok>決定</button></div>
+        </div>`;
+        const stage = wrap.querySelector('.crop-stage');
+        const pic = stage.querySelector('img');
+        const range = wrap.querySelector('.crop-zoom');
+        pic.src = url;
+        const clamp = () => {
+          const w = img.naturalWidth * base * zoom, h = img.naturalHeight * base * zoom;
+          const mx = Math.max(0, (w - BOX) / 2), my = Math.max(0, (h - BOX) / 2);
+          ox = Math.min(mx, Math.max(-mx, ox)); oy = Math.min(my, Math.max(-my, oy));
+        };
+        const draw = () => {
+          clamp();
+          const k = base * zoom;
+          pic.style.width = img.naturalWidth * k + 'px';
+          pic.style.height = img.naturalHeight * k + 'px';
+          pic.style.transform = `translate(calc(-50% + ${ox}px), calc(-50% + ${oy}px))`;
+          range.value = zoom;
+        };
+        const pts = new Map();
+        let last = 0;
+        stage.addEventListener('pointerdown', (e) => {
+          stage.setPointerCapture(e.pointerId);
+          pts.set(e.pointerId, [e.clientX, e.clientY]);
+          if (pts.size === 2) { const [a, b] = [...pts.values()]; last = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+        });
+        stage.addEventListener('pointermove', (e) => {
+          const prev = pts.get(e.pointerId);
+          if (!prev) return;
+          pts.set(e.pointerId, [e.clientX, e.clientY]);
+          if (pts.size === 2) {
+            const [a, b] = [...pts.values()];
+            const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+            if (last) zoom = Math.min(4, Math.max(1, zoom * d / last));
+            last = d;
+          } else { ox += e.clientX - prev[0]; oy += e.clientY - prev[1]; }
+          draw();
+        });
+        const up = (e) => { pts.delete(e.pointerId); last = 0; };
+        stage.addEventListener('pointerup', up);
+        stage.addEventListener('pointercancel', up);
+        stage.addEventListener('wheel', (e) => { e.preventDefault(); zoom = Math.min(4, Math.max(1, zoom * (e.deltaY < 0 ? 1.08 : 1 / 1.08))); draw(); }, { passive: false });
+        range.addEventListener('input', () => { zoom = Number(range.value); draw(); });
+        const close = (val) => { URL.revokeObjectURL(url); wrap.remove(); document.removeEventListener('keydown', onKey); resolve(val); };
+        const onKey = (e) => { if (e.key === 'Escape') close(null); };
+        document.addEventListener('keydown', onKey);
+        wrap.querySelector('[data-no]').addEventListener('click', () => close(null));
+        wrap.querySelector('[data-ok]').addEventListener('click', () => {
+          const k = base * zoom;
+          const side = BOX / k; // 元画像上で切り抜く正方形の一辺
+          const sx = img.naturalWidth / 2 - ox / k - side / 2;
+          const sy = img.naturalHeight / 2 - oy / k - side / 2;
+          const c = document.createElement('canvas');
+          c.width = c.height = OUT;
+          const g = c.getContext('2d');
+          g.fillStyle = '#fff'; g.fillRect(0, 0, OUT, OUT);
+          g.drawImage(img, sx, sy, side, side, 0, 0, OUT, OUT);
+          close(c.toDataURL('image/jpeg', 0.88));
+        });
+        document.body.appendChild(wrap);
+        draw();
+      };
+      img.src = url;
+    });
+  }
+
   async function shrink(file, max, square = false) {
     const url = URL.createObjectURL(file);
     try {
@@ -223,8 +307,10 @@
     const input = avatarForm.querySelector('[data-avatar-input]');
     input.addEventListener('change', async () => {
       const file = input.files[0];
+      input.value = '';
       if (!file) return;
-      const dataUrl = await shrink(file, 400, true);
+      const dataUrl = await cropAvatar(file);
+      if (!dataUrl) return;
       avatarForm.querySelector('[data-avatar-value]').value = dataUrl;
       avatarForm.querySelector('[data-avatar-preview]').innerHTML = `<img class="avatar big" src="${dataUrl}" alt="">`;
       avatarForm.querySelector('[data-avatar-save]').hidden = false;
