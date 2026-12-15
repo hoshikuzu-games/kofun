@@ -574,3 +574,9 @@ main:has(.compose-screen) > .flash { position: fixed; z-index: 70; left: 12px; r
 .chat-send input { flex: 1; min-width: 0; }
 .draw-bar { display: flex; gap: 8px; }
 .draw [hidden] { display: none !important; }
+
+/* メニュー(ドロワー): タブバーより前に出して、はみ出した分は指でスクロールできるようにする */
+header:has(.menu[open]) { z-index: 50; }
+body:has(.menu[open]) { overflow: hidden; }
+.menu-panel { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+.menu-panel > * { flex-shrink: 0; }
