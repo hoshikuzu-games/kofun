@@ -103,6 +103,7 @@ const ICON_PATHS = {
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>',
   poll: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+  shogi: '<path d="M12 3l6 3 2 14H4L6 6z"/><path d="M12 9v6M9.5 12h5"/>',
   pen: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/>',
   eraser: '<path d="M9 20l-4.4-4.4a2 2 0 0 1 0-2.8l8.2-8.2a2 2 0 0 1 2.8 0l4.8 4.8a2 2 0 0 1 0 2.8L11.4 20M9 20h11"/>',
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
@@ -142,6 +143,7 @@ function layout({ title, me, body, flash, counts = {}, path = '' }) {
             ${me.is_private || me.pending_requests ? item('/follow-requests', 'follow', `フォローリクエスト${me.pending_requests ? ` (${me.pending_requests})` : ''}`) : ''}
             ${item('/spaces', 'mic', 'スペース')}
             ${item('/draw', 'pen', '絵チャ')}
+            ${item('/shogi', 'shogi', '将棋')}
             ${item('/bookmarks', 'bookmark', 'ブックマーク')}
             ${item('/members', 'users', 'メンバー')}
             ${item('/settings', 'gear', '設定')}

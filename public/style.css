@@ -587,3 +587,44 @@ article.post[data-href] { cursor: pointer; }
 .reply-context .avatar { flex: none; }
 .reply-context p { margin: 2px 0; overflow-wrap: anywhere; font-size: 15px; }
 .reply-context .hint { margin-top: 6px; }
+
+/* ---- 将棋 ---- */
+.live.shogi-badge { background: #b9770e; }
+.shogi { display: grid; gap: 8px; max-width: 520px; margin: 0 auto; }
+.shogi h1 { margin: 0; }
+.sg-player { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; background: var(--card, #fff); border: 1px solid #e3ddd2; }
+.sg-player.turn { border-color: #b9770e; box-shadow: 0 0 0 2px rgba(185,119,14,.25); }
+.sg-clock { margin-left: auto; font-variant-numeric: tabular-nums; font-weight: 700; }
+.sg-hand { display: flex; flex-wrap: wrap; gap: 4px; min-height: 40px; align-items: center; }
+.sg-hp { position: relative; width: 38px; height: 42px; padding: 0; border: 1px solid #a98a58; border-radius: 6px; background: #f1d79b; color: #222; font-size: 20px; font-weight: 700; }
+.sg-hp.gote span { display: inline-block; transform: rotate(180deg); }
+.sg-hp i { position: absolute; right: 1px; bottom: 0; font-size: 11px; font-style: normal; background: #222; color: #fff; border-radius: 8px; padding: 0 4px; }
+.sg-hp.sel { outline: 3px solid #1c7ed6; }
+.sg-hp:disabled { opacity: .85; }
+.sg-board { display: grid; grid-template-columns: repeat(9, 1fr); aspect-ratio: 1; background: #e8c27a; border: 2px solid #7a5a2a; border-radius: 4px; touch-action: manipulation; }
+.sg-board.in-check { box-shadow: 0 0 0 3px #e03131; }
+.sg-cell { position: relative; padding: 0; border: 0; border-right: 1px solid #7a5a2a; border-bottom: 1px solid #7a5a2a; background: transparent; display: grid; place-items: center; min-width: 0; }
+.sg-cell:nth-child(9n) { border-right: 0; }
+.sg-cell:nth-child(n+73) { border-bottom: 0; }
+.sg-cell.last { background: rgba(255,224,102,.55); }
+.sg-cell.sel { background: rgba(28,126,214,.35); }
+.sg-cell.dest::after { content: ''; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgba(28,126,214,.55); }
+.sg-pc { width: 86%; height: 90%; display: grid; place-items: center; font-size: clamp(14px, 5.4vw, 26px); font-weight: 700; color: #222; background: #f6dfa4; clip-path: polygon(50% 0, 88% 14%, 100% 100%, 0 100%, 12% 14%); }
+.sg-pc.gote { transform: rotate(180deg); }
+.sg-pc.pro { color: #c92a2a; }
+.sg-msg { margin: 0; min-height: 1.4em; font-weight: 700; text-align: center; }
+.sg-msg.bad { color: #c92a2a; }
+.sg-replay { display: grid; gap: 6px; }
+.sg-replay input { width: 100%; }
+.sg-replay .draw-row { justify-content: space-between; align-items: center; }
+.sg-kifu { list-style: none; margin: 0; padding: 4px 8px; max-height: 150px; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 2px 8px; border: 1px solid #e3ddd2; border-radius: 10px; font-size: 14px; position: relative; }
+.sg-kifu li { white-space: nowrap; }
+.sg-kifu li span { display: inline-block; width: 2em; color: #888; text-align: right; margin-right: 6px; }
+.sg-kifu li.now { background: #ffe066; border-radius: 4px; }
+.sg-promo { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: center; z-index: 90; }
+.sg-promo[hidden] { display: none; }
+.sg-promo > div { background: #fff; padding: 20px; border-radius: 14px; display: grid; gap: 10px; text-align: center; min-width: 200px; }
+.sg-promo p { margin: 0; font-weight: 700; }
+.sg-board .sg-cell { border-radius: 0; min-height: 0; height: auto; aspect-ratio: 1; box-shadow: none; line-height: 1; overflow: hidden; }
+.sg-board .sg-cell:active { transform: none; }
+body:has(.shogi) a.fab { display: none; }

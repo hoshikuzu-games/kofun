@@ -1154,3 +1154,65 @@ test('返信: 詳細ページに入力欄はなく、返信ボタンで返信画
   assert.equal(bad.location, `/compose?reply=${post.id}`);
   forget();
 });
+
+test('将棋: ルール(王手・詰み・二歩・打ち歩詰め・成り)', () => {
+  const s = require('../src/shogi');
+  const empty = () => ({ board: Array.from({ length: 9 }, () => Array(9).fill(null)), hands: [{}, {}], turn: 0, moves: [] });
+  let g = s.newGame();
+  assert.equal(s.legalMoves(g).length, 30);
+  // 初手7六歩 → 3四歩 → 角交換で成れる
+  const mv = (f, t, p = 0) => { const r = s.tryMove(g, { f, t, p }); assert.ok(r, `illegal ${f}->${t}`); g = r.game; };
+  mv([2, 6], [2, 5]); mv([6, 2], [6, 3]); mv([1, 7], [6, 2], 1); // 8八角が2二...ではなく 3三へ成る
+  assert.equal(s.tryMove(newG(), { f: [0, 0], t: [0, 1] }), null); // 先手番に後手の駒は動かせない
+  function newG() { return s.newGame(); }
+  // 二歩
+  g = empty(); g.board[8][4] = { t: 'K', o: 0 }; g.board[0][4] = { t: 'K', o: 1 }; g.board[6][2] = { t: 'P', o: 0 }; g.hands[0].P = 1;
+  assert.ok(!s.legalMoves(g).some((m) => m.d === 'P' && m.t[0] === 2));
+  assert.ok(s.legalMoves(g).some((m) => m.d === 'P' && m.t[0] === 3));
+  // 歩は最奥に打てず、動いて最奥に着くと必ず成る
+  g = empty(); g.board[8][8] = { t: 'K', o: 0 }; g.board[0][0] = { t: 'K', o: 1 }; g.board[1][4] = { t: 'P', o: 0 }; g.hands[0].L = 1;
+  assert.ok(!s.legalMoves(g).some((m) => m.d === 'L' && m.t[1] === 0));
+  assert.equal(s.legalMoves(g).find((m) => m.f && m.f[0] === 4).p, 2);
+  // 頭金で詰み
+  g = empty(); g.board[0][4] = { t: 'K', o: 1 }; g.board[2][4] = { t: 'G', o: 0 }; g.board[3][4] = { t: 'L', o: 0 };
+  g.board[8][8] = { t: 'K', o: 0 }; g.board[1][3] = { t: 'P', o: 1 }; g.board[1][5] = { t: 'P', o: 1 };
+  const r = s.tryMove(g, { f: [4, 2], t: [4, 1] });
+  assert.ok(r); assert.ok(s.status(r.game).mate);
+  // 打ち歩詰めは禁止
+  g = empty(); g.board[0][0] = { t: 'K', o: 1 }; g.board[0][1] = { t: 'L', o: 1 }; g.board[1][1] = { t: 'G', o: 1 };
+  g.board[2][0] = { t: 'S', o: 0 }; g.board[2][1] = { t: 'P', o: 0 }; g.board[8][8] = { t: 'K', o: 0 }; g.hands[0].P = 1;
+  g.board[1][1] = { t: 'S', o: 1 };
+  assert.ok(!s.legalMoves(g).some((m) => m.d === 'P' && m.t[0] === 0 && m.t[1] === 1));
+});
+
+test('将棋: 部屋の作成・参加・指し手・投了・時間切れ', async (t) => {
+  const { alice, bob, base, forget } = await world(t);
+  const made = await alice('/shogi', { method: 'POST', form: { title: '一局', mode: 'short', side: 'sente' } });
+  assert.match(made.location, /^\/shogi\/./);
+  const id = made.location.split('/').pop();
+  forget();
+  assert.match((await bob('/shogi')).text, /一局/);
+  assert.match((await bob(made.location)).text, /data-shogi=/);
+  const post = (c, path, body) => c(`/shogi/${id}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: JSON.stringify(body) });
+  assert.equal((await post(bob, 'move', { f: [2, 6], t: [2, 5] })).status, 400); // まだ始まっていない
+  assert.equal((await post(alice, 'join', {})).status, 400); // 自分には入れない
+  assert.equal((await post(bob, 'join', {})).status, 200);
+  assert.equal((await post(bob, 'move', { f: [2, 6], t: [2, 5] })).status, 400); // 後手は先手の番に指せない
+  assert.equal((await post(alice, 'move', { f: [2, 6], t: [2, 3] })).status, 400); // 歩は2マス進めない
+  assert.equal((await post(alice, 'move', { f: [2, 6], t: [2, 5] })).status, 200);
+  assert.equal((await post(bob, 'move', { f: [6, 2], t: [6, 3] })).status, 200);
+  assert.equal((await post(alice, 'action', { type: 'resign' })).status, 200);
+  assert.equal((await post(bob, 'move', { f: [7, 2], t: [7, 3] })).status, 400); // 終局後は指せない
+  const h = JSON.parse((await bob(`/shogi/${id}/history`)).text);
+  assert.deepEqual(h.kifu, ['▲７六歩', '△３四歩']);
+  assert.equal(h.snaps.length, 3);
+  // 時間切れ
+  let clock = 0;
+  const g = require('../src/shogigames').createShogi({ now: () => clock });
+  const room = g.create({ id: 1, username: 'a' }, 'x', 'short', 'sente');
+  g.join(room, { id: 2, username: 'b' });
+  clock = (180 + 10) * 1000 + 1;
+  assert.match(g.move(room, 1, { f: [2, 6], t: [2, 5] }), /時間切れ/);
+  assert.equal(room.result.reason, 'timeout');
+  assert.equal(room.result.winner, 1);
+});
