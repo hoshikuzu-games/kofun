@@ -16,10 +16,25 @@
 
   // ---- 効果音(音源ファイルは使わず、その場で作る) ----
   let ac = null;
+  // 駒音の音声ファイルは、最初に触ったときに読み込んでおく
+  const bufs = {};
+  const play = (name, vol) => {
+    const b = bufs[name]; if (!b) return;
+    const s = ac.createBufferSource(); s.buffer = b; const g = ac.createGain(); g.gain.value = vol;
+    s.connect(g).connect(ac.destination); s.start();
+  };
+  const loadSounds = () => {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    for (const n of ['move', 'promote']) {
+      if (bufs[n] !== undefined) continue; bufs[n] = null;
+      fetch(`/sounds/${n}.mp3`).then((r) => r.arrayBuffer()).then((d) => ac.decodeAudioData(d)).then((b) => { bufs[n] = b; }).catch(() => { delete bufs[n]; });
+    }
+  };
+  root.addEventListener('pointerdown', () => { try { loadSounds(); if (ac.state === 'suspended') ac.resume(); } catch { /* 音が出せない環境 */ } }, { once: true });
   const sound = (kind) => {
     if (muted) return;
     try {
-      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      loadSounds();
       if (ac.state === 'suspended') ac.resume();
       const t = ac.currentTime;
       const tone = (freq, dur, vol, type = 'sine', slide = 0.5) => {
@@ -28,12 +43,8 @@
         g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
         o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
       };
-      if (kind === 'move' || kind === 'cap') { // パチッ という駒音
-        const len = Math.floor(ac.sampleRate * 0.05); const buf = ac.createBuffer(1, len, ac.sampleRate); const d = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
-        const n = ac.createBufferSource(); n.buffer = buf; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = kind === 'cap' ? 1400 : 2200;
-        const g = ac.createGain(); g.gain.value = kind === 'cap' ? 1.1 : 0.8; n.connect(f).connect(g).connect(ac.destination); n.start(t);
-        tone(kind === 'cap' ? 180 : 240, 0.09, 0.5, 'sine', 0.4);
+      if (kind === 'move' || kind === 'cap' || kind === 'pro') {
+        play(kind === 'pro' ? 'promote' : 'move', kind === 'cap' ? 1.3 : 1);
       } else if (kind === 'check') { tone(660, 0.12, 0.3, 'triangle', 1); setTimeout(() => tone(880, 0.18, 0.3, 'triangle', 1), 110); }
       else if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.28, 0.3, 'triangle', 1), i * 130));
       else if (kind === 'lose') [392, 330, 262].forEach((f, i) => setTimeout(() => tone(f, 0.35, 0.25, 'sine', 0.95), i * 180));
@@ -194,7 +205,7 @@
         sel = null; step = null;
         if (prev && st.kifu.length === lastKifu + 1 && st.last) { // 新しい1手: 音と演出
           const cap = !!prev.board[st.last.t[1]][st.last.t[0]]; const pro = !!st.last.p;
-          fx = { cap, pro }; sound(cap ? 'cap' : 'move'); buzz(cap ? 25 : 10);
+          fx = { cap, pro }; sound(pro ? 'pro' : cap ? 'cap' : 'move'); buzz(cap ? 25 : 10);
           if (pro) banner('成', 'pro');
         }
       }
