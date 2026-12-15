@@ -369,3 +369,22 @@ test('以前の自動フォローだけを消す', async (t) => {
   assert.equal(await cleanupAutoFollows(db), 0);
   assert.equal((await db.get('SELECT COUNT(*) n FROM follows WHERE follower_id = ? AND followee_id = ?', [alice, admin])).n, 1);
 });
+
+test('全員のフォローを1回だけ全部消す', async (t) => {
+  const { db, id } = await world(t);
+  const { resetAllFollows } = require('../src/migrations');
+  const [admin, alice, bob] = [await id('admin'), await id('alice'), await id('bob')];
+  await db.run('DELETE FROM follows');
+  for (const [a, b] of [[alice, admin], [admin, alice], [alice, bob], [bob, alice]]) {
+    await db.run('INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)', [a, b]);
+  }
+  await db.run("DELETE FROM settings WHERE key = 'follows_reset_20261215'");
+  assert.equal(await resetAllFollows(db), 4);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows')).n, 0);
+  // 投稿・ユーザーは消えない
+  assert.equal((await db.get('SELECT COUNT(*) n FROM users')).n, 3);
+  // 2回目の起動では何もしない: そのあとに作ったフォローは残る
+  await db.run('INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)', [alice, bob]);
+  assert.equal(await resetAllFollows(db), 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows')).n, 1);
+});

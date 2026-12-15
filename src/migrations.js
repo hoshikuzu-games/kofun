@@ -19,4 +19,17 @@ async function cleanupAutoFollows(db) {
   return removed;
 }
 
-module.exports = { cleanupAutoFollows };
+// 全員のフォロー関係を1回だけ全部消す (ユーザーの依頼 2026-12-15)。
+// 設定に印を残すので、2回目以降の起動では何もしない (そのあとのフォローは消えない)
+async function resetAllFollows(db) {
+  const key = 'follows_reset_20261215';
+  if (await db.get('SELECT 1 FROM settings WHERE key = ?', [key])) return 0;
+  const [{ n }] = await db.all('SELECT COUNT(*) AS n FROM follows');
+  await db.batch([
+    ['DELETE FROM follows'],
+    ['INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)', [key, String(n)]],
+  ]);
+  return n;
+}
+
+module.exports = { cleanupAutoFollows, resetAllFollows };
