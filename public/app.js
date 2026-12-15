@@ -193,7 +193,7 @@
     const d = e.target;
     if (!d.matches?.('details.repost-wrap') || !d.open) return;
     for (const o of document.querySelectorAll('details.repost-wrap[open]')) if (o !== d) o.open = false;
-    const pop = d.querySelector('.pop');
+    const pop = d.querySelector('.repost-pop');
     const r = d.querySelector('summary').getBoundingClientRect();
     const h = pop.offsetHeight;
     const below = window.innerHeight - r.bottom - 96 >= h; // 下のタブバーに隠れない余裕
