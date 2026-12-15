@@ -100,6 +100,7 @@ async function deletePostTree(db, postId) {
   const a = { id: postId };
   // 1回の通信でまとめて削除する。最後に、どこからも使われなくなった画像を消す
   await db.batch([
+    [`${tree} UPDATE users SET pinned_post_id = NULL WHERE pinned_post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM likes WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM bookmarks WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM notifications WHERE post_id IN ${inTree}`, a],

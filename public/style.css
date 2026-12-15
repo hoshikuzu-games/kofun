@@ -628,3 +628,6 @@ article.post[data-href] { cursor: pointer; }
 .sg-board .sg-cell { border-radius: 0; min-height: 0; height: auto; aspect-ratio: 1; box-shadow: none; line-height: 1; overflow: hidden; }
 .sg-board .sg-cell:active { transform: none; }
 body:has(.shogi) a.fab { display: none; }
+.act-pin.on { color: var(--accent, #7a5a2a); }
+.pin-label { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 14px 0; color: #7a6a52; font-size: 13px; font-weight: 700; }
+.pin-label .icon { width: 15px; height: 15px; }

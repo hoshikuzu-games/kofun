@@ -98,10 +98,18 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     if (notice) return render(req, res, user.display_name, `${profileHeader(user, req.me)}<section class="card">${notice}</section>`);
     // 自分がミュートしている人でも、その人のプロフィールでは投稿を見せる
     const { posts, moreHref } = await feed.page(db, req, { ...opts, params: { uid: user.id }, mute: false });
+    let list = posts; let pinnedHtml = '';
+    if (tab === 'posts' && user.pinned_post_id) {
+      const pin = await feed.getPost(db, user.pinned_post_id, req.me.id);
+      if (pin && pin.user_id === user.id) {
+        list = posts.filter((p) => p.id !== pin.id);
+        pinnedHtml = `<p class="pin-label">${v.icon('pin')}固定されたはにわ</p>${v.postList([pin], req.me)}`;
+      }
+    }
     render(req, res, user.display_name, `
       ${profileHeader(user, req.me)}
       ${v.tabs([['posts', 'はにわ', base], ['replies', '返信も表示', `${base}?tab=replies`], ['media', 'メディア', `${base}?tab=media`], ...(mine ? [['likes', 'いいね', `${base}?tab=likes`]] : [])], tab)}
-      <section class="timeline">${v.postList(posts, req.me, moreHref)}</section>`);
+      <section class="timeline">${pinnedHtml}${v.postList(list, req.me, moreHref)}</section>`);
   });
 
   for (const [kind, title, cond] of [

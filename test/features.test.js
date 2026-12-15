@@ -1216,3 +1216,23 @@ test('将棋: 部屋の作成・参加・指し手・投了・時間切れ', asy
   assert.equal(room.result.reason, 'timeout');
   assert.equal(room.result.winner, 1);
 });
+
+test('固定: 自分のはにわをプロフィールの先頭に固定・解除。削除すると外れる', async (t) => {
+  const { db, alice, bob, forget } = await world(t);
+  await alice('/posts', { method: 'POST', form: { body: '古いはにわ' } });
+  await alice('/posts', { method: 'POST', form: { body: '新しいはにわ' } });
+  const old = await db.get("SELECT id FROM posts WHERE body = '古いはにわ'");
+  assert.equal((await bob(`/posts/${old.id}/pin`, { method: 'POST' })).status, 404); // 他人のは固定できない
+  const r = await alice(`/posts/${old.id}/pin`, { method: 'POST' });
+  assert.equal(r.status, 302); forget();
+  const page = (await bob('/u/alice')).text;
+  assert.match(page, /固定されたはにわ/);
+  assert.ok(page.indexOf('古いはにわ') < page.indexOf('新しいはにわ')); // 古くても先頭
+  assert.equal((page.match(/古いはにわ/g) || []).length, 1); // 二重に出ない
+  assert.match((await alice('/')).text, /act-pin on/);
+  await alice(`/posts/${old.id}/pin`, { method: 'POST' }); forget(); // もう一度で解除
+  assert.doesNotMatch((await bob('/u/alice')).text, /固定されたはにわ/);
+  await alice(`/posts/${old.id}/pin`, { method: 'POST' });
+  await alice(`/posts/${old.id}/delete`, { method: 'POST' }); forget();
+  assert.equal((await db.get("SELECT pinned_post_id AS p FROM users WHERE username = 'alice'")).p, null);
+});

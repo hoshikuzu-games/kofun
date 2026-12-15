@@ -7,7 +7,7 @@ const { canSee, isShareable, blockedWith } = require('../visibility');
 
 const { messageFor } = require('../push');
 
-module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, spaces, drawing }) => {
+module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, spaces, drawing, forgetSessions }) => {
   const FOLLOWING = 'AND (f.user_id = :me OR f.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :me))';
 
   // ホームには返信を出さない。リポストは3割ほどだけ出す (行ごとに決まっているので、ページをめくっても変わらない)
@@ -267,6 +267,17 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       respondToggle(req, res, data, `/posts/${args.id}`);
     });
   }
+
+  app.post('/posts/:id/pin', async (req, res) => {
+    const id = Number.parseInt(req.params.id, 10);
+    const post = await db.get('SELECT id, user_id, reply_to, repost_of FROM posts WHERE id = ?', [id]);
+    if (!post || post.user_id !== req.me.id || post.reply_to || post.repost_of) return notFound(req, res, 'はにわ');
+    const pinned = req.me.pinned_post_id === id;
+    await db.run('UPDATE users SET pinned_post_id = ? WHERE id = ?', [pinned ? null : id, req.me.id]);
+    forgetSessions();
+    flash(res, 'ok', pinned ? '固定を外しました。' : 'プロフィールに固定しました。');
+    res.redirect(`/u/${encodeURIComponent(req.me.username)}`);
+  });
 
   app.post('/posts/:id/delete', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
