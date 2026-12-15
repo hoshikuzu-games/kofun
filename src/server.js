@@ -4,6 +4,7 @@ const { hashPassword } = require('./auth');
 const { SITE_NAME } = require('./views');
 const { loadKeys, createPusher } = require('./push');
 const { backfillTags } = require('./tags');
+const { cleanupAutoFollows } = require('./migrations');
 
 async function main() {
   const db = await openDb();
@@ -26,6 +27,8 @@ async function main() {
   }
 
   await backfillTags(db);
+  const removed = await cleanupAutoFollows(db);
+  if (removed) console.log(`自動フォロー ${removed} 件を削除しました`);
   const pusher = createPusher(db, await loadKeys(db));
   createApp(db, { pusher }).listen(port, () => {
     console.log(`${SITE_NAME} を http://localhost:${port} で起動しました`);

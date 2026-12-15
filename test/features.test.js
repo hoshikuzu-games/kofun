@@ -343,3 +343,29 @@ test('ハッシュタグ機能の追加前にあった投稿からもタグを�
   await backfillTags(db);
   assert.deepEqual((await db.all("SELECT tag FROM post_tags ORDER BY tag")).map((r) => r.tag), ['old', 'むかし']);
 });
+
+test('以前の自動フォローだけを消す', async (t) => {
+  const { db, id } = await world(t);
+  const [admin, alice, bob] = [await id('admin'), await id('alice'), await id('bob')];
+  // 以前の登録: 登録と同じ時刻に、招待した人 (admin) とフォローし合っていた
+  await db.run('DELETE FROM follows');
+  await db.run('UPDATE users SET created_at = 1000 WHERE id = ?', [admin]);
+  await db.run('UPDATE users SET created_at = 2000 WHERE id = ?', [alice]);
+  await db.run('UPDATE users SET created_at = 3000 WHERE id = ?', [bob]);
+  for (const [a, b, at] of [
+    [alice, admin, 2000], [admin, alice, 2000],  // 自動
+    [bob, admin, 3000], [admin, bob, 3000],      // 自動
+    [alice, bob, 3500],                          // あとから自分で押した
+    [bob, admin, 3000],                          // (重複は無視される)
+    [bob, alice, 3000],                          // 登録と同時刻だが、相手は招待した人ではない → 残す
+  ]) await db.run('INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)', [a, b, at]);
+
+  const { cleanupAutoFollows } = require('../src/migrations');
+  assert.equal(await cleanupAutoFollows(db), 4);
+  const left = (await db.all('SELECT follower_id AS a, followee_id AS b FROM follows ORDER BY a, b')).map((r) => `${r.a}>${r.b}`);
+  assert.deepEqual(left, [`${alice}>${bob}`, `${bob}>${alice}`].sort());
+  // 2回目は何もしない (その後に押したフォローを消さない)
+  await db.run('INSERT INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, 2000)', [alice, admin]);
+  assert.equal(await cleanupAutoFollows(db), 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows WHERE follower_id = ? AND followee_id = ?', [alice, admin])).n, 1);
+});
