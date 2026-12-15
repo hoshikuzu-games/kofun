@@ -9,16 +9,36 @@ const { messageFor } = require('../push');
 module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) => {
   const FOLLOWING = 'AND (f.user_id = :me OR f.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :me))';
 
+  // ホームには返信を出さない。リポストは3割ほどだけ出す (行ごとに決まっているので、ページをめくっても変わらない)
+  const HOME = 'AND f.reply_to IS NULL AND (f.repost_of IS NULL OR (f.id * 7919) % 10 < 3)';
+
   app.get('/', async (req, res) => {
-    const tab = req.query.tab === 'following' ? 'following' : 'all';
-    const [winner, { posts, moreHref }] = await Promise.all([newyear.findWinner(db), feed.page(db, req, {
-      where: tab === 'following' ? FOLLOWING : '',
+    const tab = ['following', 'random'].includes(req.query.tab) ? req.query.tab : 'all';
+    const tabs = v.tabs([['all', 'みんな', '/'], ['random', 'おすすめ', '/?tab=random'], ['following', 'フォロー中', '/?tab=following']], tab);
+    const winnerP = newyear.findWinner(db);
+
+    if (tab === 'random') {
+      // おすすめ: 全員の元の投稿 (返信・リポストを除く) から完全ランダムに。開くたびに変わる
+      const posts = await db.all(feed.feedSql({
+        where: 'AND f.repost_of IS NULL AND f.reply_to IS NULL AND f.user_id != :me',
+        orderBy: 'random()', limit: `LIMIT ${feed.PAGE_SIZE}`,
+      }), { me: req.me.id });
+      return render(req, res, 'ホーム', `
+        ${newyear.banner(v, await winnerP)}
+        ${v.composer()}
+        ${tabs}
+        <section class="timeline">${v.postList(posts, req.me, null, 'まだ投稿がありません。')}
+        <p class="more"><a href="/?tab=random">もう一度シャッフル</a></p></section>`);
+    }
+
+    const [winner, { posts, moreHref }] = await Promise.all([winnerP, feed.page(db, req, {
+      where: `${HOME} ${tab === 'following' ? FOLLOWING : ''}`,
       baseHref: tab === 'following' ? '/?tab=following' : '/',
     })]);
     render(req, res, 'ホーム', `
       ${newyear.banner(v, winner)}
       ${v.composer()}
-      ${v.tabs([['all', 'みんな', '/'], ['following', 'フォロー中', '/?tab=following']], tab)}
+      ${tabs}
       <section class="timeline">${v.postList(posts, req.me, moreHref,
         tab === 'following' ? 'フォロー中の人の投稿はまだありません。メンバー一覧からフォローしてみましょう。' : 'まだ投稿がありません。')}</section>`);
   });

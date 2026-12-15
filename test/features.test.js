@@ -485,3 +485,36 @@ test('ハッピーニューイヤーは0:00〜9:59だけ対象', async (t) => {
   assert.equal((await ny.findWinner(db, start + 100)).username, 'bob');
   assert.match(ny.banner(require('../src/views'), undefined, start + 11 * 3600), /明日の0時/);
 });
+
+test('ホームは返信を出さず、リポストは一部だけ。おすすめは完全ランダム', async (t) => {
+  const { db, alice, bob } = await world(t);
+  for (let i = 1; i <= 10; i++) await bob('/posts', { method: 'POST', form: { body: `bob投稿${i}` } });
+  const first = (await db.get("SELECT id FROM posts WHERE body = 'bob投稿1'")).id;
+  await alice('/posts', { method: 'POST', form: { body: 'これは返信です', reply_to: first } });
+  await alice('/posts', { method: 'POST', form: { body: 'aliceの投稿' } });
+
+  let html = (await alice('/')).text;
+  assert.doesNotMatch(html, /これは返信です/);
+  assert.match(html, /bob投稿10/);
+  // 返信は投稿の詳細ページには残る
+  assert.match((await alice(`/posts/${first}`)).text, /これは返信です/);
+
+  // リポスト: 行ごとに決まった一部だけが出る
+  const ids = [];
+  for (let i = 1; i <= 10; i++) {
+    const id = (await db.get('SELECT id FROM posts WHERE body = ?', [`bob投稿${i}`])).id;
+    await alice(`/posts/${id}/repost`, { method: 'POST', headers: FETCH, form: { on: 1 } });
+    ids.push((await db.get('SELECT id FROM posts WHERE repost_of = ?', [id])).id);
+  }
+  html = (await alice('/')).text;
+  const expected = ids.filter((id) => (id * 7919) % 10 < 3).length;
+  assert.equal((html.match(/class="repost-by"/g) || []).length, expected);
+  assert.ok(expected < ids.length);
+  assert.equal((await alice('/')).text.match(/class="repost-by"/g)?.length || 0, expected); // 開き直しても同じ
+
+  // おすすめ: 他の人の元の投稿だけ。返信・リポスト・自分の投稿は出ない
+  html = (await alice('/?tab=random')).text;
+  assert.match(html, /bob投稿/);
+  assert.doesNotMatch(html, /これは返信です|aliceの投稿|class="repost-by"/);
+  assert.match(html, /もう一度シャッフル/);
+});
