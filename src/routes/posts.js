@@ -2,6 +2,7 @@
 const feed = require('../feed');
 const { parseImages } = require('../media');
 const { extractTags } = require('../tags');
+const newyear = require('../newyear');
 
 const { messageFor } = require('../push');
 
@@ -10,11 +11,12 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) 
 
   app.get('/', async (req, res) => {
     const tab = req.query.tab === 'following' ? 'following' : 'all';
-    const { posts, moreHref } = await feed.page(db, req, {
+    const [winner, { posts, moreHref }] = await Promise.all([newyear.findWinner(db), feed.page(db, req, {
       where: tab === 'following' ? FOLLOWING : '',
       baseHref: tab === 'following' ? '/?tab=following' : '/',
-    });
+    })]);
     render(req, res, 'ホーム', `
+      ${newyear.banner(v, winner)}
       ${v.composer()}
       ${v.tabs([['all', 'みんな', '/'], ['following', 'フォロー中', '/?tab=following']], tab)}
       <section class="timeline">${v.postList(posts, req.me, moreHref,

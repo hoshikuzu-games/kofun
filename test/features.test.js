@@ -434,3 +434,23 @@ test('引用: 埋め込み・通知・一覧・削除', async (t) => {
   await alice(`/posts/${q2}/delete`, { method: 'POST' });
   assert.ok(await db.get('SELECT id FROM posts WHERE id = ?', [o2]));
 });
+
+test('毎日0時のハッピーニューイヤー: 0時以降で最初の人が一番乗り', async (t) => {
+  const { db, alice, bob, id } = await world(t);
+  const ny = require('../src/newyear');
+  const now = Math.floor(Date.now() / 1000);
+  const start = ny.dayStart(now);
+  assert.equal((start + 9 * 3600) % 86400, 0); // 日本時間の0時
+  assert.match((await alice('/')).text, /一番乗りはまだいません/);
+
+  const put = (uid, body, at, extra = '') => db.run(`INSERT INTO posts (user_id, body, created_at${extra ? ', reply_to' : ''}) VALUES (?, ?, ?${extra ? ', ?' : ''})`, extra ? [uid, body, at, extra] : [uid, body, at]);
+  await put(await id('alice'), 'ハッピーニューイヤー', start - 1); // 前日の23:59:59 は対象外
+  await put(await id('bob'), 'ふつうの投稿', start + 1);
+  await put(await id('bob'), 'ハッピーニューイヤー！', start + 5);
+  await put(await id('alice'), 'Happy New Year', start + 9);
+  const w = await ny.findWinner(db, start + 100);
+  assert.equal(w.username, 'bob');
+  assert.equal((await ny.findWinner(db, start - 100)).username, 'alice'); // 前日の勝者は前日だけ
+  const html = (await alice('/')).text;
+  if (now - start < 86400) assert.match(html, /今日のハッピーニューイヤー一番乗り/);
+});
