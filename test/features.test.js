@@ -518,3 +518,122 @@ test('ホームは返信を出さず、リポストは一部だけ。おすす�
   assert.doesNotMatch(html, /これは返信です|aliceの投稿|class="repost-by"/);
   assert.match(html, /もう一度シャッフル/);
 });
+
+test('誕生日を設定してプロフィールに出す', async (t) => {
+  const { db, alice, bob } = await world(t);
+  const save = (f) => alice('/settings/profile', { method: 'POST', form: { display_name: 'alice', bio: '', ...f } });
+  await save({ birth_year: '2001', birth_month: '3', birth_day: '5' });
+  let r = await bob('/u/alice');
+  assert.match(r.text, /3月5日/);
+  assert.doesNotMatch(r.text, /2001/); // 年はデフォルトでは出さない
+  await save({ birth_year: '2001', birth_month: '3', birth_day: '5', birth_show_year: '1' });
+  assert.match((await bob('/u/alice')).text, /2001年3月5日/);
+
+  // 存在しない日付・月だけ は保存しない
+  await save({ birth_month: '2', birth_day: '30' });
+  await save({ birth_month: '4' });
+  const row = await db.get("SELECT birth_month m, birth_day d FROM users WHERE username = 'alice'");
+  assert.deepEqual([row.m, row.d], [3, 5]);
+  await save({ birth_month: '2', birth_day: '29' }); // 年なしなら 2/29 もOK
+  assert.equal((await db.get("SELECT birth_day d FROM users WHERE username = 'alice'")).d, 29);
+
+  // 空にすれば消える
+  await save({});
+  assert.doesNotMatch((await bob('/u/alice')).text, /🎂/);
+});
+
+// スペース (音声ルーム)。音声そのものはブラウザ同士なので、ここでは参加者の管理と取り次ぎを調べる
+function openEvents(base, who, id) {
+  const ctrl = new AbortController();
+  const events = [];
+  const done = (async () => {
+    const res = await fetch(`${base}/spaces/${id}/events`, { headers: { cookie: who.cookie() }, signal: ctrl.signal });
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done: end } = await reader.read();
+      if (end) break;
+      buf += dec.decode(value);
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const block = buf.slice(0, i); buf = buf.slice(i + 2);
+        const ev = /event: (\w+)/.exec(block)?.[1]; const data = /data: (.*)/.exec(block)?.[1];
+        if (ev) events.push({ ev, data: JSON.parse(data) });
+      }
+    }
+  })().catch(() => {});
+  const last = (name) => [...events].reverse().find((e) => e.ev === name)?.data;
+  const until = async (fn) => { for (let i = 0; i < 100; i++) { if (fn()) return; await new Promise((r) => setTimeout(r, 20)); } throw new Error('timeout'); };
+  return { events, last, until, close: () => { ctrl.abort(); return done; } };
+}
+
+test('スペース: 開始・参加・手を挙げる・スピーカー・取り次ぎ・終了', async (t) => {
+  const { db, base, alice, bob, id, sent, pusher } = await world(t);
+  const post = (who, path, body) => who(path, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: JSON.stringify(body) });
+
+  // alice をフォロー → 開始すると通知が飛ぶ
+  await db.run('INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (?, ?, ?, ?)', [await id('bob'), 'https://push.example/bob', 'k', 'a']);
+  await bob('/u/alice/follow', { method: 'POST', headers: FETCH });
+  const r = await alice('/spaces', { method: 'POST', form: { title: '朝のラジオ体操' } });
+  assert.match(r.location, /^\/spaces\/\w+$/);
+  const sid = r.location.split('/')[2];
+  await pusher.flush();
+  assert.ok(sent.some((m) => /スペースを始めました/.test(m.title) && m.url === `/spaces/${sid}`));
+  assert.match((await bob('/spaces')).text, /朝のラジオ体操/);
+  assert.match((await bob('/')).text, /朝のラジオ体操/); // ホームにライブ中が出る
+  // ホストは1つだけ
+  assert.equal((await alice('/spaces', { method: 'POST', form: { title: '二つ目' } })).location, `/spaces/${sid}`);
+
+  const A = openEvents(base, alice, sid);
+  const B = openEvents(base, bob, sid);
+  await B.until(() => B.last('state')?.members.length === 2);
+  let st = B.last('state');
+  assert.equal(st.you, await id('bob'));
+  assert.equal(st.members.find((m) => m.username === 'alice').role, 'host');
+  assert.equal(st.members.find((m) => m.username === 'bob').role, 'listener');
+
+  // 手を挙げる → ホストだけがスピーカーにできる
+  await post(bob, `/spaces/${sid}/action`, { type: 'raise' });
+  await A.until(() => A.last('state')?.members.find((m) => m.username === 'bob')?.hand);
+  const bobId = await id('bob');
+  assert.equal((await post(bob, `/spaces/${sid}/action`, { type: 'promote', target: bobId })).status, 400);
+  assert.equal((await post(alice, `/spaces/${sid}/action`, { type: 'promote', target: bobId })).status, 200);
+  await B.until(() => B.last('state')?.members.find((m) => m.username === 'bob')?.role === 'speaker');
+  const bobState = B.last('state').members.find((m) => m.username === 'bob');
+  assert.equal(bobState.muted, true); // 話し始めはミュート
+  assert.equal(bobState.hand, false);
+  await post(bob, `/spaces/${sid}/action`, { type: 'mute', muted: false });
+  await B.until(() => B.last('state')?.members.find((m) => m.username === 'bob')?.muted === false);
+
+  // 音声接続の取り次ぎ (bob → alice)
+  const before = A.events.length;
+  await post(bob, `/spaces/${sid}/signal`, { to: await id('alice'), data: { s: bobId, t: 'offer', sdp: 'x' } });
+  await A.until(() => A.events.length > before && A.last('signal'));
+  assert.deepEqual(A.last('signal'), { from: bobId, data: { s: bobId, t: 'offer', sdp: 'x' } });
+  assert.equal((await post(bob, `/spaces/${sid}/signal`, { to: 99999, data: { t: 'x' } })).text, '{"ok":false}');
+
+  // ホストだけが終了できる。終了すると全員に伝わり、ページも「終了しました」になる
+  assert.equal((await post(bob, `/spaces/${sid}/action`, { type: 'end' })).status, 400);
+  await post(alice, `/spaces/${sid}/action`, { type: 'end' });
+  await B.until(() => B.last('ended'));
+  assert.equal((await bob(`/spaces/${sid}`)).status, 404);
+  assert.doesNotMatch((await bob('/spaces')).text, /朝のラジオ体操/);
+  await Promise.all([A.close(), B.close()]);
+});
+
+test('スペース: 退出させる・満員・タイトル必須', async (t) => {
+  const { base, alice, bob, id } = await world(t);
+  const post = (who, path, body) => who(path, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: JSON.stringify(body) });
+  assert.match((await alice('/spaces', { method: 'POST', form: { title: '  ' } })).location, /^\/spaces$/);
+  const sid = (await alice('/spaces', { method: 'POST', form: { title: 'kick' } })).location.split('/')[2];
+  const A = openEvents(base, alice, sid);
+  const B = openEvents(base, bob, sid);
+  await B.until(() => B.last('state')?.members.length === 2);
+  assert.equal((await post(bob, `/spaces/${sid}/action`, { type: 'kick', target: await id('alice') })).status, 400);
+  await post(alice, `/spaces/${sid}/action`, { type: 'kick', target: await id('bob') });
+  await B.until(() => B.last('kicked'));
+  await A.until(() => A.last('state')?.members.length === 1);
+  await Promise.all([A.close(), B.close()]);
+  await post(alice, `/spaces/${sid}/action`, { type: 'end' });
+});

@@ -6,11 +6,19 @@ const newyear = require('../newyear');
 
 const { messageFor } = require('../push');
 
-module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) => {
+module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, spaces }) => {
   const FOLLOWING = 'AND (f.user_id = :me OR f.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :me))';
 
   // ホームには返信を出さない。リポストは3割ほどだけ出す (行ごとに決まっているので、ページをめくっても変わらない)
   const HOME = 'AND f.reply_to IS NULL AND (f.repost_of IS NULL OR (f.id * 7919) % 10 < 3)';
+
+  // ライブ中のスペースがあれば、ホームの上に出す
+  const liveSpaces = () => {
+    const live = spaces.live().slice(0, 3);
+    if (!live.length) return '';
+    return `<div class="card live-spaces">${live.map((s) => `<a class="space-item" href="/spaces/${s.id}"><span class="live">LIVE</span>
+      <span class="grow"><b>${v.esc(s.title)}</b><br><span class="hint">${v.esc(s.hostName || '')} ・ ${s.count}人が参加中</span></span></a>`).join('')}</div>`;
+  };
 
   app.get('/', async (req, res) => {
     const tab = ['following', 'random'].includes(req.query.tab) ? req.query.tab : 'all';
@@ -25,6 +33,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) 
       }), { me: req.me.id });
       return render(req, res, 'ホーム', `
         ${newyear.banner(v, await winnerP)}
+        ${liveSpaces()}
         ${v.composer()}
         ${tabs}
         <section class="timeline">${v.postList(posts, req.me, null, 'まだ投稿がありません。')}
@@ -37,6 +46,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) 
     })]);
     render(req, res, 'ホーム', `
       ${newyear.banner(v, winner)}
+      ${liveSpaces()}
       ${v.composer()}
       ${tabs}
       <section class="timeline">${v.postList(posts, req.me, moreHref,

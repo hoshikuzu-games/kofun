@@ -63,6 +63,7 @@ const ICON_PATHS = {
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   quote: '<path d="M4 5h16v11H9l-5 4z"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
@@ -90,6 +91,7 @@ function layout({ title, me, body, flash, counts = {}, path = '' }) {
             <a href="/u/${esc(me.username)}" class="menu-me">${avatar(me, 'big')}
               <b>${esc(me.display_name)}${check(me)}</b><span class="handle">@${esc(me.username)}</span></a>
             ${item(`/u/${esc(me.username)}`, 'user', 'プロフィール')}
+            ${item('/spaces', 'mic', 'スペース')}
             ${item('/bookmarks', 'bookmark', 'ブックマーク')}
             ${item('/members', 'users', 'メンバー')}
             ${item('/settings', 'gear', '設定')}

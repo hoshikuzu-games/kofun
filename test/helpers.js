@@ -33,7 +33,8 @@ async function setup() {
 // Cookie を持ち回る小さなクライアント
 function client(base) {
   const jar = {};
-  return async function req(path, { method = 'GET', form, headers = {}, raw } = {}) {
+  const cookie = () => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
+  const call = async function req(path, { method = 'GET', form, headers = {}, raw } = {}) {
     const res = await fetch(base + path, {
       method,
       redirect: 'manual',
@@ -51,6 +52,8 @@ function client(base) {
     }
     return { status: res.status, location: res.headers.get('location'), type: res.headers.get('content-type'), text: await res.text() };
   };
+  call.cookie = cookie;
+  return call;
 }
 
 // 招待コードを発行してメンバーを1人登録し、そのクライアントを返す

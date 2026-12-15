@@ -2,6 +2,7 @@ const express = require('express');
 const path = require('node:path');
 const auth = require('./auth');
 const v = require('./views');
+const { createSpaces } = require('./spaces');
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
 const COOKIE = 'kofun_session';
@@ -31,7 +32,7 @@ function safeBack(req, fallback) {
 // プッシュ通知を使わないとき (テストなど) の代わり
 const NO_PUSH = { publicKey: null, toUsers() {}, flush: async () => {} };
 
-function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH } = {}) {
+function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
@@ -52,6 +53,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // 画像を送る画面だけ大きめのフォームを受け付ける
   app.use(['/posts', '/settings/avatar'], express.urlencoded({ extended: false, limit: '16mb', parameterLimit: 20 }));
   app.use('/push', express.json({ limit: '10kb' }));
+  app.use('/spaces', express.json({ limit: '64kb' }));
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
   app.use((req, res, next) => { req.body ??= {}; next(); });
 
@@ -89,7 +91,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // 通る他の人まで巻き込んでしまうので、パスワードを間違え続けたアカウントだけを一時的に止める
   const failures = new Map();
   const ctx = {
-    db, v, auth, USERNAME_RE, COOKIE, secureCookies, safeBack, push: pusher,
+    db, v, auth, USERNAME_RE, COOKIE, secureCookies, safeBack, push: pusher, spaces,
     flash: (res, type, text) =>
       res.cookie('kofun_flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 60_000 }),
     render: (req, res, title, body, status = 200) =>
@@ -138,6 +140,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   require('./routes/inbox')(app, ctx);
   require('./routes/admin')(app, ctx);
   require('./routes/push')(app, ctx);
+  require('./routes/spaces')(app, ctx);
 
   app.use((req, res) => ctx.notFound(req, res));
 
@@ -154,6 +157,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   }, 3600_000);
   sweep.unref();
 
+  app.locals.spaces = spaces;
   return app;
 }
 

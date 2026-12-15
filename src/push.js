@@ -57,7 +57,7 @@ const snippet = (text, n = 60) => {
   return chars.length > n ? `${chars.slice(0, n).join('')}…` : chars.join('');
 };
 
-function messageFor(type, actor, { postId, body } = {}) {
+function messageFor(type, actor, { postId, body, url: customUrl } = {}) {
   const who = actor.display_name;
   const t = {
     like: `${who} さんがいいねしました`,
@@ -67,8 +67,9 @@ function messageFor(type, actor, { postId, body } = {}) {
     mention: `${who} さんがあなたをメンションしました`,
     follow: `${who} さんにフォローされました`,
     dm: `${who} さんからメッセージ`,
+    space: `${who} さんがスペースを始めました`,
   }[type];
-  const url = type === 'follow' ? `/u/${actor.username}` : type === 'dm' ? `/messages/${actor.username}` : postId ? `/posts/${postId}` : '/notifications';
+  const url = customUrl || (type === 'follow' ? `/u/${actor.username}` : type === 'dm' ? `/messages/${actor.username}` : postId ? `/posts/${postId}` : '/notifications');
   return { title: t, body: snippet(body), url, tag: `${type}-${postId || actor.username}` };
 }
 

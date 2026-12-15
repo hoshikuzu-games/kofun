@@ -15,6 +15,12 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND repost_of IS NULL) AS post_count
     FROM users u WHERE u.username = :name AND u.is_active = 1`, { me: req.me.id, name: req.params.username });
 
+  // 誕生日の表示。年は「年も表示」にした人だけ
+  const birthdayLine = (u) => {
+    if (!u.birth_month || !u.birth_day) return '';
+    return u.birth_show_year && u.birth_year ? `${u.birth_year}年${u.birth_month}月${u.birth_day}日` : `${u.birth_month}月${u.birth_day}日`;
+  };
+
   const profileHeader = (user, me) => `
     <section class="card profile">
       ${v.avatar(user, 'big')}
@@ -30,6 +36,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
           </div>
         </div>
         ${user.bio ? `<p class="bio">${v.renderBody(user.bio)}</p>` : ''}
+        ${birthdayLine(user) ? `<p class="birthday">🎂 ${birthdayLine(user)}</p>` : ''}
         <p class="stats">
           <span><b>${user.post_count}</b> 投稿</span>
           <a href="/u/${v.esc(user.username)}/following"><b>${user.following_count}</b> フォロー</a>
@@ -99,6 +106,14 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
   });
 
   // ---- 設定 ----
+  const range = (a, b, sel) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
+    .map((n) => `<option value="${n}"${n === sel ? ' selected' : ''}>${n}</option>`).join('');
+  const years = (sel) => {
+    const now = new Date().getFullYear();
+    return Array.from({ length: now - 1920 + 1 }, (_, i) => now - i)
+      .map((n) => `<option value="${n}"${n === sel ? ' selected' : ''}>${n}</option>`).join('');
+  };
+
   app.get('/settings', (req, res) => {
     const me = req.me;
     render(req, res, '設定', `
@@ -140,6 +155,16 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         <form method="post" action="/settings/profile" class="stack">
           <label>表示名<input name="display_name" maxlength="40" required value="${v.esc(me.display_name)}"></label>
           <label>自己紹介<textarea name="bio" maxlength="200" rows="3">${v.esc(me.bio)}</textarea></label>
+          <fieldset class="birth">
+            <legend>誕生日・生年月日</legend>
+            <div class="row-form">
+              <select name="birth_year" aria-label="年"><option value="">年</option>${years(me.birth_year)}</select>
+              <select name="birth_month" aria-label="月"><option value="">月</option>${range(1, 12, me.birth_month)}</select>
+              <select name="birth_day" aria-label="日"><option value="">日</option>${range(1, 31, me.birth_day)}</select>
+            </div>
+            <label class="check"><input type="checkbox" name="birth_show_year" value="1"${me.birth_show_year ? ' checked' : ''}> 生まれた年もプロフィールに表示する</label>
+            <p class="hint">月と日を入れると、プロフィールに誕生日が出ます。年だけ入れて、表示しないこともできます。</p>
+          </fieldset>
           <button>保存</button>
         </form>
       </section>
@@ -184,7 +209,20 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     const displayName = String(req.body.display_name || '').trim().slice(0, 40);
     const bio = String(req.body.bio || '').trim().slice(0, 200);
     if (!displayName) { flash(res, 'error', '表示名を入力してください。'); return res.redirect('/settings'); }
-    await db.run('UPDATE users SET display_name = ?, bio = ? WHERE id = ?', [displayName, bio, req.me.id]);
+    // 誕生日: 月と日は両方そろったときだけ。存在しない日付 (2月30日など) は受け付けない
+    const num = (x) => { const n = Number.parseInt(x, 10); return Number.isInteger(n) ? n : null; };
+    let year = num(req.body.birth_year); const month = num(req.body.birth_month); const day = num(req.body.birth_day);
+    if (year !== null && (year < 1900 || year > new Date().getFullYear())) year = null;
+    if ((month === null) !== (day === null)) { flash(res, 'error', '誕生日は月と日の両方を選んでください。'); return res.redirect('/settings'); }
+    if (month !== null) {
+      const probe = new Date(Date.UTC(year ?? 2000, month - 1, day)); // 年なしは閏年として判定
+      if (month < 1 || month > 12 || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) {
+        flash(res, 'error', 'その日付は存在しません。'); return res.redirect('/settings');
+      }
+    }
+    const showYear = req.body.birth_show_year ? 1 : 0;
+    await db.run('UPDATE users SET display_name = ?, bio = ?, birth_year = ?, birth_month = ?, birth_day = ?, birth_show_year = ? WHERE id = ?',
+      [displayName, bio, year, month, day, showYear, req.me.id]);
     flash(res, 'ok', 'プロフィールを保存しました。');
     res.redirect('/settings');
   });
