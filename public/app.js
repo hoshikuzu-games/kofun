@@ -246,7 +246,7 @@
       wrap.className = 'crop-back';
       wrap.innerHTML = '<div class="crop drafts" role="dialog" aria-label="下書き"><p class="crop-title">下書き</p><button type="button" data-save>いまの内容を下書きに保存</button><ul class="draft-list"></ul><p class="hint">この端末のブラウザに保存されます (画像は保存されません)。</p><div class="crop-actions"><button type="button" class="secondary" data-close>閉じる</button></div></div>';
       const ul = wrap.querySelector('.draft-list');
-      const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+      const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); textarea.focus(); };
       const onKey = (e) => { if (e.key === 'Escape') close(); };
       document.addEventListener('keydown', onKey);
       const render = () => {
@@ -772,6 +772,22 @@
     t.focus({ preventScroll: true });
     setTimeout(() => t.remove(), 4000); // 開けなかったときの後始末
   }, true);
+
+  // 投稿画面では、キーボードを閉じさせない。ボタンやすき間を押しても入力欄から focus が外れないようにする
+  // (入力欄・選択欄そのものは普通に押せる)。キャンセルで画面ごと閉じるとき、キーボードも一緒に閉じる
+  document.addEventListener('mousedown', (e) => {
+    if (!document.querySelector('[data-compose-screen]')) return;
+    if (!e.target.closest?.('.compose-screen, .crop-back')) return;
+    if (e.target.closest('input, textarea, select')) return;
+    e.preventDefault();
+  });
+  document.addEventListener('focusout', () => {
+    // 何にも focus がなくなったら (例: 画像選択のあと) 入力欄へ戻す。ただし別の入力欄・ダイアログに移るときは何もしない
+    setTimeout(() => {
+      const ta = document.querySelector('[data-compose-screen] textarea');
+      if (ta && (!document.activeElement || document.activeElement === document.body) && !document.querySelector('.crop-back')) ta.focus();
+    }, 50);
+  });
 
   const initPage = () => { initComposers(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
     if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); document.querySelector('[data-kbtrick]')?.remove(); } };
