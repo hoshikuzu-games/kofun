@@ -757,6 +757,23 @@
   const forgetPages = () => pageCache.clear();
   document.addEventListener('submit', forgetPages, true);
 
-  const initPage = () => { initComposers(); initAvatarForm(); initMisc(); initPush(); document.querySelector('textarea[autofocus]')?.focus(); };
+  // iPhone は、ページが開いたあとのプログラムからの focus ではキーボードを出さない。
+  // そこで「＋」を押した瞬間 (ユーザーの操作の中) に見えない入力欄へ focus してキーボードを出し、
+  // 投稿画面が開いたら本当の入力欄へ focus を移す。入力欄はページの入れ替えで消えないよう body の外に置く
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest?.('a.fab')) return;
+    document.querySelector('[data-kbtrick]')?.remove();
+    const t = document.createElement('input');
+    t.setAttribute('data-kbtrick', '');
+    t.setAttribute('aria-hidden', 'true');
+    t.tabIndex = -1;
+    t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px';
+    document.documentElement.appendChild(t);
+    t.focus({ preventScroll: true });
+    setTimeout(() => t.remove(), 4000); // 開けなかったときの後始末
+  }, true);
+
+  const initPage = () => { initComposers(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
+    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); document.querySelector('[data-kbtrick]')?.remove(); } };
   initPage();
 })();
