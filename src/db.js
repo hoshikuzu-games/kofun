@@ -108,8 +108,17 @@ const COLUMNS = [
 
 const plain = (row) => (row ? { ...row } : null);
 
+// Turso は、SQL で使っていない名前付きの値 (:me など) が渡されるとエラーにする。
+// 手元の SQLite は無視するので気づきにくい。SQL に出てくる名前の値だけを渡すようにする
+function fitArgs(sql, args) {
+  if (!args || Array.isArray(args) || typeof args !== 'object') return args;
+  const used = new Set([...sql.matchAll(/[:@$]([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]));
+  return Object.fromEntries(Object.entries(args).filter(([k]) => used.has(k)));
+}
+
 // 小さなラッパー: 手元ではファイル、本番では Turso に同じコードでつなぐ
-function wrap(exec) {
+function wrap(rawExec) {
+  const exec = ({ sql, args }) => rawExec({ sql, args: fitArgs(sql, args) });
   return {
     async get(sql, args = []) { return plain((await exec({ sql, args })).rows[0]); },
     async all(sql, args = []) { return (await exec({ sql, args })).rows.map(plain); },
@@ -162,7 +171,7 @@ async function openDb(url = process.env.DATABASE_URL) {
   // 複数の SQL を1回の通信でまとめて実行する (1つのトランザクション)。各文の行を配列で返す
   // Turso は1回の通信ごとに遅延があるので、続けて実行するものはなるべくこれでまとめる
   db.batch = async (stmts) => {
-    const results = await client.batch(stmts.map(([sql, args = []]) => ({ sql, args })), 'write');
+    const results = await client.batch(stmts.map(([sql, args = []]) => ({ sql, args: fitArgs(sql, args) })), 'write');
     return results.map((r) => r.rows.map(plain));
   };
   db.close = () => client.close();

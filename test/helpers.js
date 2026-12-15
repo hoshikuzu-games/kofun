@@ -3,7 +3,15 @@ const { createApp } = require('../src/app');
 const { hashPassword } = require('../src/auth');
 
 async function setup() {
-  const db = await openDb(':memory:');
+  // TEST_DB_URL を指定すると Turso (libsql サーバー) で実行する。毎回テーブルを空にする
+  const db = await openDb(process.env.TEST_DB_URL || ':memory:');
+  if (process.env.TEST_DB_URL) {
+    await db.run('UPDATE users SET avatar_media_id = NULL');
+    for (const t of ['notifications', 'messages', 'post_media', 'likes', 'bookmarks', 'follows', 'posts', 'media', 'sessions', 'invites']) {
+      await db.run(`DELETE FROM ${t}`);
+    }
+    await db.run('DELETE FROM users');
+  }
   await db.run('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)',
     ['admin', '管理人', hashPassword('adminpass')]);
   const server = createApp(db).listen(0);
