@@ -7,19 +7,22 @@ const PHRASES = ['ハッピーニューイヤー', 'happy new year', 'ハッピ�
 const dayStart = (now = Math.floor(Date.now() / 1000)) => Math.floor((now + JST) / DAY) * DAY - JST;
 
 // その日の最初の「ハッピーニューイヤー」(元の投稿のみ。返信・リポスト・引用は対象外。0時より前は数えない)
+// ミリ秒が無い昔の投稿は秒から求める
+const MS = 'COALESCE(p.created_ms, p.created_at * 1000)';
+
 async function findWinner(db, now) {
   const start = dayStart(now);
   const like = PHRASES.map(() => 'lower(p.body) LIKE ?').join(' OR ');
-  return db.get(`SELECT p.id AS post_id, p.created_at, u.username, u.display_name, u.avatar_media_id, u.verified
+  return db.get(`SELECT p.id AS post_id, ${MS} AS ms, u.username, u.display_name, u.avatar_media_id, u.verified
     FROM posts p JOIN users u ON u.id = p.user_id
     WHERE u.is_active = 1 AND p.repost_of IS NULL AND p.reply_to IS NULL AND p.quote_of IS NULL
-      AND p.created_at >= ? AND p.created_at < ? AND (${like})
-    ORDER BY p.created_at, p.id LIMIT 1`, [start, start + DAY, ...PHRASES.map((s) => `%${s}%`)]);
+      AND ${MS} >= ? AND ${MS} < ? AND (${like})
+    ORDER BY ${MS}, p.id LIMIT 1`, [start * 1000, (start + DAY) * 1000, ...PHRASES.map((s) => `%${s}%`)]);
 }
 
-const clock = (unix) => new Intl.DateTimeFormat('ja-JP', {
+const clock = (ms) => new Intl.DateTimeFormat('ja-JP', {
   timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-}).format(new Date(unix * 1000));
+}).format(new Date(ms)) + '.' + String(ms % 1000).padStart(3, '0');
 
 function banner(v, winner) {
   if (!winner) {
@@ -30,7 +33,7 @@ function banner(v, winner) {
     <a class="ny-winner" href="/posts/${winner.post_id}">${v.avatar(winner, 'small')}
       <span class="name">${v.esc(winner.display_name)}${v.check(winner)}</span>
       <span class="handle">@${v.esc(winner.username)}</span>
-      <span class="handle">${clock(winner.created_at)}</span></a></div>`;
+      <span class="handle">${clock(winner.ms)}</span></a></div>`;
 }
 
 module.exports = { dayStart, findWinner, banner };

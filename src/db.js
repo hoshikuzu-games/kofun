@@ -129,6 +129,7 @@ const COLUMNS = [
   ['invites', 'use_count', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'invite_code', 'TEXT'], // 登録に使った招待コード
   ['posts', 'quote_of', 'INTEGER REFERENCES posts(id)'], // 引用元の投稿
+  ['posts', 'created_ms', 'INTEGER'], // 投稿を受け取った時刻 (ミリ秒)。ハッピーニューイヤーの順位用
   ['posts', 'quote_gone', 'INTEGER NOT NULL DEFAULT 0'], // 引用元が削除された
 ];
 

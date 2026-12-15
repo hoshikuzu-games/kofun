@@ -24,6 +24,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) 
   });
 
   app.post('/posts', async (req, res) => {
+    const receivedMs = Date.now(); // 順位は、サーバーがリクエストを受け取った瞬間で決める
     const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
     const quoteOf = Number.parseInt(req.body.quote_of, 10) || null;
     const replyTo = quoteOf ? null : Number.parseInt(req.body.reply_to, 10) || null;
@@ -43,9 +44,9 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) 
     }
 
     // 投稿・画像・通知を1回の通信でまとめて保存する
-    const a = { me: req.me.id, reply: replyTo, quote: quoteOf, body, names: JSON.stringify(feed.mentionedNames(body)) };
+    const a = { me: req.me.id, reply: replyTo, quote: quoteOf, ms: receivedMs, sec: Math.floor(receivedMs / 1000), body, names: JSON.stringify(feed.mentionedNames(body)) };
     const NEW = '(SELECT MAX(id) FROM posts WHERE user_id = :me)'; // 今作った投稿 (トランザクション内なので確実)
-    const stmts = [['INSERT INTO posts (user_id, reply_to, quote_of, body) VALUES (:me, :reply, :quote, :body)', a]];
+    const stmts = [['INSERT INTO posts (user_id, reply_to, quote_of, body, created_at, created_ms) VALUES (:me, :reply, :quote, :body, :sec, :ms)', a]];
     images.forEach((img, i) => {
       stmts.push(['INSERT INTO media (user_id, mime, data) VALUES (:me, :mime, :data)', { me: a.me, mime: img.mime, data: img.data }]);
       stmts.push([`INSERT INTO post_media (post_id, media_id, position) VALUES (${NEW}, last_insert_rowid(), :i)`, { me: a.me, i }]);

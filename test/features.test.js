@@ -443,7 +443,7 @@ test('毎日0時のハッピーニューイヤー: 0時以降で最初の人が�
   assert.equal((start + 9 * 3600) % 86400, 0); // 日本時間の0時
   assert.match((await alice('/')).text, /一番乗りはまだいません/);
 
-  const put = (uid, body, at, extra = '') => db.run(`INSERT INTO posts (user_id, body, created_at${extra ? ', reply_to' : ''}) VALUES (?, ?, ?${extra ? ', ?' : ''})`, extra ? [uid, body, at, extra] : [uid, body, at]);
+  const put = (uid, body, at) => db.run('INSERT INTO posts (user_id, body, created_at) VALUES (?, ?, ?)', [uid, body, at]);
   await put(await id('alice'), 'ハッピーニューイヤー', start - 1); // 前日の23:59:59 は対象外
   await put(await id('bob'), 'ふつうの投稿', start + 1);
   await put(await id('bob'), 'ハッピーニューイヤー！', start + 5);
@@ -453,4 +453,21 @@ test('毎日0時のハッピーニューイヤー: 0時以降で最初の人が�
   assert.equal((await ny.findWinner(db, start - 100)).username, 'alice'); // 前日の勝者は前日だけ
   const html = (await alice('/')).text;
   if (now - start < 86400) assert.match(html, /今日のハッピーニューイヤー一番乗り/);
+});
+
+test('ハッピーニューイヤーはミリ秒で順位を決める', async (t) => {
+  const { db, alice, bob, id } = await world(t);
+  const ny = require('../src/newyear');
+  const start = ny.dayStart();
+  const put = (uid, ms) => db.run("INSERT INTO posts (user_id, body, created_at, created_ms) VALUES (?, 'ハッピーニューイヤー', ?, ?)", [uid, Math.floor(ms / 1000), ms]);
+  await put(await id('alice'), start * 1000 + 1500); // 同じ秒でも
+  await put(await id('bob'), start * 1000 + 1234);   // 速い方が勝つ
+  const w = await ny.findWinner(db, start + 10);
+  assert.equal(w.username, 'bob');
+  assert.equal(w.ms, start * 1000 + 1234);
+  assert.match(ny.banner(require('../src/views'), w), /00:00:01\.234/);
+  // 実際の投稿もミリ秒が記録される
+  await alice('/posts', { method: 'POST', form: { body: 'ふつう' } });
+  const r = await db.get("SELECT created_ms, created_at FROM posts WHERE body = 'ふつう'");
+  assert.equal(Math.floor(r.created_ms / 1000), r.created_at);
 });
