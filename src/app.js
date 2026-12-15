@@ -136,7 +136,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
     flash: (res, type, text) =>
       res.cookie('kofun_flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 60_000 }),
     render: (req, res, title, body, status = 200) =>
-      res.status(status).type('html').send(v.layout({ title, me: req.me, body, flash: req.flash, counts: req.counts, path: req.path })),
+      res.status(status).type('html').send(v.layout({ title, me: req.me, body, flash: req.flash, counts: req.counts, path: req.path, theme: req.cookies?.kofun_theme })),
     notFound: (req, res, what = 'ページ') =>
       ctx.render(req, res, '見つかりません', `<p class="empty">${what}が見つかりません。</p>`, 404),
     requireAdmin: (req, res, next) => (req.me?.is_admin ? next() : res.status(404).send('Not Found')),

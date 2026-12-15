@@ -1291,3 +1291,16 @@ test('ハッピーニューイヤーの通知: 5分前から1分ごと、0時に
   // 翌日も送られる
   assert.equal(await n.tick(jst(23, 55, 0, 6)), true);
 });
+
+test('見た目の設定: ライト・ダークを選ぶと html に反映され、自動で解除される', async (t) => {
+  const { alice } = await world(t);
+  assert.doesNotMatch((await alice('/')).text, /data-theme/);
+  const r = await alice('/settings/theme', { method: 'POST', form: { theme: 'dark' } });
+  assert.equal(r.status, 302);
+  assert.match((await alice('/')).text, /<html lang="ja" data-theme="dark">/); // 保存した設定が次から効く
+  assert.match((await alice('/settings')).text, /value="dark" class="secondary on"/);
+  await alice('/settings/theme', { method: 'POST', form: { theme: 'light' } });
+  assert.match((await alice('/')).text, /data-theme="light"/);
+  await alice('/settings/theme', { method: 'POST', form: { theme: 'evil"x' } }); // 変な値は「自動」に戻る
+  assert.doesNotMatch((await alice('/')).text, /data-theme/);
+});

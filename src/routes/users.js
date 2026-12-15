@@ -327,6 +327,13 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         </form>
       </section>
       <section class="card narrow">
+        <h1>見た目</h1>
+        <form method="post" action="/settings/theme" class="theme-choice">
+          ${[['auto', '自動'], ['light', 'ライト'], ['dark', 'ダーク']].map(([k, t]) => `<button name="theme" value="${k}" class="secondary${(req.cookies?.kofun_theme || 'auto') === k ? ' on' : ''}">${t}</button>`).join('')}
+        </form>
+        <p class="hint">「自動」は、端末の設定に合わせます。この設定は、この端末だけに保存されます。</p>
+      </section>
+      <section class="card narrow">
         <h1>ヘッダー画像</h1>
         <form method="post" action="/settings/header" class="stack" data-header-form>
           <div class="banner preview" data-header-preview>${me.header_media_id ? `<img src="/media/${me.header_media_id}" alt="">` : ''}</div>
@@ -385,6 +392,13 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     if (oldMediaId) stmts.push(['DELETE FROM media WHERE id = ?', [oldMediaId]]);
     await db.batch(stmts);
   };
+
+  app.post('/settings/theme', (req, res) => {
+    const theme = ['light', 'dark'].includes(req.body.theme) ? req.body.theme : 'auto';
+    if (theme === 'auto') res.clearCookie('kofun_theme', { sameSite: 'lax' });
+    else res.cookie('kofun_theme', theme, { sameSite: 'lax', maxAge: 365 * 24 * 3600 * 1000 });
+    res.redirect('/settings');
+  });
 
   app.post('/settings/avatar', async (req, res) => {
     const img = decodeImage(req.body.avatar);

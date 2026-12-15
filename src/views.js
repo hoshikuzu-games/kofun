@@ -127,7 +127,7 @@ function accountSwitcher(me) {
   </div>`;
 }
 
-function layout({ title, me, body, flash, counts = {}, path = '' }) {
+function layout({ title, me, body, flash, counts = {}, path = '', theme = '' }) {
   const on = (prefix) => (prefix === '/' ? path === '/' : path.startsWith(prefix)) ? ' active' : '';
   const tab = (href, name, label, n = 0) =>
     `<a href="${href}" class="tab${on(href)}" aria-label="${label}">${icon(name)}${n > 0 ? `<span class="dot">${n > 99 ? '99+' : n}</span>` : ''}</a>`;
@@ -164,7 +164,7 @@ function layout({ title, me, body, flash, counts = {}, path = '' }) {
       ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}</a>`}`
     : `<header><span class="header-spacer"></span><a class="logo" href="/">${esc(SITE_NAME)}</a><span class="header-spacer"></span></header>`;
   return `<!DOCTYPE html>
-<html lang="ja">
+<html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
