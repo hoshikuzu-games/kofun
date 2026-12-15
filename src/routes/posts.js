@@ -1,6 +1,7 @@
 // タイムライン・投稿・返信・いいね・リポスト・ブックマーク・検索・画像
 const feed = require('../feed');
 const { parseImages } = require('../media');
+const { extractTags } = require('../tags');
 
 const { messageFor } = require('../push');
 
@@ -42,6 +43,9 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) 
       stmts.push(['INSERT INTO media (user_id, mime, data) VALUES (:me, :mime, :data)', { me: a.me, mime: img.mime, data: img.data }]);
       stmts.push([`INSERT INTO post_media (post_id, media_id, position) VALUES (${NEW}, last_insert_rowid(), :i)`, { me: a.me, i }]);
     });
+    for (const tag of extractTags(body)) {
+      stmts.push([`INSERT OR IGNORE INTO post_tags (post_id, tag) VALUES (${NEW}, :tag)`, { me: a.me, tag }]);
+    }
     // 通知: 返信先の人と、@メンションされた人 (返信先の人には二重に送らない)
     stmts.push([`INSERT INTO notifications (user_id, actor_id, type, post_id)
       SELECT user_id, :me, 'reply', ${NEW} FROM posts WHERE id = :reply AND user_id != :me`, a]);
@@ -168,41 +172,6 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) 
     render(req, res, 'ブックマーク', `<h1>ブックマーク</h1>
       <section class="timeline">${v.postList(posts, req.me, moreHref, '☆ を押した投稿がここに並びます。')}</section>`);
   });
-
-  // ---- 検索 (投稿の本文・ユーザー・#ハッシュタグ) ----
-  app.get('/search', async (req, res) => {
-    const q = String(req.query.q || '').trim().slice(0, 100);
-    const form = `<form method="get" action="/search" class="row-form search">
-      <input name="q" value="${v.esc(q)}" placeholder="キーワード・#タグ・ユーザー名" autofocus><button>検索</button></form>`;
-    if (!q) {
-      const tags = await popularTags();
-      return render(req, res, '検索', `${form}${tags.length ? `<section class="card"><h1>最近よく使われているタグ</h1>
-        <p class="tags">${tags.map(([t, n]) => `<a href="/search?q=${encodeURIComponent(t)}">${v.esc(t)}</a> <span class="hint">${n}</span>`).join(' ')}</p></section>` : ''}`);
-    }
-    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const users = q.startsWith('#') ? [] : await db.all(`SELECT u.*,
-        EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS following
-      FROM users u WHERE u.is_active = 1 AND (u.username LIKE :q ESCAPE '\\' OR u.display_name LIKE :q ESCAPE '\\')
-      ORDER BY u.username LIMIT 10`, { me: req.me.id, q: like });
-    const { posts, moreHref } = await feed.page(db, req, {
-      where: "AND f.repost_of IS NULL AND p.body LIKE :q ESCAPE '\\'",
-      params: { q: like },
-      baseHref: `/search?q=${encodeURIComponent(q)}`,
-    });
-    render(req, res, `「${q}」の検索結果`, `${form}
-      ${users.length ? `<h2>ユーザー</h2>${v.userList(users, req.me)}` : ''}
-      <h2>投稿</h2><section class="timeline">${v.postList(posts, req.me, moreHref, '見つかりませんでした。')}</section>`);
-  });
-
-  // 直近 2 週間の投稿から多いタグ
-  async function popularTags() {
-    const rows = await db.all("SELECT body FROM posts WHERE repost_of IS NULL AND body LIKE '%#%' AND created_at > unixepoch() - 14 * 86400 ORDER BY id DESC LIMIT 500");
-    const counts = new Map();
-    for (const { body } of rows) {
-      for (const m of body.matchAll(/(^|[^\w/&])(#[\p{L}\p{N}_]{1,50})/gu)) counts.set(m[2], (counts.get(m[2]) || 0) + 1);
-    }
-    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 20);
-  }
 
   // ---- 画像 (メンバーだけが見られる) ----
   app.get('/media/:id', async (req, res) => {

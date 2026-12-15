@@ -2,7 +2,8 @@
 const PAGE_SIZE = 30;
 
 // f = タイムラインに並ぶ行 (投稿 or リポスト)、p = 表示する投稿 (リポストなら元の投稿)
-function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limit = '' } = {}) {
+// orderBy を指定すると並び順を差し替えられる (話題の投稿など)
+function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limit = '', orderBy = '' } = {}) {
   return `
   SELECT p.id, p.user_id, p.reply_to, p.body, p.created_at,
     ${cursor} AS cursor,
@@ -25,7 +26,7 @@ function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limi
   LEFT JOIN users pu ON pu.id = pp.user_id
   ${joins}
   WHERE fu.is_active = 1 AND u.is_active = 1 ${where}
-  ORDER BY ${cursor} ${order} ${limit}`;
+  ORDER BY ${orderBy || `${cursor} ${order}`} ${limit}`;
 }
 
 // 「もっと見る」付きの一覧。cursor の列で新しい順に並べる
@@ -83,6 +84,7 @@ async function deletePostTree(db, postId) {
     [`${tree} DELETE FROM bookmarks WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM notifications WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM post_media WHERE post_id IN ${inTree}`, a],
+    [`${tree} DELETE FROM post_tags WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM posts WHERE id IN ${inTree}`, a],
     [`DELETE FROM media WHERE id NOT IN (SELECT media_id FROM post_media)
       AND id NOT IN (SELECT avatar_media_id FROM users WHERE avatar_media_id IS NOT NULL)`],

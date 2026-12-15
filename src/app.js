@@ -134,6 +134,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
 
   require('./routes/posts')(app, ctx);
   require('./routes/users')(app, ctx);
+  require('./routes/explore')(app, ctx);
   require('./routes/inbox')(app, ctx);
   require('./routes/admin')(app, ctx);
   require('./routes/push')(app, ctx);

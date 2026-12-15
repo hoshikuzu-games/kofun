@@ -52,6 +52,56 @@
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); }
     });
 
+    // ---- #タグの候補 ----
+    // 「#」のあとに文字を打つと、すでに使われているタグを出す。選ぶとその場で入力される
+    if (fileInput) { // 投稿欄だけ (メッセージ欄には付けない)
+      const box = document.createElement('div');
+      box.className = 'suggest';
+      box.hidden = true;
+      textarea.after(box);
+      let timer; let seq = 0;
+      const TAG_AT_CARET = /(^|[\s　])[#＃]([\p{L}\p{N}_]{0,50})$/u;
+      const hide = () => { box.hidden = true; box.innerHTML = ''; };
+      textarea.addEventListener('input', () => {
+        clearTimeout(timer);
+        const before = textarea.value.slice(0, textarea.selectionStart);
+        const m = TAG_AT_CARET.exec(before);
+        if (!m) { hide(); return; }
+        timer = setTimeout(async () => {
+          const mine = ++seq;
+          try {
+            const rows = await (await fetch(`/tags/suggest?q=${encodeURIComponent(m[2])}`)).json();
+            if (mine !== seq) return; // 古い返事は捨てる
+            const typed = m[2].normalize('NFKC').toLowerCase();
+            const shown = rows.filter((r) => r.tag !== typed || rows.length > 1);
+            if (!shown.length) { hide(); return; }
+            box.innerHTML = '';
+            for (const r of shown) {
+              const b = document.createElement('button');
+              b.type = 'button';
+              b.innerHTML = '<b></b><span class="hint"></span>';
+              b.querySelector('b').textContent = `#${r.tag}`;
+              b.querySelector('.hint').textContent = `${r.n}件`;
+              // mousedown だと入力欄からフォーカスが外れる前に処理できる
+              b.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                const pos = textarea.selectionStart;
+                const head = textarea.value.slice(0, pos).replace(TAG_AT_CARET, (all, pre) => `${pre}#${r.tag} `);
+                textarea.value = head + textarea.value.slice(pos);
+                textarea.setSelectionRange(head.length, head.length);
+                textarea.dispatchEvent(new Event('input'));
+                hide();
+                textarea.focus();
+              });
+              box.append(b);
+            }
+            box.hidden = false;
+          } catch { hide(); }
+        }, 120);
+      });
+      textarea.addEventListener('blur', () => setTimeout(hide, 150));
+    }
+
     fileInput?.addEventListener('change', async () => {
       const files = [...fileInput.files];
       fileInput.value = '';

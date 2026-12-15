@@ -110,6 +110,14 @@ const SCHEMA = `
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
   );
   CREATE INDEX IF NOT EXISTS push_user ON push_subscriptions(user_id);
+
+  -- 投稿についているハッシュタグ (正規化済み: 全角→半角、英字は小文字)
+  CREATE TABLE IF NOT EXISTS post_tags (
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    tag TEXT NOT NULL,
+    PRIMARY KEY (post_id, tag)
+  );
+  CREATE INDEX IF NOT EXISTS post_tags_tag ON post_tags(tag, post_id);
 `;
 
 // 既存のデータベースに後から足した列 (無ければ追加する)

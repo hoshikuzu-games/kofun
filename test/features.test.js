@@ -81,10 +81,12 @@ test('リポスト・いいね・ブックマーク・返信・メンション�
 
   // ハッシュタグがリンクになり、検索できる
   r = await bob(`/posts/${postId}`);
-  assert.match(r.text, /<a href="\/search\?q=%23%E3%81%AF/);
-  r = await bob(`/search?q=${encodeURIComponent('#はじめまして')}`);
+  assert.match(r.text, /<a href="\/tags\/%E3%81%AF[^"]*" class="tag">#はじめまして<\/a>/);
+  r = await bob(`/search?q=${encodeURIComponent('#はじめまして')}`); // #タグだけの検索はタグのページへ
+  assert.match(r.location, /^\/tags\//);
+  r = await bob(r.location);
   assert.match(r.text, /aliceの投稿/);
-  assert.match((await bob('/search')).text, /#はじめまして/); // よく使われているタグ
+  assert.match((await bob('/search')).text, /#はじめまして/); // トレンド
   r = await bob('/search?q=ali');
   assert.match(r.text, /<h2>ユーザー<\/h2>/);
 
@@ -277,4 +279,67 @@ test('ログイン失敗の制限は他の人を巻き込まない', async (t) =
   // 存在しないユーザー名を何度試しても誰もロックされない
   for (let i = 0; i < 12; i++) await attacker('/login', { method: 'POST', form: { username: 'nobody', password: 'x' } });
   assert.equal((await client(base)('/login', { method: 'POST', form: { username: 'bob', password: 'password1' } })).location, '/');
+});
+
+test('ハッシュタグとトレンド', async (t) => {
+  const { db, alice, bob, admin } = await world(t);
+  const post = (c, body) => c('/posts', { method: 'POST', form: { body } });
+  await post(alice, '公園 #休日 #Sunny');
+  await post(bob, 'カフェ ＃休日');                 // 全角の＃も同じタグ
+  await post(bob, 'おやすみ #休日前');               // 部分一致はしない
+  await post(admin, '#休日 #sunny でも1人で連投');
+  await post(admin, '#休日 #sunny 連投2');
+  await post(alice, '#一人だけ #一人だけ #一人だけ');  // 同じタグを何度書いても1件
+
+  // タグのページには、そのタグの投稿だけが出る (#休日前 は別)
+  let r = await bob('/tags/' + encodeURIComponent('休日'));
+  assert.match(r.text, /<h1>#休日<\/h1>/);
+  assert.match(r.text, /4件の投稿/);
+  assert.match(r.text, /公園/);
+  assert.match(r.text, /カフェ/);
+  assert.doesNotMatch(r.text, /おやすみ/);
+  assert.match(r.text, /<a href="\/tags\/sunny" class="tag">#Sunny<\/a>/); // 英字は大文字小文字を区別しない
+  assert.equal((await db.get("SELECT COUNT(*) n FROM post_tags WHERE tag = '一人だけ'")).n, 1);
+  r = await bob('/tags/SUNNY');
+  assert.match(r.text, /公園/);
+
+  // トレンド: 人数の多い順。#休日 は3人、#sunny は2人、#休日前 と #一人だけ は1人
+  r = await bob('/search');
+  const order = [...r.text.matchAll(/<b>#([^<]+)<\/b>/g)].map((m) => m[1]);
+  assert.deepEqual(order.slice(0, 2), ['休日', 'sunny']);
+  assert.match(r.text, /4件の投稿 · 3人/);
+  assert.match(r.text, /<h2>トレンド<\/h2>/);
+
+  // 期間: 24時間より前の投稿は「24時間」には入らず、「1週間」には入る
+  await db.run("UPDATE posts SET created_at = unixepoch() - 3 * 86400 WHERE body LIKE '%休日前%'");
+  assert.doesNotMatch((await bob('/search')).text, /<b>#休日前<\/b>/);
+  assert.match((await bob('/search?range=week')).text, /<b>#休日前<\/b>/);
+
+  // 話題の投稿: 反応が多い順
+  const popular = (await db.get("SELECT id FROM posts WHERE body LIKE '%カフェ%'")).id;
+  await alice(`/posts/${popular}/like`, { method: 'POST', headers: FETCH, form: { on: '1' } });
+  await admin(`/posts/${popular}/repost`, { method: 'POST', headers: FETCH, form: { on: '1' } });
+  r = await bob('/search');
+  assert.match(r.text, /話題の投稿/);
+  assert.ok(r.text.indexOf('カフェ') > 0, 'トレンドの投稿一覧にカフェが出ていない');
+  r = await bob('/tags/' + encodeURIComponent('休日') + '?tab=top');
+  assert.ok(r.text.indexOf('カフェ') < r.text.indexOf('公園') || !/公園/.test(r.text.split('<h2')[0]), '話題順になっていない');
+
+  // 投稿するときのタグ候補
+  r = await bob('/tags/suggest?q=' + encodeURIComponent('休'));
+  assert.deepEqual(JSON.parse(r.text).map((x) => x.tag), ['休日', '休日前']);
+  assert.deepEqual(JSON.parse((await bob('/tags/suggest?q=SUN')).text).map((x) => x.tag), ['sunny']);
+
+  // 投稿を消すとタグも消える
+  await alice(`/posts/${(await db.get("SELECT id FROM posts WHERE body LIKE '公園%'")).id}/delete`, { method: 'POST' });
+  assert.equal((await db.get("SELECT COUNT(*) n FROM post_tags WHERE tag = 'sunny'")).n, 2);
+});
+
+test('ハッシュタグ機能の追加前にあった投稿からもタグを拾う', async (t) => {
+  const { db } = await world(t);
+  const { backfillTags } = require('../src/tags');
+  await db.run("INSERT INTO posts (user_id, body) SELECT id, '昔の投稿 #むかし ＃Old' FROM users WHERE username = 'admin'");
+  await db.run("DELETE FROM settings WHERE key = 'tags_backfilled'");
+  await backfillTags(db);
+  assert.deepEqual((await db.all("SELECT tag FROM post_tags ORDER BY tag")).map((r) => r.tag), ['old', 'むかし']);
 });
