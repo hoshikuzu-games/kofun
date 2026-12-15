@@ -73,8 +73,6 @@ module.exports = (app, { db, v, auth, USERNAME_RE, COOKIE, flash, render, setSes
       if (await tx.get('SELECT 1 FROM users WHERE username = ?', [username])) return { error: 'taken' };
       const { lastInsertRowid: userId } = await tx.run('INSERT INTO users (username, display_name, password_hash, invite_code) VALUES (?, ?, ?, ?)', [username, displayName, passwordHash, code]);
       await tx.run('UPDATE invites SET used_by = ?, use_count = use_count + 1 WHERE code = ?', [userId, code]);
-      // 招待した人と自動でフォローし合う
-      await tx.run('INSERT OR IGNORE INTO follows (follower_id, followee_id) VALUES (?, ?), (?, ?)', [userId, invite.created_by, invite.created_by, userId]);
       return { userId };
     });
     if (result.error === 'invite') {

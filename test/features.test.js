@@ -21,7 +21,8 @@ test('フォローとフォロー中タイムライン', async (t) => {
   const { db, alice, bob } = await world(t);
   await bob('/posts', { method: 'POST', form: { body: 'bobの投稿' } });
 
-  // 招待者とは自動でフォローし合う。alice と bob はまだつながっていない
+  // 登録しただけでは誰もフォローしない (招待した管理者とも)
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows')).n, 0);
   let r = await alice('/?tab=following');
   assert.doesNotMatch(r.text, /bobの投稿/);
   assert.match((await alice('/')).text, /bobの投稿/); // 「みんな」には出る
@@ -29,7 +30,7 @@ test('フォローとフォロー中タイムライン', async (t) => {
   r = await alice('/u/bob/follow', { method: 'POST', headers: FETCH });
   assert.deepEqual(JSON.parse(r.text), { on: true });
   assert.match((await alice('/?tab=following')).text, /bobの投稿/);
-  assert.match((await alice('/u/bob')).text, /<b>2<\/b> フォロワー/); // admin と alice
+  assert.match((await alice('/u/bob')).text, /<b>1<\/b> フォロワー/); // alice だけ
 
   // bob に通知が届く
   r = await bob('/');
