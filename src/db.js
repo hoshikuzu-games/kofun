@@ -141,6 +141,15 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS post_tags_tag ON post_tags(tag, post_id);
 
+  -- ユーザー名 (ID) を変えた記録。1日 3 回までの判定に使う
+  CREATE TABLE IF NOT EXISTS username_changes (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    old_name TEXT NOT NULL,
+    changed_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS username_changes_user ON username_changes(user_id, changed_at);
+
   -- 投稿の通知 (ベルボタン): user_id さんは、target_id さんが投稿すると通知を受け取る
   CREATE TABLE IF NOT EXISTS post_alerts (
     user_id INTEGER NOT NULL REFERENCES users(id),

@@ -321,9 +321,18 @@ test('ハッシュタグとトレンド', async (t) => {
   const popular = (await db.get("SELECT id FROM posts WHERE body LIKE '%カフェ%'")).id;
   await alice(`/posts/${popular}/like`, { method: 'POST', headers: FETCH, form: { on: '1' } });
   await admin(`/posts/${popular}/repost`, { method: 'POST', headers: FETCH, form: { on: '1' } });
+  // ハッシュタグのトレンドには投稿は並ばず、呟きのトレンドにはタグの一覧が並ばない (別のタブ)
   r = await bob('/search');
-  assert.match(r.text, /話題の投稿/);
-  assert.ok(r.text.indexOf('カフェ') > 0, 'トレンドの投稿一覧にカフェが出ていない');
+  assert.match(r.text, /ハッシュタグ<\/a><a[^>]*>呟き/);
+  assert.doesNotMatch(r.text, /class="post"/);
+  r = await bob('/search?trend=posts');
+  assert.doesNotMatch(r.text, /class="trends"/);
+  assert.ok(r.text.indexOf('カフェ') > 0, '呟きのトレンドにカフェが出ていない');
+  // 期間: 24時間より前の反応は、1週間にだけ入る
+  await db.run("UPDATE posts SET created_at = unixepoch() - 3 * 86400 WHERE id = ?", [popular]);
+  assert.doesNotMatch((await bob('/search?trend=posts')).text, /カフェ/);
+  assert.match((await bob('/search?trend=posts&range=week')).text, /カフェ/);
+  await db.run("UPDATE posts SET created_at = unixepoch() WHERE id = ?", [popular]);
   r = await bob('/tags/' + encodeURIComponent('休日') + '?tab=top');
   assert.ok(r.text.indexOf('カフェ') < r.text.indexOf('公園') || !/公園/.test(r.text.split('<h2')[0]), '話題順になっていない');
 
@@ -985,11 +994,11 @@ test('投稿の通知(ベル): フォロー中の人にだけ付けられ、新�
 
 test('ヘッダー画像: 設定すると、プロフィールに出る。投稿を消しても残る', async (t) => {
   const { db, alice, bob } = await world(t);
-  assert.doesNotMatch((await bob('/u/alice')).text, /<div class="banner"><img/);
+  assert.doesNotMatch((await bob('/u/alice')).text, /<div class="banner"><a/);
   await alice('/settings/header', { method: 'POST', form: { header: PNG } });
   const row = await db.get("SELECT header_media_id h FROM users WHERE username = 'alice'");
   assert.ok(row.h);
-  assert.match((await bob('/u/alice')).text, new RegExp(`<div class="banner"><img src="/media/${row.h}"`));
+  assert.match((await bob('/u/alice')).text, new RegExp(`<div class="banner"><a href="/media/${row.h}" data-zoom[^>]*><img src="/media/${row.h}"`));
   assert.equal((await bob(`/media/${row.h}`)).status, 200);
   // 投稿を消して画像の掃除が走っても、ヘッダーは消えない
   await alice('/posts', { method: 'POST', form: { body: 'x' } });
@@ -1015,4 +1024,37 @@ test('プロフィールのいいね欄は本人だけが見られる', async (t
   const others = (await bob('/u/alice?tab=likes')).text;
   assert.doesNotMatch(others, /tab=likes/);
   assert.doesNotMatch(others, /bobの投稿/); // いいねした投稿は出ず、通常の投稿タブになる
+});
+
+test('ID(ユーザー名)は1日3回まで変えられる', async (t) => {
+  const { db, alice, bob, forget } = await world(t);
+  const change = async (name) => { const r = await alice('/settings/username', { method: 'POST', form: { username: name } }); forget(); return r; };
+  const nameNow = async () => (await db.get("SELECT username FROM users WHERE id = (SELECT id FROM users WHERE username IN ('alice','a1','a2','a3') ORDER BY id LIMIT 1)")).username;
+
+  assert.match((await alice('/settings')).text, /あと <b>3<\/b> 回/);
+  await change('a1');
+  assert.equal(await nameNow(), 'a1');
+  assert.equal((await alice('/u/a1')).status, 200);
+  assert.equal((await alice('/u/alice')).status, 404); // 古いURLは使えない
+
+  // ほかの人と同じ名前 (大文字小文字違いも) は不可。回数にも数えない
+  await change('BOB');
+  assert.equal(await nameNow(), 'a1');
+  assert.equal((await db.get('SELECT COUNT(*) n FROM username_changes')).n, 1);
+  // 不正な名前・いまと同じ名前も不可
+  await change('a b'); await change('a1');
+  assert.equal((await db.get('SELECT COUNT(*) n FROM username_changes')).n, 1);
+
+  await change('a2'); await change('a3');
+  assert.equal(await nameNow(), 'a3');
+  // 4回目は断られる
+  await change('a4');
+  assert.equal(await nameNow(), 'a3');
+  assert.match((await alice('/settings')).text, /あと <b>0<\/b> 回/);
+  // 日が変われば、また変えられる
+  await db.run('UPDATE username_changes SET changed_at = changed_at - 86400');
+  await change('a4');
+  assert.equal((await db.get("SELECT username FROM users WHERE username = 'a4'")).username, 'a4');
+  // ログイン名も新しい名前になる
+  assert.equal((await bob('/u/a4')).status, 200);
 });

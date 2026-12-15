@@ -448,6 +448,24 @@
     }
   });
 
+  // アイコン・ヘッダー画像: 押すと拡大して表示する (どこかを押す / Esc で閉じる)
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[data-zoom]');
+    if (!a) return;
+    e.preventDefault(); e.stopPropagation();
+    const box = document.createElement('div');
+    box.className = 'lightbox';
+    const img = document.createElement('img');
+    img.src = a.href; img.alt = '';
+    if (a.dataset.zoom === 'round') img.className = 'round';
+    box.append(img);
+    const close = () => { box.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (ev) => { if (ev.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    box.addEventListener('click', close);
+    document.body.appendChild(box);
+  }, true);
+
   // 投票: 押した選択肢を送り、その場で結果の表示に入れ替える
   document.addEventListener('submit', async (e) => {
     const form = e.target;

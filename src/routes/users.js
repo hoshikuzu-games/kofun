@@ -6,7 +6,14 @@ const { messageFor } = require('../push');
 
 const { blockedWith } = require('../visibility');
 
-module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie, respondToggle, push, normalizeUsername, forgetSessions }) => {
+module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie, respondToggle, push, normalizeUsername, forgetSessions, USERNAME_RE }) => {
+  const { dayStart } = require('../newyear');
+  const MAX_RENAMES_PER_DAY = 3;
+  // 今日 (日本時間) にあと何回 ID を変えられるか
+  const renamesLeft = async (userId) => {
+    const { n } = await db.get('SELECT COUNT(*) AS n FROM username_changes WHERE user_id = ? AND changed_at >= ?', [userId, dayStart()]);
+    return Math.max(0, MAX_RENAMES_PER_DAY - n);
+  };
   const USER_COLS = `u.*,
     EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS following,
     EXISTS (SELECT 1 FROM follows WHERE follower_id = u.id AND followee_id = :me) AS follows_me,
@@ -56,9 +63,9 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
 
   const profileHeader = (user, me) => `
     <section class="card profile">
-      <div class="banner">${user.header_media_id ? `<img src="/media/${user.header_media_id}" alt="">` : ''}</div>
+      <div class="banner">${user.header_media_id ? `<a href="/media/${user.header_media_id}" data-zoom aria-label="ヘッダー画像を拡大"><img src="/media/${user.header_media_id}" alt=""></a>` : ''}</div>
       <div class="profile-row">
-        ${v.avatar(user, 'big')}
+        <a href="${user.avatar_media_id ? `/media/${user.avatar_media_id}` : '/default-avatar.png'}" data-zoom="round" class="avatar-zoom" aria-label="アイコンを拡大">${v.avatar(user, 'big')}</a>
         <div class="profile-actions">${actions(user, me)}</div>
       </div>
       <div class="profile-info">
@@ -265,7 +272,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       .map((n) => `<option value="${n}"${n === sel ? ' selected' : ''}>${n}</option>`).join('');
   };
 
-  app.get('/settings', (req, res) => {
+  app.get('/settings', async (req, res) => {
     const me = req.me;
     render(req, res, '設定', `
       <section class="card narrow" id="push">
@@ -300,6 +307,16 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
           </div>
         </form>
         ${me.avatar_media_id ? '<form method="post" action="/settings/avatar/delete" data-confirm="アイコンを削除しますか？"><button class="link danger">アイコンを削除</button></form>' : ''}
+      </section>
+      <section class="card narrow">
+        <h1>ID (ユーザー名)</h1>
+        <form method="post" action="/settings/username" class="stack">
+          <label>新しいID <span class="hint">(どの言語の文字・数字・_ が使えます。1〜20文字)</span>
+            <input name="username" maxlength="20" required autocomplete="off" value="${v.esc(me.username)}"></label>
+          <p class="hint">1日(日本時間)に ${MAX_RENAMES_PER_DAY} 回まで変えられます。今日はあと <b>${await renamesLeft(me.id)}</b> 回です。
+            変えると、古いプロフィールのURLは使えなくなり、過去の投稿の @${v.esc(me.username)} はあなたを指さなくなります。</p>
+          <button>IDを変更</button>
+        </form>
       </section>
       <section class="card narrow">
         <h1>ヘッダー画像</h1>
@@ -366,6 +383,27 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     if (!img) { flash(res, 'error', '画像を読み込めませんでした。'); return res.redirect('/settings'); }
     await replaceAvatar(req.me.id, req.me.avatar_media_id, img);
     flash(res, 'ok', 'アイコンを変更しました。');
+    res.redirect('/settings');
+  });
+
+  app.post('/settings/username', async (req, res) => {
+    const back = (msg) => { flash(res, 'error', msg); return res.redirect('/settings'); };
+    const username = normalizeUsername(req.body.username);
+    if (!USERNAME_RE.test(username)) return back('ユーザー名は、文字・数字・_ で 1〜20 文字にしてください。');
+    if (username === req.me.username) return back('いまと同じIDです。');
+    const result = await db.transaction(async (tx) => {
+      const { n } = await tx.get('SELECT COUNT(*) AS n FROM username_changes WHERE user_id = ? AND changed_at >= ?', [req.me.id, dayStart()]);
+      if (n >= MAX_RENAMES_PER_DAY) return { error: 'limit' };
+      const lower = username.toLowerCase();
+      // 自分の名前の大文字小文字だけを変えるのはOK。ほかの人と同じ名前はだめ
+      if ((await tx.all('SELECT username FROM users WHERE id != ?', [req.me.id])).some((u) => u.username.toLowerCase() === lower)) return { error: 'taken' };
+      await tx.run('INSERT INTO username_changes (user_id, old_name) VALUES (?, ?)', [req.me.id, req.me.username]);
+      await tx.run('UPDATE users SET username = ? WHERE id = ?', [username, req.me.id]);
+      return {};
+    });
+    if (result.error === 'limit') return back(`IDを変えられるのは、1日 ${MAX_RENAMES_PER_DAY} 回までです。明日(日本時間0時以降)にまた変えられます。`);
+    if (result.error === 'taken') return back('そのIDはすでに使われています。');
+    flash(res, 'ok', `IDを @${username} に変更しました。`);
     res.redirect('/settings');
   });
 

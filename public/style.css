@@ -532,3 +532,13 @@ main:has(.compose-screen) > .flash { position: fixed; z-index: 70; left: 12px; r
 .ny-rank .name { font-weight: 700; }
 .ny-rank .handle { color: #6b5320; font-size: 12px; }
 .ny-rank ol, .ny-rank li, .ny-rank a { text-align: left; } .ny-rank a.grow { flex: 1; }
+
+/* 画像の拡大表示 */
+.lightbox { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.88); display: grid; place-items: center; padding: 16px; cursor: zoom-out; animation: lb-in .15s ease-out; }
+.lightbox img { max-width: min(92vw, 640px); max-height: 86vh; object-fit: contain; border-radius: 10px; }
+.lightbox img.round { border-radius: 50%; width: min(86vw, 420px); height: min(86vw, 420px); object-fit: cover; }
+@keyframes lb-in { from { opacity: 0; } to { opacity: 1; } }
+.avatar-zoom { display: inline-flex; flex: none; border-radius: 50%; cursor: zoom-in; margin-top: -36px; -webkit-tap-highlight-color: transparent; }
+.profile-row .avatar-zoom .avatar.big { margin-top: 0; }
+.banner a { display: block; width: 100%; height: 100%; cursor: zoom-in; }
+.tabs + .tabs { margin-top: 8px; }

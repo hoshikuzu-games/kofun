@@ -43,17 +43,24 @@ module.exports = (app, { db, v, render }) => {
     const q = String(req.query.q || '').trim().slice(0, 100);
 
     if (!q) {
+      // トレンドは「ハッシュタグ」と「呟き (話題の投稿)」を別のタブに分ける。それぞれ 24時間 / 1週間
+      const kind = req.query.trend === 'posts' ? 'posts' : 'tags';
       const range = req.query.range === 'week' ? 'week' : 'day';
-      const [rows, hot] = await Promise.all([
-        trends(RANGES[range][1]),
-        hotPosts(req.me.id, { secs: 7 * 86400, limit: 10 }),
-      ]);
+      const url = (k, r) => `/search?${new URLSearchParams({ ...(k === 'posts' ? { trend: 'posts' } : {}), ...(r === 'week' ? { range: 'week' } : {}) })}`.replace(/\?$/, '');
+      const kinds = v.tabs([['tags', 'ハッシュタグ', url('tags', range)], ['posts', '呟き', url('posts', range)]], kind);
+      const ranges = v.tabs(Object.entries(RANGES).map(([k, [label]]) => [k, label, url(kind, k)]), range);
+      let body;
+      if (kind === 'tags') {
+        body = `<div class="timeline">${trendList(await trends(RANGES[range][1]))}</div>`;
+      } else {
+        const hot = await hotPosts(req.me.id, { secs: RANGES[range][1], limit: 30 });
+        body = `<section class="timeline">${v.postList(hot, req.me, null, 'この期間に反応のついた投稿はまだありません。')}</section>`;
+      }
       return render(req, res, '検索', `${searchForm()}
         <h2>トレンド</h2>
-        ${v.tabs(Object.entries(RANGES).map(([k, [label]]) => [k, label, k === 'day' ? '/search' : `/search?range=${k}`]), range)}
-        <div class="timeline">${trendList(rows)}</div>
-        <h2>話題の投稿 <span class="hint">この1週間</span></h2>
-        <section class="timeline">${v.postList(hot, req.me, null, 'まだ反応のついた投稿がありません。')}</section>`);
+        ${kinds}
+        ${ranges}
+        ${body}`);
     }
 
     // #タグ だけを入れたらタグのページへ
