@@ -57,17 +57,13 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
   const profileHeader = (user, me) => `
     <section class="card profile">
       <div class="banner">${user.header_media_id ? `<img src="/media/${user.header_media_id}" alt="">` : ''}</div>
-      ${v.avatar(user, 'big')}
-      <div class="grow">
-        <div class="profile-top">
-          <div>
-            <h1>${v.esc(user.display_name)}${v.check(user)}${v.lockBadge(user)}</h1>
-            <p class="handle">@${v.esc(user.username)}${user.is_admin ? ' <span class="badge">管理者</span>' : ''}${user.follows_me ? ' <span class="badge">フォローされています</span>' : ''}${user.i_muted ? ' <span class="badge">ミュート中</span>' : ''}</p>
-          </div>
-          <div class="profile-actions">
-            ${actions(user, me)}
-          </div>
-        </div>
+      <div class="profile-row">
+        ${v.avatar(user, 'big')}
+        <div class="profile-actions">${actions(user, me)}</div>
+      </div>
+      <div class="profile-info">
+        <h1>${v.esc(user.display_name)}${v.check(user)}${v.lockBadge(user)}</h1>
+        <p class="handle">@${v.esc(user.username)}${user.is_admin ? ' <span class="badge">管理者</span>' : ''}${user.follows_me ? ' <span class="badge">フォローされています</span>' : ''}${user.i_muted ? ' <span class="badge">ミュート中</span>' : ''}</p>
         ${user.bio ? `<p class="bio">${v.renderBody(user.bio)}</p>` : ''}
         ${birthdayLine(user) ? `<p class="birthday">${v.icon('cake')}${birthdayLine(user)}</p>` : ''}
         <p class="stats">
