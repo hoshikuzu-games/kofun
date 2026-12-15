@@ -84,10 +84,11 @@ button.link:hover { color: var(--text); }
 
 .avatar {
   flex: none; width: 40px; height: 40px; border-radius: 50%; color: #fff; font-weight: 700;
-  display: inline-flex; align-items: center; justify-content: center;
+  display: inline-flex; align-items: center; justify-content: center; object-fit: cover;
 }
+.avatar.big { width: 72px; height: 72px; font-size: 28px; }
+.avatar.small { width: 32px; height: 32px; font-size: 14px; }
 .profile { display: flex; gap: 16px; align-items: flex-start; }
-.profile .avatar { width: 64px; height: 64px; font-size: 26px; }
 .profile h1 { margin: 0; }
 .bio { white-space: pre-wrap; margin: 6px 0; }
 .badge { font-size: 11px; border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; padding: 0 6px; }
@@ -106,3 +107,94 @@ button.link:hover { color: var(--text); }
 
 .empty { color: var(--muted); text-align: center; padding: 24px; margin: 0; }
 .more { text-align: center; margin: 0; padding: 12px; border-top: 1px solid var(--line); }
+
+/* ---- 追加機能 ---- */
+h2 { font-size: 15px; color: var(--muted); margin: 20px 0 8px; }
+.grow { flex: 1; min-width: 0; }
+.nowrap { white-space: nowrap; }
+.right { float: right; }
+a.button, label.button {
+  display: inline-block; cursor: pointer; border-radius: 999px; padding: 8px 18px; font-weight: 600;
+  background: var(--accent); color: var(--accent-ink); text-align: center; font-size: 14px;
+}
+a.button:hover { text-decoration: none; }
+button.secondary, .button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
+nav a { position: relative; }
+.count {
+  display: inline-block; min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; margin-left: 3px;
+  border-radius: 999px; background: var(--like); color: #fff; font-size: 11px; font-weight: 700; text-align: center;
+}
+.tabs { display: flex; border: 1px solid var(--line); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--card); overflow-x: auto; }
+.tabs a { flex: 1; text-align: center; padding: 10px 12px; color: var(--muted); border-bottom: 2px solid transparent; white-space: nowrap; }
+.tabs a.active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.tabs a:hover { text-decoration: none; background: var(--bg); }
+.tabs + .timeline, .tabs + .members { border-top-left-radius: 0; border-top-right-radius: 0; }
+
+.post { flex-direction: column; gap: 4px; }
+.post-inner { display: flex; gap: 12px; }
+.repost-by { font-size: 13px; color: var(--muted); padding-left: 52px; }
+.repost-by a { color: var(--muted); font-weight: 600; }
+.reposted, button.link.reposted { color: #2f9e44; font-weight: 700; }
+.bookmarked, button.link.bookmarked { color: #e8a317; }
+.who { display: flex; gap: 16px; margin: -8px 0 16px 4px; }
+
+.media { display: grid; gap: 4px; margin: 6px 0 8px; border-radius: 12px; overflow: hidden; max-width: 520px; }
+.media img { width: 100%; height: 100%; object-fit: cover; display: block; background: var(--bg); }
+.media-1 img { max-height: 420px; object-fit: contain; }
+.media-2, .media-4 { grid-template-columns: 1fr 1fr; }
+.media-3 { grid-template-columns: 1fr 1fr; }
+.media-3 a:first-child { grid-row: span 2; }
+.media-2 a, .media-3 a, .media-4 a { aspect-ratio: 1; }
+.media-3 a:first-child { aspect-ratio: auto; }
+
+.composer .row { gap: 12px; }
+.composer .row .hint { margin-left: auto; }
+.hint.over { color: var(--danger); font-weight: 600; }
+.attach { cursor: pointer; color: var(--accent); font-size: 14px; }
+.previews { display: flex; gap: 8px; flex-wrap: wrap; }
+.preview { position: relative; }
+.preview img { width: 80px; height: 80px; object-fit: cover; border-radius: 8px; display: block; }
+.preview button { position: absolute; top: 2px; right: 2px; padding: 0; width: 22px; height: 22px; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 13px; line-height: 22px; }
+
+.profile-top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.profile-actions { display: flex; gap: 8px; align-items: flex-start; }
+.stats { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; margin: 8px 0 0; }
+.stats a { color: var(--text); }
+.members li { align-items: center; }
+.members li > form button { padding: 6px 14px; font-size: 13px; }
+
+.notifications { list-style: none; padding: 0; margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.notifications li { display: flex; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); align-items: flex-start; }
+.notifications li:last-child { border-bottom: 0; }
+.notifications li.unread, .convos li.unread { background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.n-icon { width: 20px; text-align: center; font-weight: 700; color: var(--muted); padding-top: 6px; }
+.n-like { color: var(--like); } .n-repost { color: #2f9e44; }
+.n-text { color: var(--text); }
+.snippet { color: var(--muted); font-size: 14px; margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.convo { display: flex; gap: 12px; align-items: center; width: 100%; color: var(--text); }
+.convo:hover { text-decoration: none; }
+.chat-head { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.chat-head .name { font-weight: 600; color: var(--text); }
+.chat {
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+  height: 55vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;
+}
+.msg { display: flex; flex-direction: column; align-items: flex-start; max-width: 80%; }
+.msg.mine { align-self: flex-end; align-items: flex-end; }
+.bubble { background: var(--bg); border: 1px solid var(--line); padding: 8px 12px; border-radius: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.mine .bubble { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.msg.mine .bubble a { color: inherit; text-decoration: underline; }
+
+.avatar-form { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
+.tags { line-height: 2; }
+.tags a { margin-right: 2px; }
+.search { margin-bottom: 16px; }
+
+@media (max-width: 600px) {
+  header { padding: 8px 12px; }
+  nav { gap: 10px; font-size: 13px; }
+  main { padding: 10px; }
+  .post { padding: 12px; }
+  .actions { gap: 16px; }
+}

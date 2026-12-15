@@ -42,7 +42,65 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS likes_post ON likes(post_id);
   CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+
+  CREATE TABLE IF NOT EXISTS follows (
+    follower_id INTEGER NOT NULL REFERENCES users(id),
+    followee_id INTEGER NOT NULL REFERENCES users(id),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (follower_id, followee_id)
+  );
+  CREATE INDEX IF NOT EXISTS follows_followee ON follows(followee_id);
+
+  CREATE TABLE IF NOT EXISTS bookmarks (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (user_id, post_id)
+  );
+
+  -- 画像はデータベースに直接保存する (Render 無料プランはファイルが消えるため)
+  CREATE TABLE IF NOT EXISTS media (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    mime TEXT NOT NULL,
+    data BLOB NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE TABLE IF NOT EXISTS post_media (
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    media_id INTEGER NOT NULL REFERENCES media(id),
+    position INTEGER NOT NULL,
+    PRIMARY KEY (post_id, position)
+  );
+
+  CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    actor_id INTEGER NOT NULL REFERENCES users(id),
+    type TEXT NOT NULL,            -- like / reply / mention / follow / repost
+    post_id INTEGER REFERENCES posts(id),
+    is_read INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, id DESC);
+
+  CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY,
+    sender_id INTEGER NOT NULL REFERENCES users(id),
+    recipient_id INTEGER NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS messages_pair ON messages(sender_id, recipient_id, id);
+  CREATE INDEX IF NOT EXISTS messages_recipient ON messages(recipient_id, is_read);
 `;
+
+// 既存のデータベースに後から足した列 (無ければ追加する)
+const COLUMNS = [
+  ['users', 'avatar_media_id', 'INTEGER REFERENCES media(id)'],
+  ['posts', 'repost_of', 'INTEGER REFERENCES posts(id)'],
+];
 
 const plain = (row) => (row ? { ...row } : null);
 
@@ -67,6 +125,13 @@ async function openDb(url = process.env.DATABASE_URL) {
   }
   const client = createClient({ url, authToken: process.env.DATABASE_AUTH_TOKEN });
   await client.executeMultiple(SCHEMA);
+  for (const [table, column, type] of COLUMNS) {
+    const cols = (await client.execute(`PRAGMA table_info(${table})`)).rows.map((r) => r.name);
+    if (!cols.includes(column)) await client.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
+  // リポストは posts の1行 (本文なし・repost_of あり) として持つ。同じ投稿は1人1回まで
+  await client.execute('CREATE UNIQUE INDEX IF NOT EXISTS posts_repost ON posts(user_id, repost_of) WHERE repost_of IS NOT NULL');
+  await client.execute('CREATE INDEX IF NOT EXISTS posts_repost_of ON posts(repost_of)');
 
   const db = wrap((stmt) => client.execute(stmt));
   // fn(tx) の中の処理をまとめて1つのトランザクションで実行する

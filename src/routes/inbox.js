@@ -1,0 +1,105 @@
+// 通知・メッセージ (DM)
+module.exports = (app, { db, v, flash, render, notFound }) => {
+  const LABELS = {
+    like: 'があなたの投稿にいいねしました',
+    repost: 'があなたの投稿をリポストしました',
+    reply: 'があなたに返信しました',
+    mention: 'があなたをメンションしました',
+    follow: 'があなたをフォローしました',
+  };
+  const ICONS = { like: '♥', repost: '↻', reply: '💬', mention: '@', follow: '👤' };
+
+  app.get('/notifications', async (req, res) => {
+    const before = Number.parseInt(req.query.before, 10) || null;
+    const rows = await db.all(`
+      SELECT n.*, a.username, a.display_name, a.avatar_media_id, p.body AS post_body
+      FROM notifications n
+      JOIN users a ON a.id = n.actor_id AND a.is_active = 1
+      LEFT JOIN posts p ON p.id = n.post_id
+      WHERE n.user_id = :me ${before ? 'AND n.id < :before' : ''}
+      ORDER BY n.id DESC LIMIT 51`, { me: req.me.id, ...(before ? { before } : {}) });
+    const items = rows.slice(0, 50);
+    await db.run('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0', [req.me.id]);
+    req.counts.notifications = 0;
+    render(req, res, '通知', `<h1>通知</h1>
+      ${items.length ? `<ul class="notifications">${items.map((n) => {
+        const href = n.post_id ? `/posts/${n.post_id}` : `/u/${v.esc(n.username)}`;
+        const snippet = n.post_body ? [...n.post_body].slice(0, 80).join('') : '';
+        return `<li class="${n.is_read ? '' : 'unread'}">
+          <span class="n-icon n-${v.esc(n.type)}">${ICONS[n.type] || '•'}</span>
+          <a href="/u/${v.esc(n.username)}">${v.avatar(n, 'small')}</a>
+          <div class="grow">
+            <a href="${href}" class="n-text"><b>${v.esc(n.display_name)}</b> ${LABELS[n.type] || ''}</a>
+            ${snippet ? `<p class="snippet">${v.esc(snippet)}</p>` : ''}
+            <span class="hint">${v.formatTime(n.created_at)}</span>
+          </div></li>`;
+      }).join('')}</ul>
+      ${rows.length > 50 ? `<p class="more"><a href="/notifications?before=${items[items.length - 1].id}">もっと見る</a></p>` : ''}`
+      : '<p class="empty">通知はまだありません。</p>'}`);
+  });
+
+  // ---- メッセージ ----
+  app.get('/messages', async (req, res) => {
+    const convos = await db.all(`
+      WITH mine AS (
+        SELECT id, CASE WHEN sender_id = :me THEN recipient_id ELSE sender_id END AS other_id
+        FROM messages WHERE sender_id = :me OR recipient_id = :me
+      ), latest AS (SELECT other_id, MAX(id) AS last_id FROM mine GROUP BY other_id)
+      SELECT u.username, u.display_name, u.avatar_media_id, m.body, m.created_at, m.sender_id,
+        (SELECT COUNT(*) FROM messages x WHERE x.sender_id = u.id AND x.recipient_id = :me AND x.is_read = 0) AS unread
+      FROM latest JOIN users u ON u.id = latest.other_id AND u.is_active = 1
+      JOIN messages m ON m.id = latest.last_id
+      ORDER BY latest.last_id DESC`, { me: req.me.id });
+    const members = await db.all('SELECT username, display_name FROM users WHERE is_active = 1 AND id != ? ORDER BY display_name', [req.me.id]);
+    render(req, res, 'メッセージ', `<h1>メッセージ</h1>
+      <form method="get" action="/messages/new" class="row-form">
+        <select name="to" required><option value="">新しいメッセージの相手を選ぶ…</option>
+          ${members.map((m) => `<option value="${v.esc(m.username)}">${v.esc(m.display_name)} (@${v.esc(m.username)})</option>`).join('')}
+        </select><button>開く</button>
+      </form>
+      ${convos.length ? `<ul class="members convos">${convos.map((c) => `
+        <li class="${c.unread ? 'unread' : ''}"><a href="/messages/${v.esc(c.username)}" class="convo">
+          ${v.avatar(c)}<div class="grow"><span class="name">${v.esc(c.display_name)}</span> <span class="handle">@${v.esc(c.username)}</span>
+          <span class="hint right">${v.formatTime(c.created_at)}</span>
+          <p class="snippet">${c.sender_id === req.me.id ? 'あなた: ' : ''}${v.esc([...c.body].slice(0, 60).join(''))}</p></div>
+          ${c.unread ? `<span class="count">${c.unread}</span>` : ''}</a></li>`).join('')}</ul>`
+      : '<p class="empty">まだメッセージはありません。</p>'}`);
+  });
+
+  app.get('/messages/new', (req, res) => res.redirect(`/messages/${encodeURIComponent(String(req.query.to || ''))}`));
+
+  const partner = (req) => db.get('SELECT * FROM users WHERE username = ? AND is_active = 1 AND id != ?', [req.params.username, req.me.id]);
+
+  app.get('/messages/:username', async (req, res) => {
+    const other = await partner(req);
+    if (!other) return notFound(req, res, '相手');
+    const msgs = (await db.all(`SELECT * FROM messages
+      WHERE (sender_id = :me AND recipient_id = :o) OR (sender_id = :o AND recipient_id = :me)
+      ORDER BY id DESC LIMIT 200`, { me: req.me.id, o: other.id })).reverse();
+    const r = await db.run('UPDATE messages SET is_read = 1 WHERE sender_id = ? AND recipient_id = ? AND is_read = 0', [other.id, req.me.id]);
+    req.counts.messages = Math.max(0, req.counts.messages - r.changes);
+    render(req, res, `${other.display_name} とのメッセージ`, `
+      <p><a href="/messages">← メッセージ一覧</a></p>
+      <div class="chat-head">${v.avatar(other)}<div><a href="/u/${v.esc(other.username)}" class="name">${v.esc(other.display_name)}</a> <span class="handle">@${v.esc(other.username)}</span></div></div>
+      <section class="chat" data-chat>
+        ${msgs.map((m) => `<div class="msg ${m.sender_id === req.me.id ? 'mine' : ''}">
+          <div class="bubble">${v.renderBody(m.body)}</div><span class="hint">${v.formatTime(m.created_at)}</span></div>`).join('') || '<p class="empty">最初のメッセージを送ってみましょう。</p>'}
+      </section>
+      <form method="post" action="/messages/${v.esc(other.username)}" class="composer chat-form" data-composer>
+        <textarea name="body" maxlength="1000" required rows="2" placeholder="メッセージを入力 (Ctrl+Enter で送信)"></textarea>
+        <div class="row"><span class="hint">相手とあなただけが見られます</span><button>送信</button></div>
+      </form>`);
+  });
+
+  app.post('/messages/:username', async (req, res) => {
+    const other = await partner(req);
+    if (!other) return notFound(req, res, '相手');
+    const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
+    if (!body || [...body].length > 1000) {
+      flash(res, 'error', 'メッセージは 1〜1000 文字にしてください。');
+    } else {
+      await db.run('INSERT INTO messages (sender_id, recipient_id, body) VALUES (?, ?, ?)', [req.me.id, other.id, body]);
+    }
+    res.redirect(`/messages/${encodeURIComponent(other.username)}`);
+  });
+};

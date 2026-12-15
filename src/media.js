@@ -1,0 +1,37 @@
+// 画像の受け取り。ブラウザ側で縮小した画像を data URL (base64) で受け取る
+const MAX_BYTES = 3 * 1024 * 1024; // 1枚 3MB まで
+const MAX_IMAGES = 4;
+
+// 中身の先頭バイトで種類を判定する (申告された種類は信用しない)
+function sniff(buf) {
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.length > 6 && buf.subarray(0, 4).toString('latin1') === 'GIF8') return 'image/gif';
+  if (buf.length > 12 && buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+
+function decodeImage(dataUrl) {
+  const m = /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(dataUrl || ''));
+  if (!m) return null;
+  const data = Buffer.from(m[1], 'base64');
+  if (!data.length || data.length > MAX_BYTES) return null;
+  const mime = sniff(data);
+  return mime ? { mime, data } : null;
+}
+
+// フォームの images (1つでも複数でも) を検証して返す。不正なら { error }
+function parseImages(field) {
+  const list = (Array.isArray(field) ? field : field ? [field] : []).filter(Boolean);
+  if (list.length > MAX_IMAGES) return { error: `画像は ${MAX_IMAGES} 枚までです。` };
+  const images = list.map(decodeImage);
+  if (images.some((i) => !i)) return { error: '画像を読み込めませんでした (JPEG / PNG / GIF / WebP、3MB まで)。' };
+  return { images };
+}
+
+async function saveMedia(db, userId, { mime, data }) {
+  const { lastInsertRowid } = await db.run('INSERT INTO media (user_id, mime, data) VALUES (?, ?, ?)', [userId, mime, data]);
+  return lastInsertRowid;
+}
+
+module.exports = { MAX_IMAGES, decodeImage, parseImages, saveMedia };

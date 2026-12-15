@@ -1,0 +1,161 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const { setup, client, invite } = require('./helpers');
+
+// 1x1 の PNG
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const FETCH = { 'x-requested-with': 'fetch' };
+
+async function world(t) {
+  const { db, server, base } = await setup();
+  t.after(() => server.close());
+  const admin = client(base);
+  await admin('/login', { method: 'POST', form: { username: 'admin', password: 'adminpass' } });
+  const alice = await invite(db, admin, base, 'alice');
+  const bob = await invite(db, admin, base, 'bob');
+  const id = async (name) => (await db.get('SELECT id FROM users WHERE username = ?', [name])).id;
+  return { db, base, admin, alice, bob, id };
+}
+
+test('フォローとフォロー中タイムライン', async (t) => {
+  const { db, alice, bob } = await world(t);
+  await bob('/posts', { method: 'POST', form: { body: 'bobの投稿' } });
+
+  // 招待者とは自動でフォローし合う。alice と bob はまだつながっていない
+  let r = await alice('/?tab=following');
+  assert.doesNotMatch(r.text, /bobの投稿/);
+  assert.match((await alice('/')).text, /bobの投稿/); // 「みんな」には出る
+
+  r = await alice('/u/bob/follow', { method: 'POST', headers: FETCH });
+  assert.deepEqual(JSON.parse(r.text), { on: true });
+  assert.match((await alice('/?tab=following')).text, /bobの投稿/);
+  assert.match((await alice('/u/bob')).text, /<b>2<\/b> フォロワー/); // admin と alice
+
+  // bob に通知が届く
+  r = await bob('/');
+  assert.match(r.text, /通知<span class="count">1<\/span>/);
+  r = await bob('/notifications');
+  assert.match(r.text, /alice<\/b> があなたをフォローしました/);
+  assert.doesNotMatch((await bob('/')).text, /通知<span class="count">/); // 開いたら既読
+
+  // フォロー解除
+  r = await alice('/u/bob/follow', { method: 'POST', headers: FETCH });
+  assert.deepEqual(JSON.parse(r.text), { on: false });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows WHERE follower_id = (SELECT id FROM users WHERE username = ?) AND followee_id = (SELECT id FROM users WHERE username = ?)', ['alice', 'bob'])).n, 0);
+});
+
+test('リポスト・いいね・ブックマーク・返信・メンションの通知', async (t) => {
+  const { db, alice, bob } = await world(t);
+  await alice('/posts', { method: 'POST', form: { body: 'aliceの投稿 #はじめまして' } });
+  const postId = (await db.get('SELECT id FROM posts')).id;
+
+  let r = await bob(`/posts/${postId}/like`, { method: 'POST', headers: FETCH });
+  assert.deepEqual(JSON.parse(r.text), { on: true, count: 1 });
+  r = await bob(`/posts/${postId}/repost`, { method: 'POST', headers: FETCH });
+  assert.deepEqual(JSON.parse(r.text), { on: true, count: 1 });
+  await bob(`/posts/${postId}/bookmark`, { method: 'POST', headers: FETCH });
+  await bob('/posts', { method: 'POST', form: { body: '返信です', reply_to: String(postId) } });
+  await bob('/posts', { method: 'POST', form: { body: 'ねえ @alice 見て' } });
+
+  // リポストは bob のプロフィールに「がリポスト」として出る
+  r = await alice('/u/bob');
+  assert.match(r.text, /bob<\/a> がリポスト/);
+  assert.match(r.text, /aliceの投稿/);
+
+  // ブックマークは bob にだけ見える
+  assert.match((await bob('/bookmarks')).text, /aliceの投稿/);
+  assert.doesNotMatch((await alice('/bookmarks')).text, /aliceの投稿/);
+
+  r = await alice('/notifications');
+  for (const label of ['いいねしました', 'リポストしました', '返信しました', 'メンションしました']) {
+    assert.match(r.text, new RegExp(label));
+  }
+
+  // いいね取り消しで通知も消える (既読前のもの)
+  await bob('/posts', { method: 'POST', form: { body: 'もう1つ' } });
+  const p2 = (await db.get("SELECT id FROM posts WHERE body = 'もう1つ'")).id;
+  await alice(`/posts/${p2}/like`, { method: 'POST', headers: FETCH });
+  await alice(`/posts/${p2}/like`, { method: 'POST', headers: FETCH });
+  assert.equal((await db.get("SELECT COUNT(*) n FROM notifications WHERE type = 'like' AND post_id = ?", [p2])).n, 0);
+
+  // ハッシュタグがリンクになり、検索できる
+  r = await bob(`/posts/${postId}`);
+  assert.match(r.text, /<a href="\/search\?q=%23%E3%81%AF/);
+  r = await bob(`/search?q=${encodeURIComponent('#はじめまして')}`);
+  assert.match(r.text, /aliceの投稿/);
+  assert.match((await bob('/search')).text, /#はじめまして/); // よく使われているタグ
+  r = await bob('/search?q=ali');
+  assert.match(r.text, /<h2>ユーザー<\/h2>/);
+
+  // 元の投稿を消すと、リポスト・返信・ブックマーク・通知も消える
+  await alice(`/posts/${postId}/delete`, { method: 'POST' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM posts WHERE repost_of = ? OR reply_to = ?', [postId, postId])).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM bookmarks')).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM notifications WHERE post_id = ?', [postId])).n, 0);
+});
+
+test('画像つき投稿とアイコン', async (t) => {
+  const { db, base, alice, bob } = await world(t);
+  let r = await alice('/posts', { method: 'POST', form: new URLSearchParams([['body', ''], ['images', PNG], ['images', PNG]]) });
+  assert.equal(r.location, '/');
+  const media = await db.all('SELECT id, mime FROM media');
+  assert.equal(media.length, 2);
+  assert.equal(media[0].mime, 'image/png');
+
+  r = await bob('/');
+  assert.match(r.text, new RegExp(`<div class="media media-2">`));
+  r = await bob(`/media/${media[0].id}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.type, 'image/png');
+  assert.match((await bob('/u/alice?tab=media')).text, /media-2/);
+
+  // ログインしていない人は画像も見られない
+  assert.equal((await client(base)(`/media/${media[0].id}`)).location, '/login');
+
+  // 画像でないものは拒否
+  r = await alice('/posts', { method: 'POST', form: { body: 'x', images: 'data:image/png;base64,PHNjcmlwdD4=' } });
+  assert.equal((await db.get("SELECT COUNT(*) n FROM posts WHERE body = 'x'")).n, 0);
+
+  // 投稿を消すと画像も消える
+  const postId = (await db.get('SELECT id FROM posts')).id;
+  await alice(`/posts/${postId}/delete`, { method: 'POST' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM media')).n, 0);
+
+  // アイコン
+  await alice('/settings/avatar', { method: 'POST', form: { avatar: PNG } });
+  const me = await db.get("SELECT avatar_media_id FROM users WHERE username = 'alice'");
+  assert.ok(me.avatar_media_id);
+  assert.match((await bob('/members')).text, new RegExp(`src="/media/${me.avatar_media_id}"`));
+});
+
+test('メッセージ (DM)', async (t) => {
+  const { admin, alice, bob } = await world(t);
+  await alice('/messages/bob', { method: 'POST', form: { body: 'こんにちは bob' } });
+
+  let r = await bob('/');
+  assert.match(r.text, /メッセージ<span class="count">1<\/span>/);
+  r = await bob('/messages');
+  assert.match(r.text, /こんにちは bob/);
+  r = await bob('/messages/alice');
+  assert.match(r.text, /こんにちは bob/);
+  assert.doesNotMatch((await bob('/')).text, /メッセージ<span class="count">/);
+
+  // 他の人 (管理者でも) には見えない
+  assert.doesNotMatch((await admin('/messages')).text, /こんにちは bob/);
+  assert.doesNotMatch((await admin('/messages/alice')).text, /こんにちは bob/);
+
+  // 自分宛ては不可
+  assert.equal((await alice('/messages/alice')).status, 404);
+});
+
+test('管理者によるパスワード再設定', async (t) => {
+  const { db, base, admin, alice, id } = await world(t);
+  const r = await admin(`/admin/users/${await id('alice')}/reset-password`, { method: 'POST' });
+  assert.equal(r.location, '/admin');
+  const page = await admin('/admin');
+  const temp = /仮パスワード: (\S+)/.exec(page.text)[1];
+  assert.equal((await alice('/')).location, '/login'); // 古いセッションは無効
+  const again = client(base);
+  assert.equal((await again('/login', { method: 'POST', form: { username: 'alice', password: temp } })).location, '/');
+  assert.ok(db);
+});

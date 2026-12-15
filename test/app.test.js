@@ -1,40 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { openDb } = require('../src/db');
-const { createApp } = require('../src/app');
-const { hashPassword } = require('../src/auth');
-
-async function setup() {
-  const db = await openDb(':memory:');
-  await db.run('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)',
-    ['admin', '管理人', hashPassword('adminpass')]);
-  const server = createApp(db).listen(0);
-  await new Promise((r) => server.once('listening', r));
-  const base = `http://127.0.0.1:${server.address().port}`;
-  return { db, server, base };
-}
-
-// Cookie を持ち回る小さなクライアント
-function client(base) {
-  const jar = {};
-  return async function req(path, { method = 'GET', form } = {}) {
-    const res = await fetch(base + path, {
-      method,
-      redirect: 'manual',
-      headers: {
-        cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '),
-        ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
-      },
-      body: form ? new URLSearchParams(form).toString() : undefined,
-    });
-    for (const c of res.headers.getSetCookie()) {
-      const [pair] = c.split(';');
-      const [k, ...v] = pair.split('=');
-      jar[k] = v.join('=');
-    }
-    return { status: res.status, location: res.headers.get('location'), text: await res.text() };
-  };
-}
+const { setup, client } = require('./helpers');
 
 test('招待制SNSの基本フロー', async (t) => {
   const { db, server, base } = await setup();

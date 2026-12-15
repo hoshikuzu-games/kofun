@@ -1,0 +1,47 @@
+const { openDb } = require('../src/db');
+const { createApp } = require('../src/app');
+const { hashPassword } = require('../src/auth');
+
+async function setup() {
+  const db = await openDb(':memory:');
+  await db.run('INSERT INTO users (username, display_name, password_hash, is_admin) VALUES (?, ?, ?, 1)',
+    ['admin', '管理人', hashPassword('adminpass')]);
+  const server = createApp(db).listen(0);
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  return { db, server, base };
+}
+
+// Cookie を持ち回る小さなクライアント
+function client(base) {
+  const jar = {};
+  return async function req(path, { method = 'GET', form, headers = {} } = {}) {
+    const res = await fetch(base + path, {
+      method,
+      redirect: 'manual',
+      headers: {
+        cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '),
+        ...(form ? { 'content-type': 'application/x-www-form-urlencoded' } : {}),
+        ...headers,
+      },
+      body: form ? new URLSearchParams(form).toString() : undefined,
+    });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(';');
+      const [k, ...v] = pair.split('=');
+      jar[k] = v.join('=');
+    }
+    return { status: res.status, location: res.headers.get('location'), type: res.headers.get('content-type'), text: await res.text() };
+  };
+}
+
+// 招待コードを発行してメンバーを1人登録し、そのクライアントを返す
+async function invite(db, admin, base, username) {
+  await admin('/admin/invites', { method: 'POST', form: { days: '7' } });
+  const { code } = await db.get('SELECT code FROM invites WHERE used_by IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1');
+  const c = client(base);
+  await c('/register', { method: 'POST', form: { code, username, display_name: username, password: 'password1' } });
+  return c;
+}
+
+module.exports = { setup, client, invite };
