@@ -4,6 +4,7 @@ const { hashPassword } = require('./auth');
 const { SITE_NAME } = require('./views');
 const { loadKeys, createPusher } = require('./push');
 const { backfillTags } = require('./tags');
+const { createNewYearNotifier } = require('./newyearnotify');
 const { cleanupAutoFollows, resetAllFollows } = require('./migrations');
 
 async function main() {
@@ -32,6 +33,7 @@ async function main() {
   const reset = await resetAllFollows(db);
   if (reset) console.log(`全員のフォロー ${reset} 件を削除しました`);
   const pusher = createPusher(db, await loadKeys(db));
+  createNewYearNotifier({ db, pusher }).start();
   createApp(db, { pusher }).listen(port, () => {
     console.log(`${SITE_NAME} を http://localhost:${port} で起動しました`);
   });

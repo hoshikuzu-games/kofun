@@ -1267,3 +1267,23 @@ test('将棋: CPUと対局できる(CPUは合法手だけを指す)', async (t) 
   assert.equal(r2.moves.length, 1);
   room0.act(r2, 2, { type: 'resign' });
 });
+
+test('ハッピーニューイヤーの通知: 5分前から1分ごと、0時に「時間です！」', async (t) => {
+  const { db, bob } = await world(t);
+  const { createNewYearNotifier, dueKey } = require('../src/newyearnotify');
+  const sent = [];
+  const n = createNewYearNotifier({ db, pusher: { toUsers: (ids, m) => sent.push({ ids, m }) } });
+  await db.run('INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (?, ?, ?, ?)', [(await db.get("SELECT id FROM users WHERE username = 'bob'")).id, 'https://push.example/ny', 'k', 'a']);
+  const jst = (h, m, s, day = 5) => Date.UTC(2027, 0, day, h, m, s) - 9 * 3600 * 1000;
+  assert.equal(dueKey(jst(23, 54, 59)), null);
+  assert.equal(await n.tick(jst(23, 55, 0)), true);
+  assert.equal(await n.tick(jst(23, 55, 5)), false); // 同じ分は1回だけ
+  for (const m of [56, 57, 58, 59]) await n.tick(jst(23, m, 1));
+  assert.deepEqual(sent.map((x) => x.m.title), ['ハッピーニューイヤーまであと5分', 'ハッピーニューイヤーまであと4分', 'ハッピーニューイヤーまであと3分', 'ハッピーニューイヤーまであと2分', 'ハッピーニューイヤーまであと1分']);
+  assert.equal(await n.tick(jst(0, 0, 0, 6)), true);
+  assert.equal(sent.at(-1).m.title, 'ハッピーニューイヤーの時間です！');
+  assert.equal(await n.tick(jst(0, 0, 30, 6)), false); // 遅れすぎは送らない
+  assert.equal(sent.length, 6);
+  // 翌日も送られる
+  assert.equal(await n.tick(jst(23, 55, 0, 6)), true);
+});
