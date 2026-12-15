@@ -1058,3 +1058,71 @@ test('ID(ユーザー名)は1日3回まで変えられる', async (t) => {
   // ログイン名も新しい名前になる
   assert.equal((await bob('/u/a4')).status, 200);
 });
+
+test('絵チャ: 部屋・描画の配信・元に戻す・チャット・ホストだけの操作', async (t) => {
+  const { createDrawing } = require('../src/drawing');
+  const d = createDrawing({ graceMs: 10 });
+  const mkRes = () => { const r = { out: [], ended: false, handlers: {}, write(x) { this.out.push(x); }, end() { this.ended = true; }, on(ev, fn) { this.handlers[ev] = fn; } };
+    r.events = () => r.out.filter((x) => x.startsWith('event:')).map((x) => x.split('\n')[0].slice(7)); r.last = (name) => JSON.parse([...r.out].reverse().find((x) => x.startsWith(`event: ${name}`)).split('data: ')[1]); return r; };
+  const A = { id: 1, username: 'a', display_name: 'A' }; const B = { id: 2, username: 'b', display_name: 'B' };
+  const room = d.create(A, 'へや');
+  const ra = mkRes(); const rb = mkRes();
+  assert.equal(d.connect(room, A, ra), null);
+  assert.equal(d.connect(room, B, rb), null);
+  assert.equal(ra.last('members').members.length, 2);
+
+  // 線: 検証・保存・他の人にだけ配る
+  assert.equal(d.stroke(room, 1, { sid: 'x1', color: 'red', size: 4, pts: [1, 2] }), 'bad_request'); // 色が不正
+  assert.equal(d.stroke(room, 1, { sid: 'x1', color: '#112233', size: 4, pts: [1, 2, 3] }), 'bad_request'); // 点が奇数
+  assert.equal(d.stroke(room, 1, { sid: 'x1', color: '#112233', size: 4, pts: [10, 20, 30, 40] }), null);
+  assert.equal(d.stroke(room, 1, { sid: 'x1', color: '#112233', size: 4, pts: [50, 60, 9999, -5] }), null); // はみ出しは丸める
+  assert.equal(d.stroke(room, 9, { sid: 'x1', color: '#112233', size: 4, pts: [1, 2] }), 'forbidden'); // 参加していない人
+  assert.equal(room.strokes.length, 1);
+  assert.deepEqual(room.strokes[0].pts, [10, 20, 30, 40, 50, 60, 800, 0]);
+  assert.ok(rb.events().includes('stroke'));
+  assert.ok(!ra.events().includes('stroke'));
+  // あとから入った人には、いまの絵が最初に届く
+  const rc = mkRes(); d.connect(room, { id: 3, username: 'c', display_name: 'C' }, rc);
+  assert.equal(rc.last('init').strokes.length, 1);
+
+  // 元に戻す: 自分の分だけ
+  d.stroke(room, 2, { sid: 'y1', color: '#000000', size: 2, pts: [5, 5] });
+  d.act(room, 1, { type: 'undo' });
+  assert.deepEqual(room.strokes.map((s) => s.uid), [2]);
+  assert.ok(rb.events().includes('undo'));
+
+  // チャット
+  assert.equal(d.act(room, 2, { type: 'chat', text: '  こんにちは  ' }), null);
+  assert.equal(d.act(room, 2, { type: 'chat', text: '   ' }), 'bad_request');
+  assert.equal(ra.last('chat').text, 'こんにちは');
+
+  // 全消し・退出させる・終了はホストだけ
+  assert.equal(d.act(room, 2, { type: 'clear' }), 'forbidden');
+  assert.equal(d.act(room, 2, { type: 'kick', target: 1 }), 'forbidden');
+  assert.equal(d.act(room, 2, { type: 'end' }), 'forbidden');
+  assert.equal(d.act(room, 1, { type: 'clear' }), null);
+  assert.equal(room.strokes.length, 0);
+  assert.equal(d.act(room, 1, { type: 'kick', target: 3 }), null);
+  assert.ok(rc.events().includes('kicked'));
+  // ホストが抜けたら、次の人がホストになる。全員いなくなると部屋は消える
+  d.act(room, 1, { type: 'leave' });
+  assert.equal(room.hostId, 2);
+  d.act(room, 2, { type: 'leave' });
+  assert.equal(d.get(room.id), undefined);
+});
+
+test('絵チャ: 一覧・作成・部屋のページ・ホームに出る', async (t) => {
+  const { alice, bob, base, forget } = await world(t);
+  const app = (await alice('/draw')).text;
+  assert.match(app, /部屋をつくる/);
+  const r = await alice('/draw', { method: 'POST', form: { title: 'ゆるお絵かき' } });
+  assert.match(r.location, /^\/draw\/./);
+  assert.match((await alice('/draw')).text, /開催中の部屋に戻る/);
+  forget();
+  const page = (await bob(r.location)).text;
+  assert.match(page, /data-draw=/);
+  assert.match(page, /ゆるお絵かき/);
+  assert.match((await bob('/')).text, /絵チャ.*ゆるお絵かき/s); // ホームに出る
+  assert.match((await bob('/draw')).text, /ゆるお絵かき/);
+  assert.equal((await bob('/draw/nothing')).status, 404);
+});

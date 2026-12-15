@@ -542,3 +542,35 @@ main:has(.compose-screen) > .flash { position: fixed; z-index: 70; left: 12px; r
 .profile-row .avatar-zoom .avatar.big { margin-top: 0; }
 .banner a { display: block; width: 100%; height: 100%; cursor: zoom-in; }
 .tabs + .tabs { margin-top: 8px; }
+
+/* 絵チャ */
+.live.draw-badge { background: #1c7ed6; }
+.draw { display: grid; gap: 12px; }
+.draw h1 { margin: 0; }
+.draw-stage { background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.draw-stage canvas { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; touch-action: none; cursor: crosshair; background: #fff; }
+.draw-tools { display: grid; gap: 8px; }
+.draw-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.draw-row button:not(.tool) { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 14px; }
+.draw-row button .icon { width: 18px; height: 18px; }
+.draw-row input[type=color] { width: 40px; height: 36px; padding: 2px; border-radius: 8px; flex: none; }
+.draw-row input[type=range] { flex: 1; min-width: 80px; padding: 0; border: 0; background: none; }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+.sw { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid var(--line); box-shadow: none; }
+.sw.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.draw .tool { background: none; border: 1px solid var(--line); color: var(--text); padding: 6px; border-radius: 10px; display: inline-flex; box-shadow: none; }
+.draw .tool .icon { width: 22px; height: 22px; }
+.draw .tool.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.draw .tool.danger { color: var(--danger); }
+.draw-people { display: flex; gap: 6px; flex-wrap: wrap; }
+.draw-people .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; background: var(--card); }
+.draw-people .chip small { color: var(--muted); }
+.draw-people .chip .link { padding: 0 2px; }
+.draw-chat { display: grid; gap: 8px; }
+.chat-log { height: 180px; overflow-y: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.chat-log .msg b { color: var(--muted); font-weight: 600; margin-right: 4px; }
+.chat-log .msg.me b { color: var(--accent); }
+.chat-send { display: flex; gap: 8px; }
+.chat-send input { flex: 1; min-width: 0; }
+.draw-bar { display: flex; gap: 8px; }
+.draw [hidden] { display: none !important; }

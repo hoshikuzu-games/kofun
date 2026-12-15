@@ -3,6 +3,7 @@ const path = require('node:path');
 const auth = require('./auth');
 const v = require('./views');
 const { createSpaces } = require('./spaces');
+const { createDrawing } = require('./drawing');
 
 // ユーザー名 (ID): どの言語の文字・数字・_ が使える (1〜20文字)
 const USERNAME_RE = /^[\p{L}\p{M}\p{N}_]{1,20}$/u;
@@ -35,7 +36,7 @@ function safeBack(req, fallback) {
 // プッシュ通知を使わないとき (テストなど) の代わり
 const NO_PUSH = { publicKey: null, toUsers() {}, flush: async () => {} };
 
-function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces() } = {}) {
+function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces(), drawing = createDrawing() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
@@ -65,6 +66,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   app.use(['/posts', '/settings/avatar', '/settings/header'], express.urlencoded({ extended: false, limit: '16mb', parameterLimit: 20 }));
   app.use('/push', express.json({ limit: '10kb' }));
   app.use('/spaces', express.json({ limit: '64kb' }));
+  app.use('/draw', express.json({ limit: '64kb' }));
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
   app.use((req, res, next) => { req.body ??= {}; next(); });
 
@@ -128,7 +130,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // 通る他の人まで巻き込んでしまうので、パスワードを間違え続けたアカウントだけを一時的に止める
   const failures = new Map();
   const ctx = {
-    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces,
+    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces, drawing,
     flash: (res, type, text) =>
       res.cookie('kofun_flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 60_000 }),
     render: (req, res, title, body, status = 200) =>
@@ -178,6 +180,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   require('./routes/admin')(app, ctx);
   require('./routes/push')(app, ctx);
   require('./routes/spaces')(app, ctx);
+  require('./routes/draw')(app, ctx);
   require('./routes/accounts')(app, ctx);
 
   app.use((req, res) => ctx.notFound(req, res));
@@ -196,6 +199,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   sweep.unref();
 
   app.locals.spaces = spaces;
+  app.locals.drawing = drawing;
   app.locals.forgetSessions = forgetSessions;
   return app;
 }

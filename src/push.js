@@ -77,6 +77,7 @@ function messageFor(type, actor, { postId, body, url: customUrl } = {}) {
     dm: `${who} さんからメッセージ`,
     space: `${who} さんがスペースを始めました`,
     post: `${who} さんが投稿しました`,
+    draw: `${who} さんが絵チャを始めました`,
     follow_request: `${who} さんからフォローリクエスト`,
     follow_accepted: `${who} さんがフォローリクエストを承認しました`,
   }[type];
