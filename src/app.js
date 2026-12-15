@@ -69,6 +69,10 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production' }
   app.use(async (req, res, next) => {
     req.cookies = parseCookies(req.headers.cookie);
     req.me = await auth.userFromSession(db, req.cookies[COOKIE]);
+    if (req.me) {
+      const extended = await auth.extendSession(db, req.cookies[COOKIE], req.me);
+      if (extended) res.cookie(COOKIE, req.cookies[COOKIE], { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: extended.maxAgeMs });
+    }
     if (req.cookies.kofun_flash) {
       try { req.flash = JSON.parse(req.cookies.kofun_flash); } catch { /* ignore */ }
       res.clearCookie('kofun_flash');

@@ -1,6 +1,8 @@
 const crypto = require('node:crypto');
 
-const SESSION_DAYS = 30;
+// ログインの有効期間。ブラウザが Cookie を保持できる上限 (400日)。使うたびに延長する
+const SESSION_DAYS = 400;
+const SESSION_SECONDS = SESSION_DAYS * 86400;
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16);
@@ -42,9 +44,17 @@ async function createSession(db, userId) {
 async function userFromSession(db, token) {
   if (!token) return null;
   return db.get(`
-    SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+    SELECT u.*, s.expires_at AS session_expires_at FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token = ? AND s.expires_at > unixepoch() AND u.is_active = 1
   `, [token]);
 }
 
-module.exports = { hashPassword, verifyPassword, DUMMY_HASH, randomToken, inviteCode, createSession, userFromSession };
+// 最後の延長から1日以上たっていれば、有効期限を今から 400 日後に延ばす
+async function extendSession(db, token, user) {
+  const now = Math.floor(Date.now() / 1000);
+  if (user.session_expires_at - now > SESSION_SECONDS - 86400) return null;
+  await db.run('UPDATE sessions SET expires_at = ? WHERE token = ?', [now + SESSION_SECONDS, token]);
+  return { maxAgeMs: SESSION_SECONDS * 1000 };
+}
+
+module.exports = { extendSession, hashPassword, verifyPassword, DUMMY_HASH, randomToken, inviteCode, createSession, userFromSession };

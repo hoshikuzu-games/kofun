@@ -159,3 +159,17 @@ test('管理者によるパスワード再設定', async (t) => {
   assert.equal((await again('/login', { method: 'POST', form: { username: 'alice', password: temp } })).location, '/');
   assert.ok(db);
 });
+
+test('使っているあいだはログインが延長される', async (t) => {
+  const { db, alice } = await world(t);
+  const day = 86400;
+  // 期限切れ間近にしておく
+  await db.run("UPDATE sessions SET expires_at = unixepoch() + 3600 WHERE user_id = (SELECT id FROM users WHERE username = 'alice')");
+  const r = await alice('/');
+  assert.equal(r.status, 200);
+  const s = await db.get("SELECT expires_at - unixepoch() AS left FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = 'alice')");
+  assert.ok(s.left > 399 * day, `残り ${s.left} 秒`);
+  // 期限切れならログアウト
+  await db.run("UPDATE sessions SET expires_at = unixepoch() - 1 WHERE user_id = (SELECT id FROM users WHERE username = 'alice')");
+  assert.equal((await alice('/')).location, '/login');
+});
