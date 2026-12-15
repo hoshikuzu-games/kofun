@@ -781,6 +781,13 @@
     if (e.target.closest('input, textarea, select')) return;
     e.preventDefault();
   });
+  // iPhone のキーボード上の「✓」で閉じられてしまったときは、画面のどこかを押せばすぐ開き直す
+  // (focus はユーザーの操作の中でないとキーボードが出ないので、click で行う)
+  document.addEventListener('click', (e) => {
+    const screen = e.target.closest?.('[data-compose-screen]');
+    if (!screen || e.target.closest('input, textarea, select, button, a, label')) return;
+    screen.querySelector('textarea')?.focus();
+  });
   document.addEventListener('focusout', () => {
     // 何にも focus がなくなったら (例: 画像選択のあと) 入力欄へ戻す。ただし別の入力欄・ダイアログに移るときは何もしない
     setTimeout(() => {
