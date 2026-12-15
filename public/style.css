@@ -254,7 +254,7 @@ button.secondary, .button.secondary { background: transparent; color: var(--text
 .actions { display: flex; justify-content: space-between; align-items: center; max-width: 440px; margin: 2px 0 -4px -8px; }
 .actions form { display: contents; }
 .act {
-  display: inline-flex; align-items: center; gap: 4px; min-width: 40px;
+  display: inline-flex; align-items: center; gap: 4px; min-width: 48px;
   background: none; border: 0; padding: 6px 8px; border-radius: 999px;
   color: var(--muted); font-size: 13px; font-weight: 400; cursor: pointer; text-decoration: none;
   -webkit-tap-highlight-color: transparent; transition: color .12s;
@@ -266,7 +266,6 @@ button.secondary, .button.secondary { background: transparent; color: var(--text
 .act-repost:hover, .act-repost.on { color: #00ba7c; }
 .act-like:hover, .act-like.on { color: var(--like); }
 .act-like.on .icon { fill: currentColor; }
-.act-quote:hover { color: #7856ff; }
 .act-bookmark:hover, .act-bookmark.on { color: #e2a700; }
 .act-bookmark.on .icon { fill: currentColor; }
 .act-delete { min-width: 0; }
@@ -337,3 +336,12 @@ h2 .hint { font-weight: 400; margin-left: 6px; }
 .newyear { color: #3b2a07; }
 .newyear .name, .ny-title { color: #3b2a07; }
 .newyear .handle, .newyear .hint { color: #6b5320; }
+
+.repost-wrap { position: relative; }
+.repost-wrap summary { list-style: none; }
+.repost-wrap summary::-webkit-details-marker { display: none; }
+.pop { position: fixed; left: 0; top: 0; z-index: 60; min-width: 190px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .22); }
+.pop form { display: block; margin: 0; }
+.pop-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; background: none; border: 0; border-radius: 10px; color: var(--text, inherit); font-size: 15px; font-weight: 600; text-align: left; text-decoration: none; cursor: pointer; }
+.pop-item:hover { background: var(--bg); text-decoration: none; }
+.pop-item .icon { width: 20px; height: 20px; }

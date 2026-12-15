@@ -146,6 +146,12 @@
       button.textContent = on ? 'フォロー中' : 'フォロー';
     }
     const num = button.querySelector('.num');
+    if (kind === 'repost') { // 表示する数 = リポスト + 引用
+      const label = button.parentElement.querySelector('.lbl');
+      if (label) label.textContent = on ? 'リポストを取り消す' : 'リポスト';
+      if (num && count !== undefined) { const n = count + (Number(button.dataset.quotes) || 0); num.textContent = n > 0 ? n : ''; }
+      return;
+    }
     if (num && count !== undefined) num.textContent = count > 0 ? count : '';
   };
   const pending = new WeakMap(); // ボタンごとの「最後に押した状態」
@@ -155,10 +161,13 @@
     const kind = form.dataset?.toggle;
     if (!kind || e.defaultPrevented) return;
     e.preventDefault();
-    const button = form.querySelector('button');
+    // リポストは、ボタンの代わりに開いたメニューの親 (summary) に状態を出す
+    const wrap = kind === 'repost' ? form.closest('details') : null;
+    const button = wrap ? wrap.querySelector('summary') : form.querySelector('button');
+    if (wrap) wrap.open = false;
     const wasOn = kind === 'follow' ? button.classList.contains('secondary') : button.classList.contains('on');
     const num = button.querySelector('.num');
-    const oldCount = num ? Number(num.textContent) || 0 : undefined;
+    const oldCount = num ? Math.max(0, (Number(num.textContent) || 0) - (kind === 'repost' ? Number(button.dataset.quotes) || 0 : 0)) : undefined;
     const on = !wasOn;
     setState(kind, button, on, oldCount === undefined ? undefined : Math.max(0, oldCount + (on ? 1 : -1)));
     if (on && kind === 'like') { button.classList.remove('pop'); void button.offsetWidth; button.classList.add('pop'); }
@@ -177,6 +186,30 @@
     } catch {
       if (pending.get(button) === seq) setState(kind, button, wasOn, oldCount);
     }
+  });
+
+  // リポスト・引用メニュー: カードの枠で切れないよう、開いたときに画面上の位置へ固定する
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.matches?.('details.repost-wrap') || !d.open) return;
+    for (const o of document.querySelectorAll('details.repost-wrap[open]')) if (o !== d) o.open = false;
+    const pop = d.querySelector('.pop');
+    const r = d.querySelector('summary').getBoundingClientRect();
+    const h = pop.offsetHeight;
+    const below = window.innerHeight - r.bottom - 96 >= h; // 下のタブバーに隠れない余裕
+    pop.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - h - 4)}px`;
+  }, true);
+  window.addEventListener('scroll', () => {
+    for (const d of document.querySelectorAll('details.repost-wrap[open]')) d.open = false;
+  }, { passive: true });
+
+  // リポスト・引用メニュー: 外を押す / Esc で閉じる。ひとつだけ開く
+  document.addEventListener('click', (e) => {
+    for (const d of document.querySelectorAll('details.repost-wrap[open]')) if (!d.contains(e.target)) d.open = false;
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') for (const d of document.querySelectorAll('details.repost-wrap[open]')) d.open = false;
   });
 
   // ---- アイコン変更 ----

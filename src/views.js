@@ -195,10 +195,15 @@ function postCard(p, me, { linkThread = true } = {}) {
       ${quoteEmbed(p)}
       <div class="actions">
         <a href="/posts/${p.id}" class="act act-reply" title="返信">${icon('reply')}${num(p.reply_count)}</a>
-        <form method="post" action="/posts/${p.id}/repost" class="inline" data-toggle="repost">
-          <button class="act act-repost${p.reposted ? ' on' : ''}" title="リポスト" aria-pressed="${p.reposted ? 'true' : 'false'}">${icon('repost')}${num(p.repost_count)}</button>
-        </form>
-        <a href="/posts/${p.id}/quote" class="act act-quote" title="引用">${icon('quote')}${num(p.quote_count)}</a>
+        <details class="repost-wrap">
+          <summary class="act act-repost${p.reposted ? ' on' : ''}" title="リポスト・引用" data-quotes="${Number(p.quote_count) || 0}">${icon('repost')}${num((p.repost_count || 0) + (p.quote_count || 0))}</summary>
+          <div class="pop">
+            <form method="post" action="/posts/${p.id}/repost" class="inline" data-toggle="repost">
+              <button class="pop-item">${icon('repost')}<span class="lbl">${p.reposted ? 'リポストを取り消す' : 'リポスト'}</span></button>
+            </form>
+            <a href="/posts/${p.id}/quote" class="pop-item">${icon('quote')}引用</a>
+          </div>
+        </details>
         <form method="post" action="/posts/${p.id}/like" class="inline" data-toggle="like">
           <button class="act act-like${p.liked ? ' on' : ''}" title="いいね" aria-pressed="${p.liked ? 'true' : 'false'}">${icon('heart')}${num(p.like_count)}</button>
         </form>
