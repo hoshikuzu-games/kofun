@@ -1,7 +1,7 @@
 // 通知・メッセージ (DM)
 const { messageFor } = require('../push');
 
-module.exports = (app, { db, v, flash, render, notFound, push }) => {
+module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions }) => {
   const LABELS = {
     like: 'があなたの投稿にいいねしました',
     repost: 'があなたの投稿をリポストしました',
@@ -23,6 +23,7 @@ module.exports = (app, { db, v, flash, render, notFound, push }) => {
       ORDER BY n.id DESC LIMIT 51`, { me: req.me.id, ...(before ? { before } : {}) }],
     ['UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0', [req.me.id]]]);
     const items = rows.slice(0, 50);
+    forgetSessions(); // 既読にしたので、未読の数を覚え直す
     req.counts.notifications = 0;
     render(req, res, '通知', `<h1>通知</h1>
       <a href="/settings#push" class="card push-hint" data-push-hint hidden>${v.icon('bell')}スマホにも通知を届けるには、ここから設定してください</a>
@@ -85,6 +86,7 @@ module.exports = (app, { db, v, flash, render, notFound, push }) => {
       ['SELECT COUNT(*) AS n FROM messages m JOIN users x ON x.id = m.sender_id WHERE m.recipient_id = ? AND m.is_read = 0 AND x.is_active = 1', [req.me.id]],
     ]);
     const msgs = rows.reverse();
+    forgetSessions(); // 既読にしたので、未読の数を覚え直す
     req.counts.messages = unread;
     render(req, res, `${other.display_name} とのメッセージ`, `
       <p><a href="/messages">← メッセージ一覧</a></p>

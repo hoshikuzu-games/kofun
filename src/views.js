@@ -2,6 +2,15 @@ const { normalizeTag } = require('./tags');
 
 const SITE_NAME = process.env.SITE_NAME || 'kofun';
 
+// CSS・JS の中身から作る版番号。変わったときだけ新しく取りに行き、それ以外はブラウザの保存分を使う (通信ゼロ)
+const ASSET_VERSION = (() => {
+  const h = require('node:crypto').createHash('sha1');
+  for (const f of ['style.css', 'app.js', 'space.js']) {
+    try { h.update(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', f))); } catch { /* 無ければ無視 */ }
+  }
+  return h.digest('hex').slice(0, 10);
+})();
+
 function esc(value) {
   return String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -128,14 +137,14 @@ function layout({ title, me, body, flash, counts = {}, path = '' }) {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(title ? `${title} - ${SITE_NAME}` : SITE_NAME)}</title>
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=${ASSET_VERSION}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon-192.png">
 <meta name="theme-color" content="#7a5c3e">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="kofun">
-<script src="/app.js" defer></script>
+<script src="/app.js?v=${ASSET_VERSION}" defer></script>
 </head>
 <body class="${me ? 'signed-in' : ''}">
 ${header}
@@ -253,6 +262,6 @@ function userList(users, me, empty = 'まだいません。') {
 }
 
 module.exports = {
-  SITE_NAME, esc, renderBody, layout, tabs, composer, postCard, quoteEmbed, icon, postList, userList, followButton,
+  ASSET_VERSION, SITE_NAME, esc, renderBody, layout, tabs, composer, postCard, quoteEmbed, icon, postList, userList, followButton,
   avatar, avatarLink, check, formatTime, formatDate,
 };

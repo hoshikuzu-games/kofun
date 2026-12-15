@@ -105,12 +105,10 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
 
   app.get('/posts/:id', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
-    const post = await feed.getPost(db, id, req.me.id);
+    // 投稿と返信は同時に取る (返信先の投稿だけ、投稿が分かってから)
+    const [post, replies] = await Promise.all([feed.getPost(db, id, req.me.id), feed.getReplies(db, id, req.me.id)]);
     if (!post) return notFound(req, res, '投稿');
-    const [parent, replies] = await Promise.all([
-      post.reply_to ? feed.getPost(db, post.reply_to, req.me.id) : null,
-      feed.getReplies(db, id, req.me.id),
-    ]);
+    const parent = post.reply_to ? await feed.getPost(db, post.reply_to, req.me.id) : null;
     render(req, res, '投稿', `
       ${parent ? `<div class="parent">${v.postCard(parent, req.me)}</div>` : ''}
       <div class="focus">${v.postCard(post, req.me, { linkThread: false })}
@@ -233,7 +231,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       baseHref: '/bookmarks',
     });
     render(req, res, 'ブックマーク', `<h1>ブックマーク</h1>
-      <section class="timeline">${v.postList(posts, req.me, moreHref, '☆ を押した投稿がここに並びます。')}</section>`);
+      <section class="timeline">${v.postList(posts, req.me, moreHref, 'ブックマークを押した投稿がここに並びます。')}</section>`);
   });
 
   // ---- 画像 (メンバーだけが見られる) ----

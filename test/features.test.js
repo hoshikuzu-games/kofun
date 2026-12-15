@@ -7,14 +7,14 @@ const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 const FETCH = { 'x-requested-with': 'fetch' };
 
 async function world(t) {
-  const { db, server, base, sent, pusher } = await setup();
+  const { db, server, base, sent, pusher, forget } = await setup();
   t.after(() => server.close());
   const admin = client(base);
   await admin('/login', { method: 'POST', form: { username: 'admin', password: 'adminpass' } });
   const alice = await invite(db, admin, base, 'alice');
   const bob = await invite(db, admin, base, 'bob');
   const id = async (name) => (await db.get('SELECT id FROM users WHERE username = ?', [name])).id;
-  return { db, base, admin, alice, bob, id, sent, pusher };
+  return { db, base, admin, alice, bob, id, sent, pusher, forget };
 }
 
 test('フォローとフォロー中タイムライン', async (t) => {
@@ -164,16 +164,18 @@ test('管理者によるパスワード再設定', async (t) => {
 });
 
 test('使っているあいだはログインが延長される', async (t) => {
-  const { db, alice } = await world(t);
+  const { db, alice, forget } = await world(t);
   const day = 86400;
   // 期限切れ間近にしておく
   await db.run("UPDATE sessions SET expires_at = unixepoch() + 3600 WHERE user_id = (SELECT id FROM users WHERE username = 'alice')");
+  forget();
   const r = await alice('/');
   assert.equal(r.status, 200);
   const s = await db.get("SELECT expires_at - unixepoch() AS left FROM sessions WHERE user_id = (SELECT id FROM users WHERE username = 'alice')");
   assert.ok(s.left > 399 * day, `残り ${s.left} 秒`);
   // 期限切れならログアウト
   await db.run("UPDATE sessions SET expires_at = unixepoch() - 1 WHERE user_id = (SELECT id FROM users WHERE username = 'alice')");
+  forget();
   assert.equal((await alice('/')).location, '/login');
 });
 
@@ -677,4 +679,25 @@ test('アイコンを押してもプロフィールへ飛べる', async (t) => {
   const html = (await alice('/')).text;
   assert.match(html, /<a href="\/u\/bob" class="avatar-link"/);
   assert.match((await alice('/members')).text, /class="avatar-link"/);
+});
+
+test('ログイン確認を覚えていても、通知の数・ログアウトはすぐ反映される', async (t) => {
+  const { db, admin, alice, bob, id } = await world(t);
+  await alice('/posts', { method: 'POST', form: { body: 'aliceの投稿' } });
+  const pid = (await db.get("SELECT id FROM posts WHERE body = 'aliceの投稿'")).id;
+  assert.doesNotMatch((await alice('/')).text, /class="dot"/); // 覚えさせる
+  await bob(`/posts/${pid}/like`, { method: 'POST', headers: FETCH, form: { on: 1 } });
+  assert.match((await alice('/')).text, /class="dot">1</); // 他の人の操作の後は、すぐ未読が増える
+  await alice('/notifications'); // 見ると既読
+  assert.doesNotMatch((await alice('/')).text, /class="dot"/);
+  await bob('/messages/alice', { method: 'POST', form: { body: 'やあ' } });
+  assert.match((await alice('/')).text, /class="dot">1</);
+  await alice('/messages/bob');
+  assert.doesNotMatch((await alice('/')).text, /class="dot"/);
+  // ログアウトしたらすぐ使えなくなる / 停止されたらすぐ入れなくなる
+  await bob('/logout', { method: 'POST' });
+  assert.equal((await bob('/')).location, '/login');
+  assert.equal((await alice('/')).status, 200); // 覚えさせる
+  await admin(`/admin/users/${await id('alice')}/toggle`, { method: 'POST' }); // 管理者が停止
+  assert.equal((await alice('/')).location, '/login');
 });

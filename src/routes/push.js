@@ -24,7 +24,7 @@ module.exports = (app, { db, push }) => {
 
   // 「テスト通知を送る」
   app.post('/push/test', (req, res) => {
-    push.toUsers([req.me.id], { title: 'kofun', body: '通知のテストです。届いていれば設定は完了です 🎉', url: '/notifications', tag: 'test' });
+    push.toUsers([req.me.id], { title: 'kofun', body: '通知のテストです。届いていれば設定は完了です', url: '/notifications', tag: 'test' });
     res.json({ ok: true });
   });
 };

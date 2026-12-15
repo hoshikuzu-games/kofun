@@ -60,7 +60,7 @@ async function extendSession(db, token, user) {
   const now = Math.floor(Date.now() / 1000);
   if (user.session_expires_at - now > SESSION_SECONDS - 86400) return null;
   await db.run('UPDATE sessions SET expires_at = ? WHERE token = ?', [now + SESSION_SECONDS, token]);
-  return { maxAgeMs: SESSION_SECONDS * 1000 };
+  return { maxAgeMs: SESSION_SECONDS * 1000, seconds: SESSION_SECONDS };
 }
 
 module.exports = { extendSession, hashPassword, verifyPassword, DUMMY_HASH, randomToken, inviteCode, createSession, userFromSession };

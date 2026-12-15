@@ -52,7 +52,15 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
     next();
   });
   app.get('/healthz', (req, res) => res.send('ok'));
-  app.use(express.static(path.join(__dirname, '..', 'public'), { index: false }));
+  app.use(express.static(path.join(__dirname, '..', 'public'), {
+    index: false,
+    // 版番号付きの CSS・JS は1年間そのまま使う。画像は1日。sw.js は常に最新を確認する
+    setHeaders(res, file) {
+      if (/[\\/](sw\.js|manifest\.webmanifest)$/.test(file)) res.set('Cache-Control', 'no-cache');
+      else if (/\.(css|js)$/.test(file)) res.set('Cache-Control', res.req.query.v ? 'public, max-age=31536000, immutable' : 'no-cache');
+      else res.set('Cache-Control', 'public, max-age=86400');
+    },
+  }));
   // 画像を送る画面だけ大きめのフォームを受け付ける
   app.use(['/posts', '/settings/avatar'], express.urlencoded({ extended: false, limit: '16mb', parameterLimit: 20 }));
   app.use('/push', express.json({ limit: '10kb' }));
@@ -74,12 +82,38 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
     next();
   });
 
+  // ログイン確認の結果を、ごく短い間だけ覚えておく (ページを開くたびの問い合わせを1回減らす)。
+  // データを書き換える操作 (POST など) が終わるたびに全部忘れるので、通知の数などが古いまま残ることはない。
+  // サーバーは1台で動いていて、書き込みはすべてここを通るので、これで正しく保てる
+  const SESSION_TTL_MS = 15_000;
+  const sessions = new Map();
+  let generation = 0;
+  const forgetSessions = () => { generation++; sessions.clear(); };
+  async function lookupSession(token) {
+    if (!token) return null;
+    const hit = sessions.get(token);
+    if (hit && Date.now() - hit.at < SESSION_TTL_MS) return { ...hit.user };
+    const gen = generation;
+    const user = await auth.userFromSession(db, token);
+    if (!user) { sessions.delete(token); return null; }
+    if (gen === generation) { // 問い合わせている間に書き込みがあったなら、古いかもしれないので覚えない
+      if (sessions.size > 500) sessions.clear();
+      sessions.set(token, { user, at: Date.now() });
+    }
+    return { ...user };
+  }
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') res.on('finish', forgetSessions);
+    next();
+  });
+
   // セッション → req.me
   app.use(async (req, res, next) => {
     req.cookies = parseCookies(req.headers.cookie);
-    req.me = await auth.userFromSession(db, req.cookies[COOKIE]);
+    req.me = await lookupSession(req.cookies[COOKIE]);
     if (req.me) {
       const extended = await auth.extendSession(db, req.cookies[COOKIE], req.me);
+      if (extended) { const c = sessions.get(req.cookies[COOKIE]); if (c) c.user.session_expires_at = Math.floor(Date.now() / 1000) + extended.seconds; }
       if (extended) res.cookie(COOKIE, req.cookies[COOKIE], { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: extended.maxAgeMs });
     }
     if (req.cookies.kofun_flash) {
@@ -94,7 +128,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // 通る他の人まで巻き込んでしまうので、パスワードを間違え続けたアカウントだけを一時的に止める
   const failures = new Map();
   const ctx = {
-    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, secureCookies, safeBack, push: pusher, spaces,
+    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces,
     flash: (res, type, text) =>
       res.cookie('kofun_flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 60_000 }),
     render: (req, res, title, body, status = 200) =>
@@ -161,6 +195,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   sweep.unref();
 
   app.locals.spaces = spaces;
+  app.locals.forgetSessions = forgetSessions;
   return app;
 }
 

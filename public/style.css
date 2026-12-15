@@ -388,3 +388,9 @@ h2 .hint { font-weight: 400; margin-left: 6px; }
 .space-bar button[hidden], .space [hidden] { display: none !important; }
 
 .avatar-link { display: inline-flex; flex: none; align-self: flex-start; border-radius: 50%; -webkit-tap-highlight-color: transparent; }
+
+/* ページ移動の読み込みバー */
+.nav-progress { position: fixed; top: 0; left: 0; height: 3px; width: 0; background: var(--accent); z-index: 100; opacity: 0; pointer-events: none; }
+.nav-progress.run { opacity: 1; width: 85%; transition: width 6s cubic-bezier(.1, .8, .2, 1); }
+.nav-progress.done { opacity: 0; width: 100%; transition: width .15s ease-out, opacity .3s .15s; }
+html.navigating main { opacity: .6; transition: opacity .2s .12s; }

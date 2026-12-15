@@ -31,7 +31,8 @@
     }
   }
 
-  // ---- 投稿フォーム ----
+  // ページを開くたびに (ページ移動のあとも) 組み立て直す部分
+  const initComposers = () => {
   for (const form of document.querySelectorAll('[data-composer]')) {
     const textarea = form.querySelector('textarea');
     const count = form.querySelector('[data-count]');
@@ -129,6 +130,7 @@
       button.textContent = '送信中…';
     });
   }
+  };
 
   // ---- 確認ダイアログ ----
   document.addEventListener('submit', (e) => {
@@ -181,6 +183,7 @@
         body: `on=${on ? 1 : 0}`,
       });
       if (!res.ok) throw new Error(res.status);
+      forgetPages();
       const data = await res.json();
       if (pending.get(button) === seq) setState(kind, button, data.on, data.count); // 連打したときは最後の結果だけ反映
     } catch {
@@ -213,6 +216,7 @@
   });
 
   // ---- アイコン変更 ----
+  const initAvatarForm = () => {
   const avatarForm = document.querySelector('[data-avatar-form]');
   if (avatarForm) {
     const input = avatarForm.querySelector('[data-avatar-input]');
@@ -225,14 +229,20 @@
       avatarForm.querySelector('[data-avatar-save]').hidden = false;
     });
   }
+  };
 
   // ---- その他 ----
-  for (const input of document.querySelectorAll('input.copy')) {
-    input.addEventListener('click', async () => {
-      input.select();
-      try { await navigator.clipboard.writeText(input.value); input.title = 'コピーしました'; } catch { /* 選択だけ */ }
+  const initMisc = () => {
+    for (const input of document.querySelectorAll('input.copy')) {
+      input.addEventListener('click', async () => {
+        input.select();
+        try { await navigator.clipboard.writeText(input.value); input.title = 'コピーしました'; } catch { /* 選択だけ */ }
+      });
+    }
+    document.querySelector('.fab')?.addEventListener('click', (e) => {
+      if (location.pathname === '/' && location.hash === '#compose') { e.preventDefault(); focusCompose(); }
     });
-  }
+  };
   // ＋ボタン: 投稿欄へ移動して入力できる状態にする
   const focusCompose = () => {
     if (location.hash !== '#compose') return;
@@ -243,13 +253,12 @@
   if (document.readyState === 'complete') focusCompose();
   else window.addEventListener('load', () => setTimeout(focusCompose, 0));
   window.addEventListener('hashchange', focusCompose);
-  document.querySelector('.fab')?.addEventListener('click', (e) => {
-    if (location.pathname === '/' && location.hash === '#compose') { e.preventDefault(); focusCompose(); }
-  });
 
   // メニュー: Esc で閉じる
-  const menu = document.querySelector('details.menu');
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu?.open) menu.open = false; });
+  document.addEventListener('keydown', (e) => {
+    const menu = document.querySelector('details.menu');
+    if (e.key === 'Escape' && menu?.open) menu.open = false;
+  });
 
   // ---- プッシュ通知 ----
   const pushSupported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -265,6 +274,7 @@
   const currentSub = async () => (swReady ? (await swReady).pushManager.getSubscription() : null);
 
   // 通知ページ: まだ設定していなければ案内を出す
+  const initPush = () => {
   const hint = document.querySelector('[data-push-hint]');
   if (hint) {
     (async () => {
@@ -297,13 +307,13 @@
       if (Notification.permission === 'denied') {
         status.textContent = isIOS
           ? '通知がオフになっています。iPhone の「設定 → 通知 → kofun」で許可してください。'
-          : '通知がブロックされています。ブラウザのアドレスバー横の 🔒 → 通知 を「許可」にしてください。';
+          : '通知がブロックされています。ブラウザのアドレスバー横の鍵のマーク → 通知 を「許可」にしてください。';
         return;
       }
       const sub = await currentSub();
       if (sub && Notification.permission === 'granted') {
         await postJson('/push/subscribe', sub.toJSON()); // サーバー側の登録を最新にしておく
-        status.textContent = '✅ この端末で通知を受け取る設定になっています。';
+        status.textContent = 'この端末で通知を受け取る設定になっています。';
         offBtn.hidden = testBtn.hidden = false;
       } else {
         status.textContent = 'この端末ではまだ通知を受け取りません。';
@@ -351,4 +361,120 @@
 
   const chat = document.querySelector('[data-chat]');
   if (chat) chat.scrollTop = chat.scrollHeight;
+  };
+
+  // ---- なめらかなページ移動 ----
+  // リンクを押したとき、ページ全体を読み込み直さず、中身だけ入れ替える (CSS・JS の読み込み直しや、画面の白いちらつきがなくなる)。
+  // 指が触れた瞬間 (押し切る前) から先読みを始めるので、離したときにはほぼ届いている
+  const NAV_OK = /^\/(?:$|posts\/\d+(?:\/(?:likes|reposts|quotes|quote))?$|u\/[^/]+(?:\/(?:following|followers))?$|notifications$|messages(?:\/[^/]+)?$|search$|tags\/[^/]+$|members$|bookmarks$|settings$)/;
+  const PREFETCH_TTL = 20_000;
+  const pageCache = new Map(); // URL → { at, promise }
+  const bar = document.createElement('div');
+  bar.className = 'nav-progress';
+  document.documentElement.appendChild(bar);
+  let navSeq = 0;
+  let barTimer = 0;
+
+  const progress = (state) => {
+    clearTimeout(barTimer);
+    if (state === 'start') {
+      bar.className = 'nav-progress';
+      void bar.offsetWidth;
+      bar.className = 'nav-progress run';
+      document.documentElement.classList.add('navigating');
+    } else {
+      document.documentElement.classList.remove('navigating');
+      bar.className = 'nav-progress done';
+      barTimer = setTimeout(() => { bar.className = 'nav-progress'; }, 300);
+    }
+  };
+
+  const fetchPage = (url) => {
+    const hit = pageCache.get(url);
+    if (hit && Date.now() - hit.at < PREFETCH_TTL) return hit.promise;
+    const promise = fetch(url, { headers: { 'x-requested-with': 'pjax' }, credentials: 'same-origin' }).then(async (res) => {
+      const type = res.headers.get('content-type') || '';
+      if (res.status >= 500 || !type.includes('text/html')) throw new Error('not html');
+      return { html: await res.text(), url: res.url };
+    });
+    pageCache.set(url, { at: Date.now(), promise });
+    promise.catch(() => pageCache.delete(url));
+    return promise;
+  };
+
+  // 入れ替えてよいページか (スクリプトが付くページや、CSS・JS が新しくなったときは、普通に読み込み直す)
+  const swap = (html) => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    if (!doc.body || !doc.querySelector('main')) return false;
+    if (doc.body.querySelector('script')) return false;
+    const css = (d) => d.querySelector('link[rel=stylesheet]')?.getAttribute('href');
+    if (css(doc) !== css(document)) return false;
+    document.title = doc.title;
+    document.body.className = doc.body.className;
+    document.body.innerHTML = doc.body.innerHTML;
+    return true;
+  };
+
+  const settle = () => { initPage(); focusCompose(); };
+
+  const go = async (url, { push = true, scroll = 0 } = {}) => {
+    const seq = ++navSeq;
+    const startY = window.scrollY; // 入れ替える前の位置を覚えておく (戻ったときに使う)
+    const target = new URL(url, location.href);
+    progress('start');
+    let page;
+    try { page = await fetchPage(target.href); } catch { location.href = target.href; return; }
+    if (seq !== navSeq) return; // もっと新しい移動が始まっていたら捨てる
+    const finalUrl = new URL(page.url);
+    const path = finalUrl.pathname;
+    if (finalUrl.origin !== location.origin || (!NAV_OK.test(path) && path !== '/') || !swap(page.html)) { location.href = target.href; return; }
+    if (push) {
+      history.replaceState({ ...history.state, scroll: startY }, '');
+      history.pushState({ scroll: 0 }, '', finalUrl.pathname + finalUrl.search + (target.hash || ''));
+    }
+    const hashEl = target.hash && document.getElementById(decodeURIComponent(target.hash.slice(1)));
+    window.scrollTo(0, hashEl && target.hash !== '#compose' ? hashEl.getBoundingClientRect().top + window.scrollY : scroll);
+    settle();
+    progress('done');
+  };
+
+  const canNavigate = (a, e) => {
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
+    if ((a.target && a.target !== '_self') || a.hasAttribute('download') || a.dataset.noNav !== undefined) return false;
+    const u = new URL(a.href, location.href);
+    if (u.origin !== location.origin || !(NAV_OK.test(u.pathname) || u.pathname === '/')) return false;
+    if (u.pathname === location.pathname && u.search === location.search && u.hash) return false; // 同じページ内の移動はブラウザに任せる
+    return true;
+  };
+
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[href]');
+    if (!canNavigate(a, e)) return;
+    e.preventDefault();
+    go(a.href);
+  });
+
+  // 先読み: 指が触れた / マウスが乗った時点で取りに行く
+  const prefetch = (e) => {
+    if (navigator.connection?.saveData) return;
+    const a = e.target.closest?.('a[href]');
+    if (!canNavigate(a, { button: 0 })) return;
+    fetchPage(new URL(a.href, location.href).href).catch(() => {});
+  };
+  document.addEventListener('touchstart', prefetch, { passive: true });
+  let hoverTimer = 0;
+  document.addEventListener('mouseover', (e) => { clearTimeout(hoverTimer); hoverTimer = setTimeout(() => prefetch(e), 60); });
+
+  // 戻る・進む: 前に見たときの位置に戻す
+  history.scrollRestoration = 'manual';
+  window.addEventListener('popstate', (e) => go(location.href, { push: false, scroll: e.state?.scroll || 0 }));
+  window.addEventListener('pagehide', () => history.replaceState({ ...history.state, scroll: window.scrollY }, ''));
+  window.addEventListener('load', () => { if (history.state?.scroll) window.scrollTo(0, history.state.scroll); });
+
+  // データを書き換えたら、先読みした分は古くなるので捨てる
+  const forgetPages = () => pageCache.clear();
+  document.addEventListener('submit', forgetPages, true);
+
+  const initPage = () => { initComposers(); initAvatarForm(); initMisc(); initPush(); };
+  initPage();
 })();

@@ -24,10 +24,12 @@ async function setup() {
       sent.push({ endpoint: sub.endpoint, ...JSON.parse(payload) });
     },
   });
-  const server = createApp(db, { pusher }).listen(0);
+  const app = createApp(db, { pusher });
+  const server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  return { db, server, base, sent, pusher };
+  // テストが DB を直接書き換えたとき用: 覚えてあるログイン情報を忘れさせる
+  return { db, server, base, sent, pusher, forget: () => app.locals.forgetSessions() };
 }
 
 // Cookie を持ち回る小さなクライアント
