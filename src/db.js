@@ -141,6 +141,14 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS post_tags_tag ON post_tags(tag, post_id);
 
+  -- 投稿の通知 (ベルボタン): user_id さんは、target_id さんが投稿すると通知を受け取る
+  CREATE TABLE IF NOT EXISTS post_alerts (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    target_id INTEGER NOT NULL REFERENCES users(id),
+    PRIMARY KEY (user_id, target_id)
+  );
+  CREATE INDEX IF NOT EXISTS post_alerts_target ON post_alerts(target_id);
+
   -- 投票: 投稿に 2〜4 個の選択肢をつけられる
   CREATE TABLE IF NOT EXISTS polls (
     post_id INTEGER PRIMARY KEY REFERENCES posts(id),
@@ -166,6 +174,7 @@ const SCHEMA = `
 const COLUMNS = [
   ['users', 'avatar_media_id', 'INTEGER REFERENCES media(id)'],
   ['posts', 'repost_of', 'INTEGER REFERENCES posts(id)'],
+  ['users', 'header_media_id', 'INTEGER REFERENCES media(id)'], // プロフィールのヘッダー画像
   ['users', 'verified', 'INTEGER NOT NULL DEFAULT 0'], // 金のチェックマーク
   ['invites', 'max_uses', 'INTEGER'], // 招待コードを使える人数 (NULL = 何人でも)
   ['invites', 'use_count', 'INTEGER NOT NULL DEFAULT 0'],

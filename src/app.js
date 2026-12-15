@@ -62,7 +62,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
     },
   }));
   // 画像を送る画面だけ大きめのフォームを受け付ける
-  app.use(['/posts', '/settings/avatar'], express.urlencoded({ extended: false, limit: '16mb', parameterLimit: 20 }));
+  app.use(['/posts', '/settings/avatar', '/settings/header'], express.urlencoded({ extended: false, limit: '16mb', parameterLimit: 20 }));
   app.use('/push', express.json({ limit: '10kb' }));
   app.use('/spaces', express.json({ limit: '64kb' }));
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));

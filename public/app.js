@@ -5,20 +5,19 @@
   // 画像を縮小して data URL にする (長辺 max px、JPEG)
 
   // アイコンの位置・大きさを決める切り抜き画面。決定すると 400px の正方形 JPEG を返す
-  function cropAvatar(file) {
+  function cropAvatar(file, { w: BW = 280, h: BH = 280, outW = 400, outH = 400, title = 'アイコンの位置と大きさ', round = true } = {}) {
     return new Promise((resolve) => {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
       img.onload = () => {
-        const BOX = 280, OUT = 400;
-        const base = BOX / Math.min(img.naturalWidth, img.naturalHeight); // 短辺が枠にちょうど収まる倍率
+        const base = Math.max(BW / img.naturalWidth, BH / img.naturalHeight); // 枠をちょうど覆う倍率
         let zoom = 1, ox = 0, oy = 0; // 画像中心の枠中心からのずれ(px)
         const wrap = document.createElement('div');
         wrap.className = 'crop-back';
         wrap.innerHTML = `<div class="crop" role="dialog" aria-label="アイコンの調整">
-          <p class="crop-title">アイコンの位置と大きさ</p>
-          <div class="crop-stage"><img alt="" draggable="false"><div class="crop-ring"></div></div>
+          <p class="crop-title">${title}</p>
+          <div class="crop-stage" style="width:${BW}px;height:${BH}px"><img alt="" draggable="false"><div class="crop-ring${round ? '' : ' rect'}"></div></div>
           <input class="crop-zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="拡大">
           <p class="hint">ドラッグで動かして、スライダー(またはピンチ)で大きさを変えられます。</p>
           <div class="crop-actions"><button type="button" class="secondary" data-no>キャンセル</button><button type="button" data-ok>決定</button></div>
@@ -29,7 +28,7 @@
         pic.src = url;
         const clamp = () => {
           const w = img.naturalWidth * base * zoom, h = img.naturalHeight * base * zoom;
-          const mx = Math.max(0, (w - BOX) / 2), my = Math.max(0, (h - BOX) / 2);
+          const mx = Math.max(0, (w - BW) / 2), my = Math.max(0, (h - BH) / 2);
           ox = Math.min(mx, Math.max(-mx, ox)); oy = Math.min(my, Math.max(-my, oy));
         };
         const draw = () => {
@@ -70,14 +69,14 @@
         wrap.querySelector('[data-no]').addEventListener('click', () => close(null));
         wrap.querySelector('[data-ok]').addEventListener('click', () => {
           const k = base * zoom;
-          const side = BOX / k; // 元画像上で切り抜く正方形の一辺
-          const sx = img.naturalWidth / 2 - ox / k - side / 2;
-          const sy = img.naturalHeight / 2 - oy / k - side / 2;
+          const sw = BW / k, sh = BH / k; // 元画像上で切り抜く範囲
+          const sx = img.naturalWidth / 2 - ox / k - sw / 2;
+          const sy = img.naturalHeight / 2 - oy / k - sh / 2;
           const c = document.createElement('canvas');
-          c.width = c.height = OUT;
+          c.width = outW; c.height = outH;
           const g = c.getContext('2d');
-          g.fillStyle = '#fff'; g.fillRect(0, 0, OUT, OUT);
-          g.drawImage(img, sx, sy, side, side, 0, 0, OUT, OUT);
+          g.fillStyle = '#fff'; g.fillRect(0, 0, outW, outH);
+          g.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
           close(c.toDataURL('image/jpeg', 0.88));
         });
         document.body.appendChild(wrap);
@@ -461,6 +460,20 @@
 
   // ---- アイコン変更 ----
   const initAvatarForm = () => {
+  const headerForm = document.querySelector('[data-header-form]');
+  if (headerForm) {
+    const input = headerForm.querySelector('[data-header-input]');
+    input.addEventListener('change', async () => {
+      const file = input.files[0];
+      input.value = '';
+      if (!file) return;
+      const dataUrl = await cropAvatar(file, { w: 300, h: 100, outW: 1200, outH: 400, title: 'ヘッダーの位置と大きさ', round: false });
+      if (!dataUrl) return;
+      headerForm.querySelector('[data-header-value]').value = dataUrl;
+      headerForm.querySelector('[data-header-preview]').innerHTML = `<img src="${dataUrl}" alt="">`;
+      headerForm.querySelector('[data-header-save]').hidden = false;
+    });
+  }
   const avatarForm = document.querySelector('[data-avatar-form]');
   if (avatarForm) {
     const input = avatarForm.querySelector('[data-avatar-input]');

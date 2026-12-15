@@ -10,10 +10,11 @@ module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions, n
     reply: 'があなたに返信しました',
     mention: 'があなたをメンションしました',
     follow: 'があなたをフォローしました',
+    post: 'が投稿しました',
     follow_request: 'があなたにフォローリクエストを送りました',
     follow_accepted: 'があなたのフォローリクエストを承認しました',
   };
-  const ICONS = { like: 'heart', repost: 'repost', quote: 'quote', reply: 'reply', mention: 'at', follow: 'follow', follow_request: 'follow', follow_accepted: 'follow' };
+  const ICONS = { post: 'bell', like: 'heart', repost: 'repost', quote: 'quote', reply: 'reply', mention: 'at', follow: 'follow', follow_request: 'follow', follow_accepted: 'follow' };
 
   app.get('/notifications', async (req, res) => {
     const before = Number.parseInt(req.query.before, 10) || null;

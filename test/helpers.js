@@ -7,8 +7,8 @@ async function setup() {
   // TEST_DB_URL を指定すると Turso (libsql サーバー) で実行する。毎回テーブルを空にする
   const db = await openDb(process.env.TEST_DB_URL || ':memory:');
   if (process.env.TEST_DB_URL) {
-    await db.run('UPDATE users SET avatar_media_id = NULL');
-    for (const t of ['notifications', 'messages', 'poll_votes', 'poll_options', 'polls', 'post_media', 'post_tags', 'likes', 'bookmarks', 'follows', 'blocks', 'mutes', 'follow_requests', 'posts', 'media', 'sessions', 'invites']) {
+    await db.run('UPDATE users SET avatar_media_id = NULL, header_media_id = NULL');
+    for (const t of ['notifications', 'messages', 'post_alerts', 'poll_votes', 'poll_options', 'polls', 'post_media', 'post_tags', 'likes', 'bookmarks', 'follows', 'blocks', 'mutes', 'follow_requests', 'posts', 'media', 'sessions', 'invites']) {
       await db.run(`DELETE FROM ${t}`);
     }
     await db.run('DELETE FROM push_subscriptions');

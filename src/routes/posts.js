@@ -107,6 +107,15 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       SELECT id, :me, 'mention', ${NEW} FROM users
       WHERE is_active = 1 AND id != :me AND lower(username) IN (SELECT value FROM json_each(:names))
         AND id IS NOT (SELECT user_id FROM posts WHERE id = COALESCE(:reply, :quote))`, a]);
+    // ベルをつけてくれた人 (フォロー中の人だけ) に、新しい投稿を知らせる。返信は対象外。すでに通知した人には重ねて送らない
+    if (!replyTo) {
+      stmts.push([`INSERT INTO notifications (user_id, actor_id, type, post_id)
+        SELECT al.user_id, :me, 'post', ${NEW} FROM post_alerts al
+        JOIN follows f ON f.follower_id = al.user_id AND f.followee_id = :me
+        JOIN users u ON u.id = al.user_id AND u.is_active = 1
+        WHERE al.target_id = :me
+          AND al.user_id NOT IN (SELECT user_id FROM notifications WHERE actor_id = :me AND post_id = ${NEW})`, a]);
+    }
     stmts.push([`SELECT ${NEW} AS id`, a]);
     stmts.push([`SELECT user_id, type FROM notifications WHERE actor_id = :me AND post_id = ${NEW}`, a]);
     const results = await db.batch(stmts);

@@ -942,3 +942,57 @@ test('投稿画面から、本文をタイトルにしてスペースを始め�
   assert.match(r.location, /^\/spaces\/./);
   assert.match((await alice('/')).text, /夜のおしゃべり/);
 });
+
+test('投稿の通知(ベル): フォロー中の人にだけ付けられ、新しい投稿を通知する', async (t) => {
+  const { db, alice, bob, id, sent, forget } = await world(t);
+  const aliceId = await id('alice'); const bobId = await id('bob');
+  // フォローしていないと付けられない
+  let r = await bob('/u/alice/alerts', { method: 'POST', form: { on: '1' }, headers: FETCH });
+  assert.equal(r.status, 403);
+  await bob('/u/alice/follow', { method: 'POST', form: { on: '1' }, headers: FETCH });
+  assert.doesNotMatch((await bob('/u/alice')).text, /aria-pressed="true"[^>]*><svg[^>]*class="icon"[^>]*><path d="M6 16/);
+  r = await bob('/u/alice/alerts', { method: 'POST', form: { on: '1' }, headers: FETCH });
+  assert.deepEqual(JSON.parse(r.text), { on: true });
+
+  // 新しい投稿は通知され、返信は通知されない
+  await alice('/posts', { method: 'POST', form: { body: '新しい投稿です' } });
+  const n = await db.all("SELECT * FROM notifications WHERE user_id = ? AND type = 'post'", [bobId]);
+  assert.equal(n.length, 1);
+  assert.equal(n[0].actor_id, aliceId);
+  forget();
+  assert.match((await bob('/notifications')).text, /alice.*が投稿しました/s);
+  const postId = n[0].post_id;
+  await alice('/posts', { method: 'POST', form: { body: '返信です', reply_to: String(postId) } });
+  assert.equal((await db.get("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND type = 'post'", [bobId])).n, 1);
+
+  // メンションしたときは、メンションの通知だけ (二重に送らない)
+  await alice('/posts', { method: 'POST', form: { body: 'こんにちは @bob' } });
+  assert.equal((await db.get("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND type = 'post'", [bobId])).n, 1);
+
+  // フォローを外すと、通知もオフになる
+  await bob('/u/alice/follow', { method: 'POST', form: { on: '0' }, headers: FETCH });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM post_alerts')).n, 0);
+  await alice('/posts', { method: 'POST', form: { body: 'もう通知されない' } });
+  assert.equal((await db.get("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND type = 'post'", [bobId])).n, 1);
+});
+
+test('ヘッダー画像: 設定すると、プロフィールに出る。投稿を消しても残る', async (t) => {
+  const { db, alice, bob } = await world(t);
+  assert.doesNotMatch((await bob('/u/alice')).text, /<div class="banner"><img/);
+  await alice('/settings/header', { method: 'POST', form: { header: PNG } });
+  const row = await db.get("SELECT header_media_id h FROM users WHERE username = 'alice'");
+  assert.ok(row.h);
+  assert.match((await bob('/u/alice')).text, new RegExp(`<div class="banner"><img src="/media/${row.h}"`));
+  assert.equal((await bob(`/media/${row.h}`)).status, 200);
+  // 投稿を消して画像の掃除が走っても、ヘッダーは消えない
+  await alice('/posts', { method: 'POST', form: { body: 'x' } });
+  const post = await db.get("SELECT id FROM posts WHERE body = 'x'");
+  await alice(`/posts/${post.id}/delete`, { method: 'POST' });
+  assert.equal((await bob(`/media/${row.h}`)).status, 200);
+  // 差し替え・削除
+  await alice('/settings/header', { method: 'POST', form: { header: PNG } });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM media WHERE id = ?', [row.h])).n, 0);
+  await alice('/settings/header/delete', { method: 'POST' });
+  assert.equal((await db.get("SELECT header_media_id h FROM users WHERE username = 'alice'")).h, null);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM media')).n, 0);
+});

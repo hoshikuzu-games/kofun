@@ -13,7 +13,8 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     EXISTS (SELECT 1 FROM follow_requests WHERE requester_id = :me AND target_id = u.id) AS requested,
     EXISTS (SELECT 1 FROM blocks WHERE blocker_id = :me AND blocked_id = u.id) AS i_blocked,
     EXISTS (SELECT 1 FROM blocks WHERE blocker_id = u.id AND blocked_id = :me) AS blocked_me,
-    EXISTS (SELECT 1 FROM mutes WHERE muter_id = :me AND muted_id = u.id) AS i_muted`;
+    EXISTS (SELECT 1 FROM mutes WHERE muter_id = :me AND muted_id = u.id) AS i_muted,
+    EXISTS (SELECT 1 FROM post_alerts WHERE user_id = :me AND target_id = u.id) AS alerting`;
 
   const findUser = (req) => db.get(`SELECT ${USER_COLS},
       (SELECT COUNT(*) FROM follows f JOIN users x ON x.id = f.followee_id WHERE f.follower_id = u.id AND x.is_active = 1) AS following_count,
@@ -38,7 +39,9 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       </div></details>`;
     if (user.i_blocked) return `<form method="post" action="/u/${name}/block"><input type="hidden" name="on" value="0"><button class="secondary">ブロック解除</button></form>`;
     if (user.blocked_me) return '';
-    return `<a class="button secondary" href="/messages/${name}">メッセージ</a>${v.followButton(user, me)}${more}`;
+    const bell = user.following ? `<form method="post" action="/u/${name}/alerts" class="inline" data-toggle="alert">
+      <button class="button secondary bell${user.alerting ? ' on' : ''}" title="${user.alerting ? '投稿の通知をオフにする' : '投稿を通知する'}" aria-pressed="${user.alerting ? 'true' : 'false'}">${v.icon('bell')}</button></form>` : '';
+    return `<a class="button secondary" href="/messages/${name}">メッセージ</a>${bell}${v.followButton(user, me)}${more}`;
   };
 
   // プロフィールの下に出す、見られない理由
@@ -53,6 +56,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
 
   const profileHeader = (user, me) => `
     <section class="card profile">
+      <div class="banner">${user.header_media_id ? `<img src="/media/${user.header_media_id}" alt="">` : ''}</div>
       ${v.avatar(user, 'big')}
       <div class="grow">
         <div class="profile-top">
@@ -147,11 +151,25 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       await db.batch([
         ['DELETE FROM follows WHERE follower_id = :me AND followee_id = :id', args],
         ['DELETE FROM follow_requests WHERE requester_id = :me AND target_id = :id', args],
+        ['DELETE FROM post_alerts WHERE user_id = :me AND target_id = :id', args],
         ["DELETE FROM notifications WHERE actor_id = :me AND type IN ('follow', 'follow_request') AND is_read = 0 AND user_id = :id", args],
       ]);
     }
     if (notified) push.toUsers([t.id], messageFor(notified, req.me));
     respondToggle(req, res, on && t.is_private ? { on, requested: true } : { on }, `/u/${t.username}`);
+  });
+
+  // 投稿の通知 (ベル)。フォローしている人にだけ付けられる
+  app.post('/u/:username/alerts', async (req, res) => {
+    const t = await targetOf(req);
+    if (!t) return notFound(req, res, 'ユーザー');
+    if (!t.following) return res.status(403).json({ on: false, error: 'not-following' });
+    const args = { me: req.me.id, id: t.id };
+    const on = wantOn(req, await db.get('SELECT 1 FROM post_alerts WHERE user_id = :me AND target_id = :id', args));
+    if (on) await db.run('INSERT OR IGNORE INTO post_alerts (user_id, target_id) VALUES (:me, :id)', args);
+    else await db.run('DELETE FROM post_alerts WHERE user_id = :me AND target_id = :id', args);
+    flash(res, 'ok', on ? `@${t.username} の投稿を通知します。` : `@${t.username} の投稿通知をオフにしました。`);
+    respondToggle(req, res, { on }, `/u/${t.username}`);
   });
 
   // ブロック: お互いの投稿が見えなくなり、フォローも外れる。ミュート: 自分にだけ見えなくなる (相手には分からない)
@@ -165,6 +183,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         ['INSERT OR IGNORE INTO blocks (blocker_id, blocked_id) VALUES (:me, :id)', args],
         ['DELETE FROM follows WHERE (follower_id = :me AND followee_id = :id) OR (follower_id = :id AND followee_id = :me)', args],
         ['DELETE FROM follow_requests WHERE (requester_id = :me AND target_id = :id) OR (requester_id = :id AND target_id = :me)', args],
+        ['DELETE FROM post_alerts WHERE (user_id = :me AND target_id = :id) OR (user_id = :id AND target_id = :me)', args],
         ["DELETE FROM notifications WHERE type IN ('follow_request', 'follow_accepted') AND ((actor_id = :me AND user_id = :id) OR (actor_id = :id AND user_id = :me))", args],
       ]);
     } else {
@@ -286,6 +305,16 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         ${me.avatar_media_id ? '<form method="post" action="/settings/avatar/delete" data-confirm="アイコンを削除しますか？"><button class="link danger">アイコンを削除</button></form>' : ''}
       </section>
       <section class="card narrow">
+        <h1>ヘッダー画像</h1>
+        <form method="post" action="/settings/header" class="stack" data-header-form>
+          <div class="banner preview" data-header-preview>${me.header_media_id ? `<img src="/media/${me.header_media_id}" alt="">` : ''}</div>
+          <input type="hidden" name="header" data-header-value>
+          <label class="button secondary">画像を選ぶ<input type="file" accept="image/*" data-header-input hidden></label>
+          <button data-header-save hidden>この画像にする</button>
+        </form>
+        ${me.header_media_id ? '<form method="post" action="/settings/header/delete" data-confirm="ヘッダー画像を削除しますか？"><button class="link danger">ヘッダー画像を削除</button></form>' : ''}
+      </section>
+      <section class="card narrow">
         <h1>プロフィール</h1>
         <form method="post" action="/settings/profile" class="stack">
           <label>表示名<input name="display_name" maxlength="40" required value="${v.esc(me.display_name)}"></label>
@@ -340,6 +369,30 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     if (!img) { flash(res, 'error', '画像を読み込めませんでした。'); return res.redirect('/settings'); }
     await replaceAvatar(req.me.id, req.me.avatar_media_id, img);
     flash(res, 'ok', 'アイコンを変更しました。');
+    res.redirect('/settings');
+  });
+
+  const replaceHeader = async (userId, oldMediaId, img) => {
+    const stmts = [];
+    if (img) {
+      stmts.push(['INSERT INTO media (user_id, mime, data) VALUES (?, ?, ?)', [userId, img.mime, img.data]]);
+      stmts.push(['UPDATE users SET header_media_id = last_insert_rowid() WHERE id = ?', [userId]]);
+    } else {
+      stmts.push(['UPDATE users SET header_media_id = NULL WHERE id = ?', [userId]]);
+    }
+    if (oldMediaId) stmts.push(['DELETE FROM media WHERE id = ?', [oldMediaId]]);
+    await db.batch(stmts);
+  };
+  app.post('/settings/header', async (req, res) => {
+    const img = decodeImage(req.body.header);
+    if (!img) { flash(res, 'error', '画像を読み込めませんでした。'); return res.redirect('/settings'); }
+    await replaceHeader(req.me.id, req.me.header_media_id, img);
+    flash(res, 'ok', 'ヘッダー画像を変更しました。');
+    res.redirect('/settings');
+  });
+  app.post('/settings/header/delete', async (req, res) => {
+    await replaceHeader(req.me.id, req.me.header_media_id, null);
+    flash(res, 'ok', 'ヘッダー画像を削除しました。');
     res.redirect('/settings');
   });
 

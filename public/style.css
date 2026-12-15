@@ -462,3 +462,17 @@ html.navigating main { opacity: .6; transition: opacity .2s .12s; }
 .poll-edit-row select { width: auto; }
 .poll-edit-row .link { color: var(--accent); padding: 0; }
 .compose-head { margin-bottom: 12px; }
+
+/* ヘッダー画像 */
+.crop-ring.rect { border-radius: 0; border-width: 1px; }
+.profile { flex-wrap: wrap; }
+.profile .banner { flex: 0 0 calc(100% + 32px); margin: -16px -16px 0; }
+.banner { aspect-ratio: 3 / 1; background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 40%, var(--card))); overflow: hidden; border-radius: 12px 12px 0 0; }
+.banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.banner.preview { border-radius: 10px; }
+.profile .avatar.big { margin-top: -36px; border: 3px solid var(--card); }
+.profile .grow { flex: 1 1 200px; }
+/* ベル (投稿の通知) */
+.button.bell { padding: 8px 10px; display: inline-flex; }
+.button.bell .icon { width: 20px; height: 20px; }
+.button.bell.on { background: var(--accent); color: var(--accent-ink); }
