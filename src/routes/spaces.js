@@ -40,10 +40,10 @@ module.exports = (app, { db, v, flash, render, notFound, spaces, push }) => {
   app.get('/spaces/ice', (req, res) => res.json(ICE()));
 
   app.post('/spaces', async (req, res) => {
-    const title = String(req.body.title || '').trim().slice(0, 60);
+    const title = String(req.body.title || req.body.body || '').trim().split('\n')[0].slice(0, 60); // 投稿画面からは本文がタイトルになる
     const mine = spaces.byHost(req.me.id);
     if (mine) return res.redirect(`/spaces/${mine.id}`);
-    if (!title) { flash(res, 'error', 'タイトルを入力してください。'); return res.redirect('/spaces'); }
+    if (!title) { flash(res, 'error', 'タイトルを入力してください。'); return res.redirect(req.body.from === 'compose' ? '/compose' : '/spaces'); }
     const s = spaces.create(req.me, title);
     // フォロワーに通知
     const followers = await db.all(`SELECT f.follower_id AS id FROM follows f JOIN users u ON u.id = f.follower_id

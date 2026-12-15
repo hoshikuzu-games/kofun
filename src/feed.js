@@ -3,6 +3,14 @@ const { canSee } = require('./visibility');
 
 const PAGE_SIZE = 30;
 
+// 投票の内容 (選択肢・票数・自分の票・締め切り) を JSON で1列にまとめる。p = 表示する投稿
+const POLL_JSON = `(SELECT json_object('ends', pl.ends_at,
+    'mine', (SELECT option_id FROM poll_votes WHERE post_id = p.id AND user_id = :me),
+    'opts', (SELECT json_group_array(json_object('id', x.id, 'label', x.label, 'n', x.n)) FROM
+      (SELECT o.id, o.label, (SELECT COUNT(*) FROM poll_votes v WHERE v.option_id = o.id) AS n
+       FROM poll_options o WHERE o.post_id = p.id ORDER BY o.position) x))
+  FROM polls pl WHERE pl.post_id = p.id)`;
+
 // f = タイムラインに並ぶ行 (投稿 or リポスト)、p = 表示する投稿 (リポストなら元の投稿)
 // orderBy を指定すると並び順を差し替えられる (話題の投稿など)
 function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limit = '', orderBy = '', mute = true } = {}) {
@@ -25,7 +33,8 @@ function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limi
     EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = :me) AS liked,
     EXISTS (SELECT 1 FROM posts r WHERE r.repost_of = p.id AND r.user_id = :me) AS reposted,
     EXISTS (SELECT 1 FROM bookmarks b WHERE b.post_id = p.id AND b.user_id = :me) AS bookmarked,
-    (SELECT group_concat(media_id) FROM (SELECT media_id FROM post_media WHERE post_id = p.id ORDER BY position)) AS media_ids
+    (SELECT group_concat(media_id) FROM (SELECT media_id FROM post_media WHERE post_id = p.id ORDER BY position)) AS media_ids,
+    ${POLL_JSON} AS poll_json
   FROM posts f
   JOIN users fu ON fu.id = f.user_id
   JOIN posts p ON p.id = COALESCE(f.repost_of, f.id)
@@ -95,6 +104,9 @@ async function deletePostTree(db, postId) {
     [`${tree} DELETE FROM bookmarks WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM notifications WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM post_media WHERE post_id IN ${inTree}`, a],
+    [`${tree} DELETE FROM poll_votes WHERE post_id IN ${inTree}`, a],
+    [`${tree} DELETE FROM poll_options WHERE post_id IN ${inTree}`, a],
+    [`${tree} DELETE FROM polls WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM post_tags WHERE post_id IN ${inTree}`, a],
     [`${tree} UPDATE posts SET quote_of = NULL, quote_gone = 1 WHERE quote_of IN ${inTree} AND id NOT IN ${inTree}`, a],
     [`${tree} DELETE FROM posts WHERE id IN ${inTree}`, a],
@@ -103,4 +115,4 @@ async function deletePostTree(db, postId) {
   ]);
 }
 
-module.exports = { PAGE_SIZE, feedSql, page, getPost, getReplies, notify, unnotify, mentionedNames, deletePostTree };
+module.exports = { POLL_JSON, PAGE_SIZE, feedSql, page, getPost, getReplies, notify, unnotify, mentionedNames, deletePostTree };

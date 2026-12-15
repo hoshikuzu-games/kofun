@@ -64,6 +64,14 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       flash(res, 'error', '投稿は 500 文字までです (文字か画像のどちらかが必要です)。');
       return res.redirect(back);
     }
+    // 投票 (新しい投稿だけ。2〜4個の選択肢)
+    const options = [].concat(req.body.poll_opt || []).map((o) => String(o).trim().slice(0, 25)).filter(Boolean).slice(0, 4);
+    const hours = [1, 24, 72, 168].includes(Number(req.body.poll_hours)) ? Number(req.body.poll_hours) : 24;
+    const hasPoll = options.length > 0 && !replyTo && !quoteOf;
+    if (hasPoll && (options.length < 2 || !body || images.length)) {
+      flash(res, 'error', options.length < 2 ? '投票の選択肢は 2 つ以上必要です。' : !body ? '投票には質問の文章が必要です。' : '投票と画像は同時に付けられません。');
+      return res.redirect(back);
+    }
     const VIS = canSee('posts.user_id', { mute: false });
     if (replyTo && !(await db.get(`SELECT 1 FROM posts WHERE id = :id AND repost_of IS NULL AND ${VIS}`, { me: req.me.id, id: replyTo }))) {
       return notFound(req, res, '返信先の投稿');
@@ -83,6 +91,10 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       stmts.push(['INSERT INTO media (user_id, mime, data) VALUES (:me, :mime, :data)', { me: a.me, mime: img.mime, data: img.data }]);
       stmts.push([`INSERT INTO post_media (post_id, media_id, position) VALUES (${NEW}, last_insert_rowid(), :i)`, { me: a.me, i }]);
     });
+    if (hasPoll) {
+      stmts.push([`INSERT INTO polls (post_id, ends_at) VALUES (${NEW}, :ends)`, { me: a.me, ends: a.sec + hours * 3600 }]);
+      options.forEach((label, i) => stmts.push([`INSERT INTO poll_options (post_id, position, label) VALUES (${NEW}, :i, :label)`, { me: a.me, i, label }]));
+    }
     for (const tag of extractTags(body)) {
       stmts.push([`INSERT OR IGNORE INTO post_tags (post_id, tag) VALUES (${NEW}, :tag)`, { me: a.me, tag }]);
     }
@@ -121,9 +133,26 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       <section class="timeline">${replies.map((r) => v.postCard(r, req.me)).join('') || '<p class="empty">返信はまだありません。</p>'}</section>`);
   });
 
+  // 投票する。1人1票・自分の投稿には投票できない・締め切り後は不可
+  app.post('/posts/:id/vote', async (req, res) => {
+    const id = Number.parseInt(req.params.id, 10);
+    const post = await feed.getPost(db, id, req.me.id);
+    if (!post || !post.poll_json) return notFound(req, res, '投票');
+    const poll = JSON.parse(post.poll_json);
+    const option = Number.parseInt(req.body.option, 10);
+    if (poll.ends > Math.floor(Date.now() / 1000) && post.user_id !== req.me.id && !poll.mine && poll.opts.some((o) => o.id === option)) {
+      await db.run('INSERT OR IGNORE INTO poll_votes (post_id, user_id, option_id) VALUES (?, ?, ?)', [id, req.me.id, option]);
+    }
+    if (req.get('x-requested-with') === 'fetch') {
+      const fresh = await feed.getPost(db, id, req.me.id);
+      return res.json({ html: v.pollBlock(fresh, req.me) });
+    }
+    res.redirect(`/posts/${id}`);
+  });
+
   // 投稿画面 (ホームとは別のページ)
   app.get('/compose', (req, res) => {
-    render(req, res, '投稿', `<h1>投稿する</h1>${v.composer({ standalone: true })}`);
+    render(req, res, '投稿', `<div class="compose-head"><h1>投稿する</h1><button type="button" class="secondary" data-drafts>下書き</button></div>${v.composer({ standalone: true, uid: req.me.id })}`);
   });
 
   // 引用投稿の作成画面

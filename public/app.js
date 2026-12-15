@@ -116,6 +116,141 @@
   }
 
   // ページを開くたびに (ページ移動のあとも) 組み立て直す部分
+
+  // ---- 投稿画面の追加機能: 投票・スペース・下書き ----
+  function initCompose(form, textarea, previews) {
+    const pollBox = form.querySelector('[data-poll-edit]');
+    const pollOpts = [...pollBox.querySelectorAll('input[name=poll_opt]')];
+    const hours = pollBox.querySelector('[name=poll_hours]');
+    const note = form.querySelector('[data-space-note]');
+    const submit = form.querySelector('[data-submit]');
+    const submitLabel = submit.textContent;
+    const attach = form.querySelector('.attach');
+    const pollBtn = form.querySelector('[data-poll-toggle]');
+    const spaceBtn = form.querySelector('[data-space-toggle]');
+    const KEY = `kofun:drafts:${form.dataset.uid}`;
+    const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { list: [] }; } catch { return { list: [] }; } };
+    const store = (d) => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* 容量いっぱいなど */ } };
+
+    const setPoll = (on) => {
+      pollBox.hidden = !on;
+      pollBtn.classList.toggle('on', on);
+      for (const i of pollOpts) i.disabled = !on; // 閉じている間は送らない
+      attach.hidden = on; // 投票と画像は同時に付けられない
+      if (on) pollOpts[0].focus();
+    };
+    const setSpace = (on) => {
+      form.classList.toggle('mode-space', on);
+      note.hidden = !on;
+      spaceBtn.classList.toggle('on', on);
+      if (on) setPoll(false);
+      pollBtn.hidden = on; attach.hidden = on || !pollBox.hidden;
+      submit.textContent = on ? 'スペースを始める' : submitLabel;
+      if (on) submit.setAttribute('formaction', '/spaces'); else submit.removeAttribute('formaction');
+      textarea.placeholder = on ? 'スペースのタイトル' : 'いまどうしてる？';
+      textarea.maxLength = on ? 60 : 500;
+      textarea.focus();
+    };
+    const showOpts = (n) => pollOpts.forEach((o, i) => { o.hidden = i >= Math.max(2, n); });
+    const addBtn = form.querySelector('[data-poll-add]');
+    addBtn.addEventListener('click', () => {
+      const next = pollOpts.find((o) => o.hidden);
+      if (next) { next.hidden = false; next.focus(); }
+      addBtn.hidden = !pollOpts.some((o) => o.hidden);
+    });
+    pollBtn.addEventListener('click', () => setPoll(pollBox.hidden));
+    spaceBtn.addEventListener('click', () => setSpace(!form.classList.contains('mode-space')));
+    setPoll(false);
+
+    // 今の内容 (本文と投票)
+    const current = () => ({
+      text: textarea.value,
+      poll: !pollBox.hidden,
+      opts: pollOpts.map((o) => o.value),
+      hours: hours.value,
+    });
+    const isEmpty = (c) => !c.text.trim() && !(c.poll && c.opts.some((o) => o.trim()));
+    const apply = (c) => {
+      textarea.value = c.text || '';
+      textarea.dispatchEvent(new Event('input'));
+      const opts = c.opts || [];
+      pollOpts.forEach((o, i) => { o.value = opts[i] || ''; });
+      showOpts(opts.filter((o) => o).length);
+      addBtn.hidden = !pollOpts.some((o) => o.hidden);
+      if (c.hours) hours.value = c.hours;
+      setPoll(!!c.poll);
+    };
+    showOpts(2);
+
+    // 自動保存: 閉じても、次に開いたとき続きから書ける。投稿に成功したら消える
+    const d0 = load();
+    if (d0.cur) {
+      if (!d0.cur.sent || document.querySelector('.flash.error')) apply(d0.cur); // 失敗して戻ってきたときは復元
+      else { delete d0.cur; store(d0); }
+    }
+    let timer;
+    const autosave = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const d = load(); const c = current();
+        if (isEmpty(c)) delete d.cur; else d.cur = c;
+        store(d);
+      }, 300);
+    };
+    form.addEventListener('input', autosave);
+    form.addEventListener('submit', () => { clearTimeout(timer); const d = load(); d.cur = { ...current(), sent: true }; store(d); });
+
+    // 下書き一覧
+    document.querySelector('[data-drafts]')?.addEventListener('click', () => {
+      const wrap = document.createElement('div');
+      wrap.className = 'crop-back';
+      wrap.innerHTML = '<div class="crop drafts" role="dialog" aria-label="下書き"><p class="crop-title">下書き</p><button type="button" data-save>いまの内容を下書きに保存</button><ul class="draft-list"></ul><p class="hint">この端末のブラウザに保存されます (画像は保存されません)。</p><div class="crop-actions"><button type="button" class="secondary" data-close>閉じる</button></div></div>';
+      const ul = wrap.querySelector('.draft-list');
+      const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+      const onKey = (e) => { if (e.key === 'Escape') close(); };
+      document.addEventListener('keydown', onKey);
+      const render = () => {
+        const d = load();
+        wrap.querySelector('[data-save]').disabled = isEmpty(current());
+        ul.innerHTML = '';
+        if (!d.list.length) { ul.innerHTML = '<li class="hint">保存した下書きはありません。</li>'; return; }
+        for (const item of d.list) {
+          const li = document.createElement('li');
+          const open = document.createElement('button');
+          open.type = 'button'; open.className = 'draft-item';
+          const t = (item.text || '').trim() || '(投票のみ)';
+          open.textContent = t.length > 40 ? `${t.slice(0, 40)}…` : t;
+          const when = document.createElement('span');
+          when.className = 'hint'; when.textContent = new Date(item.at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+          open.append(when);
+          open.addEventListener('click', () => {
+            if (!isEmpty(current()) && !confirm('いま書いている内容は消えます。この下書きを開きますか？')) return;
+            apply(item); // 開いた下書きは一覧から外す (また保存すれば戻せる)
+            const dd = load(); dd.list = dd.list.filter((x) => x.id !== item.id); store(dd); autosave();
+            close();
+          });
+          const del = document.createElement('button');
+          del.type = 'button'; del.className = 'draft-del'; del.title = '削除'; del.textContent = '×';
+          del.addEventListener('click', () => { const dd = load(); dd.list = dd.list.filter((x) => x.id !== item.id); store(dd); render(); });
+          li.append(open, del); ul.append(li);
+        }
+      };
+      wrap.querySelector('[data-save]').addEventListener('click', () => {
+        const c = current(); if (isEmpty(c)) return;
+        const d = load();
+        d.list.unshift({ ...c, id: Date.now(), at: Date.now() });
+        d.list = d.list.slice(0, 20);
+        delete d.cur; store(d);
+        apply({ text: '', opts: [], poll: false });
+        render();
+      });
+      wrap.querySelector('[data-close]').addEventListener('click', close);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) close(); });
+      document.body.appendChild(wrap);
+      render();
+    });
+  }
+
   const initComposers = () => {
   for (const form of document.querySelectorAll('[data-composer]')) {
     const textarea = form.querySelector('textarea');
@@ -208,6 +343,8 @@
       }
     });
 
+    if (form.querySelector('[data-poll-toggle]')) initCompose(form, textarea, previews);
+
     form.addEventListener('submit', (e) => {
       if (!textarea.value.trim() && !previews?.children.length) { e.preventDefault(); textarea.focus(); return; }
       button.disabled = true; // 二重投稿を防ぐ
@@ -274,6 +411,28 @@
     } catch {
       if (pending.get(button) === seq) setState(kind, button, wasOn, oldCount);
     }
+  });
+
+  // 投票: 押した選択肢を送り、その場で結果の表示に入れ替える
+  document.addEventListener('submit', async (e) => {
+    const form = e.target;
+    if (!form.matches?.('form[data-vote]')) return;
+    e.preventDefault();
+    const btn = e.submitter;
+    const box = form.closest('.poll');
+    if (!btn || box.classList.contains('busy')) return;
+    box.classList.add('busy');
+    try {
+      const res = await fetch(form.action, {
+        method: 'POST',
+        headers: { 'x-requested-with': 'fetch', 'content-type': 'application/x-www-form-urlencoded' },
+        body: `option=${encodeURIComponent(btn.value)}`,
+      });
+      if (!res.ok) throw new Error(res.status);
+      const data = await res.json();
+      forgetPages();
+      box.outerHTML = data.html;
+    } catch { box.classList.remove('busy'); alert('投票できませんでした。もう一度お試しください'); }
   });
 
   // リポスト・引用メニュー: カードの枠で切れないよう、開いたときに画面上の位置へ固定する

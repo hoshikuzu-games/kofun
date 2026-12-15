@@ -102,6 +102,7 @@ const ICON_PATHS = {
   repost: '<path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
   heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>',
+  poll: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
 };
 const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
@@ -185,17 +186,28 @@ function tabs(items, active) {
     `<a href="${esc(href)}" class="${key === active ? 'active' : ''}">${esc(label)}</a>`).join('')}</div>`;
 }
 
-function composer({ replyTo, quoteOf, standalone, placeholder = 'いまどうしてる？' } = {}) {
-  return `<form method="post" action="/posts" class="composer" data-composer>
+function composer({ replyTo, quoteOf, standalone, uid, placeholder = 'いまどうしてる？' } = {}) {
+  return `<form method="post" action="/posts" class="composer" data-composer${standalone ? ` data-uid="${Number(uid)}"` : ''}>
     ${standalone ? '<input type="hidden" name="from" value="compose">' : ''}
     ${quoteOf ? `<input type="hidden" name="quote_of" value="${Number(quoteOf)}">` : ''}
     ${replyTo ? `<input type="hidden" name="reply_to" value="${Number(replyTo)}">` : ''}
     <textarea name="body" maxlength="500" placeholder="${esc(placeholder)}" rows="3" data-counter${standalone ? ' autofocus' : ''}></textarea>
     <div class="previews" data-previews></div>
+    ${standalone ? `<div class="poll-edit" data-poll-edit hidden>
+      <input name="poll_opt" maxlength="25" placeholder="選択肢 1">
+      <input name="poll_opt" maxlength="25" placeholder="選択肢 2">
+      <input name="poll_opt" maxlength="25" placeholder="選択肢 3 (任意)" hidden>
+      <input name="poll_opt" maxlength="25" placeholder="選択肢 4 (任意)" hidden>
+      <div class="poll-edit-row"><button type="button" class="link" data-poll-add>選択肢を追加</button>
+        <label>期間 <select name="poll_hours"><option value="1">1時間</option><option value="24" selected>1日</option><option value="72">3日</option><option value="168">7日</option></select></label></div>
+    </div>
+    <p class="hint space-note" data-space-note hidden>入力した文字がスペースのタイトルになります。フォロワーに通知されます。</p>` : ''}
     <div class="row">
       <label class="attach" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
+      ${standalone ? `<button type="button" class="tool" title="投票" data-poll-toggle>${icon('poll')}</button>
+      <button type="button" class="tool" title="スペース" data-space-toggle>${icon('mic')}</button>` : ''}
       <span class="hint" data-count>0 / 500</span>
-      <button>${replyTo ? '返信' : quoteOf ? '引用' : '投稿'}</button>
+      <button data-submit>${replyTo ? '返信' : quoteOf ? '引用' : '投稿'}</button>
     </div>
   </form>`;
 }
@@ -223,6 +235,31 @@ function quoteEmbed(p) {
   </a>`;
 }
 
+// 投票。投票前は選択肢のボタン、投票後・終了後・自分の投稿は結果の棒グラフ
+function pollBlock(p, me) {
+  if (!p.poll_json) return '';
+  const poll = JSON.parse(p.poll_json);
+  const now = Math.floor(Date.now() / 1000);
+  const ended = poll.ends <= now;
+  const total = poll.opts.reduce((a, o) => a + o.n, 0);
+  const mine = p.user_id === me?.id;
+  let rows;
+  if (!ended && !mine && !poll.mine) {
+    rows = `<form method="post" action="/posts/${p.id}/vote" data-vote>${poll.opts.map((o) =>
+      `<button class="poll-opt" name="option" value="${o.id}">${esc(o.label)}</button>`).join('')}</form>`;
+  } else {
+    const top = Math.max(...poll.opts.map((o) => o.n));
+    rows = poll.opts.map((o) => {
+      const pct = total ? Math.round((o.n / total) * 100) : 0;
+      return `<div class="poll-row${o.id === poll.mine ? ' mine' : ''}${ended && o.n === top && top > 0 ? ' win' : ''}">
+        <span class="bar" style="width:${pct}%"></span><span class="lbl">${esc(o.label)}${o.id === poll.mine ? ' ✓' : ''}</span><span class="pct">${pct}%</span></div>`;
+    }).join('');
+  }
+  const left = poll.ends - now;
+  const when = ended ? '終了' : left >= 86400 ? `残り${Math.floor(left / 86400)}日` : left >= 3600 ? `残り${Math.floor(left / 3600)}時間` : `残り${Math.max(1, Math.ceil(left / 60))}分`;
+  return `<div class="poll" data-poll="${p.id}">${rows}<p class="hint">${total}票 ・ ${when}</p></div>`;
+}
+
 function postCard(p, me, { linkThread = true } = {}) {
   const canDelete = me && (me.id === p.user_id || me.is_admin);
   const num = (x) => `<span class="num">${x || ''}</span>`;
@@ -239,6 +276,7 @@ function postCard(p, me, { linkThread = true } = {}) {
       ${p.reply_to && p.parent_username ? `<div class="reply-to">↪ <a href="/posts/${p.reply_to}">@${esc(p.parent_username)} への返信</a></div>` : ''}
       ${p.body ? `<div class="body">${renderBody(p.body)}</div>` : ''}
       ${mediaGrid(p.media_ids)}
+      ${pollBlock(p, me)}
       ${quoteEmbed(p)}
       <div class="actions">
         <a href="/posts/${p.id}" class="act act-reply" title="返信">${icon('reply')}${num(p.reply_count)}</a>
@@ -289,6 +327,6 @@ function userList(users, me, empty = 'まだいません。') {
 }
 
 module.exports = {
-  ASSET_VERSION, SITE_NAME, esc, renderBody, layout, tabs, composer, postCard, quoteEmbed, icon, postList, userList, followButton,
+  ASSET_VERSION, SITE_NAME, esc, renderBody, pollBlock, layout, tabs, composer, postCard, quoteEmbed, icon, postList, userList, followButton,
   avatar, avatarLink, check, lockBadge, formatTime, formatDate,
 };

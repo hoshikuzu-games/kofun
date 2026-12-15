@@ -140,6 +140,26 @@ const SCHEMA = `
     PRIMARY KEY (post_id, tag)
   );
   CREATE INDEX IF NOT EXISTS post_tags_tag ON post_tags(tag, post_id);
+
+  -- 投票: 投稿に 2〜4 個の選択肢をつけられる
+  CREATE TABLE IF NOT EXISTS polls (
+    post_id INTEGER PRIMARY KEY REFERENCES posts(id),
+    ends_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS poll_options (
+    id INTEGER PRIMARY KEY,
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    position INTEGER NOT NULL,
+    label TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS poll_options_post ON poll_options(post_id, position);
+  CREATE TABLE IF NOT EXISTS poll_votes (
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    option_id INTEGER NOT NULL REFERENCES poll_options(id),
+    PRIMARY KEY (post_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS poll_votes_option ON poll_votes(option_id);
 `;
 
 // 既存のデータベースに後から足した列 (無ければ追加する)

@@ -886,3 +886,59 @@ test('アカウントは5つまで作れて、パスワードなしで切り替�
   assert.equal((await direct('/login', { method: 'POST', form: { username: 'alice_sub', password: 'password1' } })).location, '/');
   assert.match((await direct('/')).text, /menu-me[^]*?@alice_sub/);
 });
+
+test('投票: 1人1票、結果は投票後に見える、自分には投票できない、締め切り後は不可', async (t) => {
+  const { db, base, alice, bob, admin } = await world(t);
+  const poll = (opts, extra = {}) => new URLSearchParams([...opts.map((o) => ['poll_opt', o]), ...Object.entries(extra)]);
+  const mk = (body, params) => alice('/posts', { method: 'POST', raw: new URLSearchParams([['body', body], ...params]).toString(), headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+
+  // 選択肢が1つだけ・画像つきは作れない
+  await mk('一つだけ', [['poll_opt', 'a']]);
+  assert.equal(await db.get("SELECT 1 x FROM posts WHERE body = '一つだけ'"), undefined);
+  await mk('画像つき', [['poll_opt', 'a'], ['poll_opt', 'b'], ['images', PNG]]);
+  assert.equal(await db.get("SELECT 1 x FROM posts WHERE body = '画像つき'"), undefined);
+
+  await mk('どっち？', [['poll_opt', 'パン'], ['poll_opt', 'ごはん'], ['poll_opt', ''], ['poll_hours', '24']]);
+  const post = await db.get("SELECT id FROM posts WHERE body = 'どっち？'");
+  assert.equal((await db.all('SELECT label FROM poll_options WHERE post_id = ?', [post.id])).length, 2);
+  const opts = await db.all('SELECT id, label FROM poll_options WHERE post_id = ? ORDER BY position', [post.id]);
+
+  // 投稿者本人は、投票ボタンではなく結果が見える。本人は投票できない
+  assert.match((await alice('/')).text, /0票/);
+  await alice(`/posts/${post.id}/vote`, { method: 'POST', form: { option: String(opts[0].id) } });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM poll_votes')).n, 0);
+
+  // bob: 投票前はボタン、投票後は結果
+  assert.match((await bob(`/posts/${post.id}`)).text, /data-vote/);
+  let r = await bob(`/posts/${post.id}/vote`, { method: 'POST', form: { option: String(opts[1].id) }, headers: FETCH });
+  assert.match(JSON.parse(r.text).html, /100%/);
+  assert.doesNotMatch((await bob(`/posts/${post.id}`)).text, /data-vote/);
+  // 2回目は無視される
+  await bob(`/posts/${post.id}/vote`, { method: 'POST', form: { option: String(opts[0].id) } });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM poll_votes')).n, 1);
+  // 他の投稿の選択肢は使えない
+  await admin(`/posts/${post.id}/vote`, { method: 'POST', form: { option: '99999' } });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM poll_votes')).n, 1);
+
+  // 締め切り後は投票できず、結果が出る
+  await db.run('UPDATE polls SET ends_at = 1 WHERE post_id = ?', [post.id]);
+  await admin(`/posts/${post.id}/vote`, { method: 'POST', form: { option: String(opts[0].id) } });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM poll_votes')).n, 1);
+  assert.match((await admin(`/posts/${post.id}`)).text, /1票 ・ 終了/);
+
+  // 削除すると投票も消える
+  await alice(`/posts/${post.id}/delete`, { method: 'POST' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM poll_options')).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM poll_votes')).n, 0);
+});
+
+test('投稿画面から、本文をタイトルにしてスペースを始められる', async (t) => {
+  const { alice } = await world(t);
+  const page = (await alice('/compose')).text;
+  assert.match(page, /data-poll-toggle/);
+  assert.match(page, /data-space-toggle/);
+  assert.match(page, /data-drafts/);
+  const r = await alice('/spaces', { method: 'POST', form: { body: '夜のおしゃべり\n二行目', from: 'compose' } });
+  assert.match(r.location, /^\/spaces\/./);
+  assert.match((await alice('/')).text, /夜のおしゃべり/);
+});
