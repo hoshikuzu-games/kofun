@@ -61,12 +61,17 @@ function avatarLink(user, cls = '') {
   return `<a href="/u/${esc(user.username)}" class="avatar-link" aria-label="${esc(user.display_name || user.username)}のプロフィール">${avatar(user, cls)}</a>`;
 }
 
+// 鍵アカウントの目印
+function lockBadge(user) {
+  return user?.is_private ? `<span class="lock" title="非公開アカウント">${icon('lock')}</span>` : '';
+}
+
 function avatar(user, cls = '') {
   if (user.avatar_media_id) {
     return `<img class="avatar ${cls}" src="/media/${Number(user.avatar_media_id)}" alt="" loading="lazy">`;
   }
   // アイコン未設定の人は共通の初期アイコン
-  return `<img class="avatar ${cls}" src="/default-avatar.jpg" alt="" loading="lazy">`;
+  return `<img class="avatar ${cls}" src="/default-avatar.png" alt="" loading="lazy">`;
 }
 
 // 線画アイコン (24x24)
@@ -83,6 +88,9 @@ const ICON_PATHS = {
   newyear: '<path d="M6 20V11M12 20V4.5M18 20V11M4.5 12.5l3-3M10.5 6l3-3M16.5 12.5l3-3M5 16h2M11 12.5h2M17 16h2M3 21.5h18"/>',
   at: '<circle cx="12" cy="12" r="4"/><path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1"/>',
   follow: '<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6"/>',
+  more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  block: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
@@ -111,6 +119,7 @@ function layout({ title, me, body, flash, counts = {}, path = '' }) {
             <a href="/u/${esc(me.username)}" class="menu-me">${avatar(me, 'big')}
               <b>${esc(me.display_name)}${check(me)}</b><span class="handle">@${esc(me.username)}</span></a>
             ${item(`/u/${esc(me.username)}`, 'user', 'プロフィール')}
+            ${me.is_private || me.pending_requests ? item('/follow-requests', 'follow', `フォローリクエスト${me.pending_requests ? ` (${me.pending_requests})` : ''}`) : ''}
             ${item('/spaces', 'mic', 'スペース')}
             ${item('/bookmarks', 'bookmark', 'ブックマーク')}
             ${item('/members', 'users', 'メンバー')}
@@ -207,7 +216,7 @@ function postCard(p, me, { linkThread = true } = {}) {
     ${avatarLink(p)}
     <div class="post-main">
       <div class="post-head">
-        <a href="/u/${esc(p.username)}" class="name">${esc(p.display_name)}${check(p)}</a>
+        <a href="/u/${esc(p.username)}" class="name">${esc(p.display_name)}${check(p)}${lockBadge(p)}</a>
         <span class="handle">@${esc(p.username)}</span>
         <a href="/posts/${p.id}" class="time" title="${formatDate(p.created_at)}">${formatTime(p.created_at)}</a>
       </div>
@@ -247,8 +256,10 @@ function postList(posts, me, moreHref, empty = 'まだ投稿がありません�
 
 function followButton(user, me) {
   if (!me || user.id === me.id) return '';
+  const on = user.following || user.requested;
+  const label = user.following ? 'フォロー中' : user.requested ? 'リクエスト済み' : user.is_private ? 'フォローをリクエスト' : 'フォロー';
   return `<form method="post" action="/u/${esc(user.username)}/follow" class="inline" data-toggle="follow">
-    <button class="${user.following ? 'secondary' : ''}">${user.following ? 'フォロー中' : 'フォロー'}</button></form>`;
+    <button class="${on ? 'secondary' : ''}"${user.is_private ? ' data-private="1"' : ''}>${label}</button></form>`;
 }
 
 // メンバー一覧・フォロー一覧・いいねした人 などで使う
@@ -263,5 +274,5 @@ function userList(users, me, empty = 'まだいません。') {
 
 module.exports = {
   ASSET_VERSION, SITE_NAME, esc, renderBody, layout, tabs, composer, postCard, quoteEmbed, icon, postList, userList, followButton,
-  avatar, avatarLink, check, formatTime, formatDate,
+  avatar, avatarLink, check, lockBadge, formatTime, formatDate,
 };

@@ -145,7 +145,8 @@
     button.setAttribute('aria-pressed', on ? 'true' : 'false');
     if (kind === 'follow') {
       button.classList.toggle('secondary', on);
-      button.textContent = on ? 'フォロー中' : 'フォロー';
+      const priv = !!button.dataset.private;
+      button.textContent = on ? (priv ? 'リクエスト済み' : 'フォロー中') : (priv ? 'フォローをリクエスト' : 'フォロー');
     }
     const num = button.querySelector('.num');
     if (kind === 'repost') { // 表示する数 = リポスト + 引用

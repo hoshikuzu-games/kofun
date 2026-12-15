@@ -4,21 +4,51 @@ const { decodeImage } = require('../media');
 
 const { messageFor } = require('../push');
 
-module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie, respondToggle, push }) => {
+const { blockedWith } = require('../visibility');
+
+module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie, respondToggle, push, normalizeUsername, forgetSessions }) => {
   const USER_COLS = `u.*,
     EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS following,
-    EXISTS (SELECT 1 FROM follows WHERE follower_id = u.id AND followee_id = :me) AS follows_me`;
+    EXISTS (SELECT 1 FROM follows WHERE follower_id = u.id AND followee_id = :me) AS follows_me,
+    EXISTS (SELECT 1 FROM follow_requests WHERE requester_id = :me AND target_id = u.id) AS requested,
+    EXISTS (SELECT 1 FROM blocks WHERE blocker_id = :me AND blocked_id = u.id) AS i_blocked,
+    EXISTS (SELECT 1 FROM blocks WHERE blocker_id = u.id AND blocked_id = :me) AS blocked_me,
+    EXISTS (SELECT 1 FROM mutes WHERE muter_id = :me AND muted_id = u.id) AS i_muted`;
 
   const findUser = (req) => db.get(`SELECT ${USER_COLS},
       (SELECT COUNT(*) FROM follows f JOIN users x ON x.id = f.followee_id WHERE f.follower_id = u.id AND x.is_active = 1) AS following_count,
       (SELECT COUNT(*) FROM follows f JOIN users x ON x.id = f.follower_id WHERE f.followee_id = u.id AND x.is_active = 1) AS follower_count,
       (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND repost_of IS NULL) AS post_count
-    FROM users u WHERE u.username = :name AND u.is_active = 1`, { me: req.me.id, name: req.params.username });
+    FROM users u WHERE u.username = :name AND u.is_active = 1`, { me: req.me.id, name: normalizeUsername(req.params.username) });
 
   // 誕生日の表示。年は「年も表示」にした人だけ
   const birthdayLine = (u) => {
     if (!u.birth_month || !u.birth_day) return '';
     return u.birth_show_year && u.birth_year ? `${u.birth_year}年${u.birth_month}月${u.birth_day}日` : `${u.birth_month}月${u.birth_day}日`;
+  };
+
+  // プロフィールの右上のボタン
+  const actions = (user, me) => {
+    if (user.id === me.id) return '<a class="button secondary" href="/settings">プロフィールを編集</a>';
+    const name = v.esc(user.username);
+    const more = `<details class="more-menu"><summary class="button secondary" aria-label="その他">${v.icon('more')}</summary>
+      <div class="more-pop">
+        <form method="post" action="/u/${name}/mute"><input type="hidden" name="on" value="${user.i_muted ? 0 : 1}"><button class="pop-item">${v.icon(user.i_muted ? 'mic' : 'micoff')}${user.i_muted ? 'ミュートを解除' : 'ミュートする'}</button></form>
+        <form method="post" action="/u/${name}/block" data-confirm="${user.i_blocked ? '' : `@${v.esc(user.username)} をブロックしますか？お互いの投稿が見えなくなり、フォローも外れます。`}"><input type="hidden" name="on" value="${user.i_blocked ? 0 : 1}"><button class="pop-item danger">${v.icon('block')}${user.i_blocked ? 'ブロックを解除' : 'ブロックする'}</button></form>
+      </div></details>`;
+    if (user.i_blocked) return `<form method="post" action="/u/${name}/block"><input type="hidden" name="on" value="0"><button class="secondary">ブロック解除</button></form>`;
+    if (user.blocked_me) return '';
+    return `<a class="button secondary" href="/messages/${name}">メッセージ</a>${v.followButton(user, me)}${more}`;
+  };
+
+  // プロフィールの下に出す、見られない理由
+  const hiddenNotice = (user, me) => {
+    if (user.i_blocked) return `<p class="empty">@${v.esc(user.username)} さんをブロックしています。</p>`;
+    if (user.blocked_me) return `<p class="empty">@${v.esc(user.username)} さんにブロックされているため、投稿を見られません。</p>`;
+    if (user.is_private && user.id !== me.id && !user.following) {
+      return `<p class="empty">${v.icon('lock')} このアカウントは非公開です。${user.requested ? 'フォローリクエストを送信済みです。承認されると投稿を見られます。' : 'フォローをリクエストして、承認されると投稿を見られます。'}</p>`;
+    }
+    return '';
   };
 
   const profileHeader = (user, me) => `
@@ -27,12 +57,11 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       <div class="grow">
         <div class="profile-top">
           <div>
-            <h1>${v.esc(user.display_name)}${v.check(user)}</h1>
-            <p class="handle">@${v.esc(user.username)}${user.is_admin ? ' <span class="badge">管理者</span>' : ''}${user.follows_me ? ' <span class="badge">フォローされています</span>' : ''}</p>
+            <h1>${v.esc(user.display_name)}${v.check(user)}${v.lockBadge(user)}</h1>
+            <p class="handle">@${v.esc(user.username)}${user.is_admin ? ' <span class="badge">管理者</span>' : ''}${user.follows_me ? ' <span class="badge">フォローされています</span>' : ''}${user.i_muted ? ' <span class="badge">ミュート中</span>' : ''}</p>
           </div>
           <div class="profile-actions">
-            ${user.id === me.id ? '<a class="button secondary" href="/settings">プロフィールを編集</a>'
-              : `<a class="button secondary" href="/messages/${v.esc(user.username)}">メッセージ</a>${v.followButton(user, me)}`}
+            ${actions(user, me)}
           </div>
         </div>
         ${user.bio ? `<p class="bio">${v.renderBody(user.bio)}</p>` : ''}
@@ -57,7 +86,10 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       media: { where: 'AND f.user_id = :uid AND f.repost_of IS NULL AND EXISTS (SELECT 1 FROM post_media WHERE post_id = f.id)', baseHref: `${base}?tab=media` },
       likes: { joins: 'JOIN likes lk ON lk.post_id = f.id AND lk.user_id = :uid', where: 'AND f.repost_of IS NULL', cursor: 'lk.rowid', baseHref: `${base}?tab=likes` },
     }[tab];
-    const { posts, moreHref } = await feed.page(db, req, { ...opts, params: { uid: user.id } });
+    const notice = hiddenNotice(user, req.me);
+    if (notice) return render(req, res, user.display_name, `${profileHeader(user, req.me)}<section class="card">${notice}</section>`);
+    // 自分がミュートしている人でも、その人のプロフィールでは投稿を見せる
+    const { posts, moreHref } = await feed.page(db, req, { ...opts, params: { uid: user.id }, mute: false });
     render(req, res, user.display_name, `
       ${profileHeader(user, req.me)}
       ${v.tabs([['posts', '投稿', base], ['replies', '返信も表示', `${base}?tab=replies`], ['media', 'メディア', `${base}?tab=media`], ['likes', 'いいね', `${base}?tab=likes`]], tab)}
@@ -71,33 +103,136 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     app.get(`/u/:username/${kind}`, async (req, res) => {
       const user = await findUser(req);
       if (!user) return notFound(req, res, 'ユーザー');
-      const users = await db.all(`SELECT ${USER_COLS} FROM users u WHERE u.is_active = 1 AND ${cond} ORDER BY u.username`, { me: req.me.id, uid: user.id });
+      const notice = hiddenNotice(user, req.me);
+      const users = notice ? [] : await db.all(`SELECT ${USER_COLS} FROM users u WHERE u.is_active = 1 AND ${cond} AND NOT ${blockedWith('u.id')} ORDER BY u.username`, { me: req.me.id, uid: user.id });
       render(req, res, `${user.display_name} の${title}`, `
         <p><a href="/u/${v.esc(user.username)}">← ${v.esc(user.display_name)}</a></p>
         ${v.tabs([['following', 'フォロー', `/u/${user.username}/following`], ['followers', 'フォロワー', `/u/${user.username}/followers`]], kind)}
-        ${v.userList(users, req.me)}`);
+        ${notice || v.userList(users, req.me)}`);
     });
   }
 
+  // 相手の状態を調べる (フォロー・ブロック・鍵)
+  const targetOf = (req) => db.get(`SELECT u.id, u.username, u.is_private,
+      EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS following,
+      EXISTS (SELECT 1 FROM follow_requests WHERE requester_id = :me AND target_id = u.id) AS requested,
+      ${blockedWith('u.id')} AS blocked
+    FROM users u WHERE u.username = :name AND u.is_active = 1 AND u.id != :me`, { me: req.me.id, name: normalizeUsername(req.params.username) });
+
+  const wantOn = (req, current) => (req.body.on === '1' || req.body.on === '0' ? req.body.on === '1' : !current);
+
+  // フォロー。鍵アカウントには「フォローリクエスト」になり、承認されるとフォローになる
   app.post('/u/:username/follow', async (req, res) => {
-    const args = { me: req.me.id, name: req.params.username };
-    const target = '(SELECT id FROM users WHERE username = :name AND is_active = 1 AND id != :me)';
-    let on;
-    if (req.body.on === '1' || req.body.on === '0') on = req.body.on === '1';
-    else on = !(await db.get(`SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = ${target}`, args));
-    const stmts = on ? [
-      [`INSERT OR IGNORE INTO follows (follower_id, followee_id) SELECT :me, id FROM users WHERE id = ${target}`, args],
-      [`INSERT INTO notifications (user_id, actor_id, type) SELECT id, :me, 'follow' FROM users WHERE id = ${target} AND changes() > 0`, args],
-    ] : [
-      [`DELETE FROM follows WHERE follower_id = :me AND followee_id = ${target}`, args],
-      [`DELETE FROM notifications WHERE actor_id = :me AND type = 'follow' AND is_read = 0 AND user_id = ${target}`, args],
-    ];
-    stmts.push([`SELECT id, username, changes() AS notified FROM users WHERE id = ${target}`, args]);
-    const results = await db.batch(stmts);
-    const user = results[results.length - 1][0];
-    if (!user) return notFound(req, res, 'ユーザー');
-    if (on && user.notified > 0) push.toUsers([user.id], messageFor('follow', req.me));
-    respondToggle(req, res, { on }, `/u/${user.username}`);
+    const t = await targetOf(req);
+    if (!t) return notFound(req, res, 'ユーザー');
+    const args = { me: req.me.id, id: t.id };
+    const on = wantOn(req, t.following || t.requested);
+    if (on && t.blocked) return res.status(403).json({ on: false, error: 'blocked' });
+    let notified = null;
+    if (on && !t.following && !t.requested) {
+      if (t.is_private) {
+        await db.batch([
+          ['INSERT OR IGNORE INTO follow_requests (requester_id, target_id) VALUES (:me, :id)', args],
+          ["INSERT INTO notifications (user_id, actor_id, type) VALUES (:id, :me, 'follow_request')", args],
+        ]);
+        notified = 'follow_request';
+      } else {
+        await db.batch([
+          ['INSERT OR IGNORE INTO follows (follower_id, followee_id) VALUES (:me, :id)', args],
+          ["INSERT INTO notifications (user_id, actor_id, type) VALUES (:id, :me, 'follow')", args],
+        ]);
+        notified = 'follow';
+      }
+    } else if (!on) {
+      await db.batch([
+        ['DELETE FROM follows WHERE follower_id = :me AND followee_id = :id', args],
+        ['DELETE FROM follow_requests WHERE requester_id = :me AND target_id = :id', args],
+        ["DELETE FROM notifications WHERE actor_id = :me AND type IN ('follow', 'follow_request') AND is_read = 0 AND user_id = :id", args],
+      ]);
+    }
+    if (notified) push.toUsers([t.id], messageFor(notified, req.me));
+    respondToggle(req, res, on && t.is_private ? { on, requested: true } : { on }, `/u/${t.username}`);
+  });
+
+  // ブロック: お互いの投稿が見えなくなり、フォローも外れる。ミュート: 自分にだけ見えなくなる (相手には分からない)
+  app.post('/u/:username/block', async (req, res) => {
+    const t = await targetOf(req);
+    if (!t) return notFound(req, res, 'ユーザー');
+    const args = { me: req.me.id, id: t.id };
+    const on = wantOn(req, t.blocked && (await db.get('SELECT 1 FROM blocks WHERE blocker_id = :me AND blocked_id = :id', args)));
+    if (on) {
+      await db.batch([
+        ['INSERT OR IGNORE INTO blocks (blocker_id, blocked_id) VALUES (:me, :id)', args],
+        ['DELETE FROM follows WHERE (follower_id = :me AND followee_id = :id) OR (follower_id = :id AND followee_id = :me)', args],
+        ['DELETE FROM follow_requests WHERE (requester_id = :me AND target_id = :id) OR (requester_id = :id AND target_id = :me)', args],
+        ["DELETE FROM notifications WHERE type IN ('follow_request', 'follow_accepted') AND ((actor_id = :me AND user_id = :id) OR (actor_id = :id AND user_id = :me))", args],
+      ]);
+    } else {
+      await db.run('DELETE FROM blocks WHERE blocker_id = :me AND blocked_id = :id', args);
+    }
+    flash(res, 'ok', on ? `@${t.username} をブロックしました。` : `@${t.username} のブロックを解除しました。`);
+    respondToggle(req, res, { on }, `/u/${t.username}`);
+  });
+
+  app.post('/u/:username/mute', async (req, res) => {
+    const t = await targetOf(req);
+    if (!t) return notFound(req, res, 'ユーザー');
+    const args = { me: req.me.id, id: t.id };
+    const on = wantOn(req, await db.get('SELECT 1 FROM mutes WHERE muter_id = :me AND muted_id = :id', args));
+    if (on) await db.run('INSERT OR IGNORE INTO mutes (muter_id, muted_id) VALUES (:me, :id)', args);
+    else await db.run('DELETE FROM mutes WHERE muter_id = :me AND muted_id = :id', args);
+    flash(res, 'ok', on ? `@${t.username} をミュートしました。投稿や通知が表示されなくなります (相手には分かりません)。` : `@${t.username} のミュートを解除しました。`);
+    respondToggle(req, res, { on }, `/u/${t.username}`);
+  });
+
+  // ブロック・ミュートの一覧
+  app.get('/settings/blocks', async (req, res) => {
+    const [blocked, muted] = await Promise.all([
+      db.all('SELECT u.* FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? ORDER BY b.created_at DESC', [req.me.id]),
+      db.all('SELECT u.* FROM mutes m JOIN users u ON u.id = m.muted_id WHERE m.muter_id = ? ORDER BY m.created_at DESC', [req.me.id]),
+    ]);
+    const list = (users, kind, label) => (users.length ? `<ul class="members">${users.map((x) => `
+      <li>${v.avatarLink(x)}<div class="grow"><a href="/u/${v.esc(x.username)}" class="name">${v.esc(x.display_name)}</a> <span class="handle">@${v.esc(x.username)}</span></div>
+        <form method="post" action="/u/${v.esc(x.username)}/${kind}"><input type="hidden" name="on" value="0"><button class="secondary">${label}</button></form></li>`).join('')}</ul>`
+      : '<p class="empty">いません。</p>');
+    render(req, res, 'ブロック・ミュート', `<p><a href="/settings">← 設定</a></p>
+      <section class="card narrow"><h1>ブロック中</h1>
+        <p class="hint">お互いの投稿が見えなくなり、フォロー・メッセージもできません。相手には通知されません。</p>${list(blocked, 'block', '解除')}</section>
+      <section class="card narrow"><h1>ミュート中</h1>
+        <p class="hint">あなたのタイムラインと通知に出なくなります。相手には分かりません。</p>${list(muted, 'mute', '解除')}</section>`);
+  });
+
+  // フォローリクエスト (鍵アカウント)
+  app.get('/follow-requests', async (req, res) => {
+    const users = await db.all(`SELECT u.* FROM follow_requests r JOIN users u ON u.id = r.requester_id
+      WHERE r.target_id = ? AND u.is_active = 1 ORDER BY r.created_at DESC`, [req.me.id]);
+    render(req, res, 'フォローリクエスト', `<h1>フォローリクエスト</h1>
+      ${users.length ? `<ul class="members">${users.map((x) => `
+        <li>${v.avatarLink(x)}<div class="grow"><a href="/u/${v.esc(x.username)}" class="name">${v.esc(x.display_name)}${v.check(x)}</a> <span class="handle">@${v.esc(x.username)}</span>
+          ${x.bio ? `<p class="bio">${v.esc(x.bio)}</p>` : ''}</div>
+          <form method="post" action="/follow-requests/${x.id}/accept"><button>承認</button></form>
+          <form method="post" action="/follow-requests/${x.id}/decline"><button class="secondary">削除</button></form></li>`).join('')}</ul>`
+      : '<p class="empty">フォローリクエストはありません。</p>'}`);
+  });
+
+  app.post('/follow-requests/:id/:action', async (req, res) => {
+    const rid = Number.parseInt(req.params.id, 10) || 0;
+    const accept = req.params.action === 'accept';
+    if (!accept && req.params.action !== 'decline') return notFound(req, res);
+    const args = { me: req.me.id, rid };
+    const [found] = await db.batch([
+      ['SELECT 1 AS ok FROM follow_requests WHERE requester_id = :rid AND target_id = :me', args],
+      ...(accept ? [
+        [`INSERT OR IGNORE INTO follows (follower_id, followee_id)
+          SELECT :rid, :me WHERE EXISTS (SELECT 1 FROM follow_requests WHERE requester_id = :rid AND target_id = :me)`, args],
+        [`INSERT INTO notifications (user_id, actor_id, type)
+          SELECT :rid, :me, 'follow_accepted' WHERE EXISTS (SELECT 1 FROM follow_requests WHERE requester_id = :rid AND target_id = :me)`, args],
+      ] : []),
+      ['DELETE FROM follow_requests WHERE requester_id = :rid AND target_id = :me', args],
+      ["DELETE FROM notifications WHERE type = 'follow_request' AND actor_id = :rid AND user_id = :me", args],
+    ]);
+    if (found.length && accept) push.toUsers([rid], messageFor('follow_accepted', req.me));
+    res.redirect('/follow-requests');
   });
 
   app.get('/members', async (req, res) => {
@@ -169,6 +304,15 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         </form>
       </section>
       <section class="card narrow">
+        <h1>プライバシー</h1>
+        <form method="post" action="/settings/privacy" class="stack">
+          <label class="check"><input type="checkbox" name="private" value="1"${me.is_private ? ' checked' : ''}> 非公開アカウント (鍵)にする</label>
+          <p class="hint">オンにすると、フォローが承認された人だけがあなたの投稿を見られます。フォローは「リクエスト」になり、あなたが承認します。今のフォロワーはそのままです。オフに戻すと、リクエストはすべて承認されます。</p>
+          <button>保存</button>
+        </form>
+        <p><a href="/follow-requests">フォローリクエスト${me.pending_requests ? ` (${me.pending_requests})` : ''}</a> ・ <a href="/settings/blocks">ブロック・ミュート</a></p>
+      </section>
+      <section class="card narrow">
         <h1>パスワード変更</h1>
         <form method="post" action="/settings/password" class="stack">
           <label>現在のパスワード<input name="current" type="password" required autocomplete="current-password"></label>
@@ -224,6 +368,20 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     await db.run('UPDATE users SET display_name = ?, bio = ?, birth_year = ?, birth_month = ?, birth_day = ?, birth_show_year = ? WHERE id = ?',
       [displayName, bio, year, month, day, showYear, req.me.id]);
     flash(res, 'ok', 'プロフィールを保存しました。');
+    res.redirect('/settings');
+  });
+
+  app.post('/settings/privacy', async (req, res) => {
+    const priv = req.body.private === '1' ? 1 : 0;
+    const args = { me: req.me.id };
+    const stmts = [['UPDATE users SET is_private = :p WHERE id = :me', { ...args, p: priv }]];
+    if (!priv) { // 公開に戻したら、待っていたリクエストはそのまま承認する
+      stmts.push(['INSERT OR IGNORE INTO follows (follower_id, followee_id) SELECT requester_id, target_id FROM follow_requests WHERE target_id = :me', args]);
+      stmts.push(["DELETE FROM notifications WHERE type = 'follow_request' AND user_id = :me", args]);
+      stmts.push(['DELETE FROM follow_requests WHERE target_id = :me', args]);
+    }
+    await db.batch(stmts);
+    flash(res, 'ok', priv ? '非公開アカウントにしました。' : '公開アカウントにしました。');
     res.redirect('/settings');
   });
 

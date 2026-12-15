@@ -3,6 +3,7 @@ const feed = require('../feed');
 const { parseImages } = require('../media');
 const { extractTags } = require('../tags');
 const newyear = require('../newyear');
+const { canSee, isShareable, blockedWith } = require('../visibility');
 
 const { messageFor } = require('../push');
 
@@ -65,11 +66,14 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       flash(res, 'error', '投稿は 500 文字までです (文字か画像のどちらかが必要です)。');
       return res.redirect(back);
     }
-    if (replyTo && !(await db.get('SELECT 1 FROM posts WHERE id = ? AND repost_of IS NULL', [replyTo]))) {
+    const VIS = canSee('posts.user_id', { mute: false });
+    if (replyTo && !(await db.get(`SELECT 1 FROM posts WHERE id = :id AND repost_of IS NULL AND ${VIS}`, { me: req.me.id, id: replyTo }))) {
       return notFound(req, res, '返信先の投稿');
     }
 
-    if (quoteOf && !(await db.get('SELECT 1 FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ? AND p.repost_of IS NULL AND u.is_active = 1', [quoteOf]))) {
+    // 引用できるのは、見える投稿で、鍵アカウントではない人 (または自分) の投稿だけ
+    if (quoteOf && !(await db.get(`SELECT 1 FROM posts JOIN users u ON u.id = posts.user_id
+        WHERE posts.id = :id AND posts.repost_of IS NULL AND u.is_active = 1 AND ${VIS} AND ${isShareable('posts.user_id')}`, { me: req.me.id, id: quoteOf }))) {
       return notFound(req, res, '引用する投稿');
     }
 
@@ -98,7 +102,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const results = await db.batch(stmts);
     const postId = results[results.length - 2][0].id;
     for (const n of results[results.length - 1]) {
-      push.toUsers([n.user_id], messageFor(n.type, req.me, { postId: replyTo && n.type === 'reply' ? replyTo : postId, body }));
+      push.toUsers([n.user_id], messageFor(n.type, req.me, { postId: replyTo && n.type === 'reply' ? replyTo : postId, body: req.me.is_private ? '' : body })); // 鍵アカウントの投稿は、通知に本文を出さない
     }
     res.redirect(replyTo ? `/posts/${replyTo}#p${postId}` : '/');
   });
@@ -123,7 +127,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   app.get('/posts/:id/quote', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
     const post = await feed.getPost(db, id, req.me.id);
-    if (!post || post.reposted_by_username) return notFound(req, res, '投稿');
+    if (!post || post.reposted_by_username || (post.is_private && post.user_id !== req.me.id)) return notFound(req, res, '投稿');
     render(req, res, '引用', `<p><a href="/posts/${id}">← 戻る</a></p><h1>引用して投稿</h1>
       ${v.composer({ quoteOf: id, placeholder: 'コメントを追加' })}
       ${v.quoteEmbed({ quote_of: id, quote_username: post.username, quote_display_name: post.display_name,
@@ -148,9 +152,11 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   ]) {
     app.get(`/posts/:id/${kind}`, async (req, res) => {
       const id = Number.parseInt(req.params.id, 10);
+      if (!(await feed.getPost(db, id, req.me.id))) return notFound(req, res, '投稿'); // 見えない投稿の「いいねした人」も見せない
       const users = await db.all(`SELECT u.*,
-          EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS following
-        FROM users u WHERE u.is_active = 1 AND u.id IN (${sql}) ORDER BY u.username`, { me: req.me.id, id });
+          EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS following,
+          EXISTS (SELECT 1 FROM follow_requests WHERE requester_id = :me AND target_id = u.id) AS requested
+        FROM users u WHERE u.is_active = 1 AND u.id IN (${sql}) AND NOT ${blockedWith('u.id')} ORDER BY u.username`, { me: req.me.id, id });
       render(req, res, title, `<p><a href="/posts/${id}">← 投稿に戻る</a></p><h1>${title}</h1>${v.userList(users, req.me)}`);
     });
   }
@@ -162,7 +168,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     like: {
       exists: 'SELECT 1 FROM likes WHERE user_id = :me AND post_id = :id',
       on: [
-        'INSERT OR IGNORE INTO likes (user_id, post_id) SELECT :me, id FROM posts WHERE id = :id AND repost_of IS NULL',
+        `INSERT OR IGNORE INTO likes (user_id, post_id) SELECT :me, id FROM posts WHERE id = :id AND repost_of IS NULL AND ${canSee('posts.user_id', { mute: false })}`,
         "INSERT INTO notifications (user_id, actor_id, type, post_id) SELECT user_id, :me, 'like', id FROM posts WHERE id = :id AND changes() > 0 AND user_id != :me",
       ],
       off: [
@@ -174,7 +180,8 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     repost: {
       exists: 'SELECT 1 FROM posts WHERE user_id = :me AND repost_of = :id',
       on: [
-        "INSERT OR IGNORE INTO posts (user_id, repost_of, body) SELECT :me, id, '' FROM posts WHERE id = :id AND repost_of IS NULL",
+        `INSERT OR IGNORE INTO posts (user_id, repost_of, body) SELECT :me, id, '' FROM posts WHERE id = :id AND repost_of IS NULL
+          AND ${canSee('posts.user_id', { mute: false })} AND ${isShareable('posts.user_id')}`,
         "INSERT INTO notifications (user_id, actor_id, type, post_id) SELECT user_id, :me, 'repost', id FROM posts WHERE id = :id AND changes() > 0 AND user_id != :me",
       ],
       off: [
@@ -185,7 +192,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     },
     bookmark: {
       exists: 'SELECT 1 FROM bookmarks WHERE user_id = :me AND post_id = :id',
-      on: ['INSERT OR IGNORE INTO bookmarks (user_id, post_id) SELECT :me, id FROM posts WHERE id = :id AND repost_of IS NULL'],
+      on: [`INSERT OR IGNORE INTO bookmarks (user_id, post_id) SELECT :me, id FROM posts WHERE id = :id AND repost_of IS NULL AND ${canSee('posts.user_id', { mute: false })}`],
       off: ['DELETE FROM bookmarks WHERE user_id = :me AND post_id = :id'],
       count: null,
     },
@@ -199,7 +206,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       else on = !(await db.get(t.exists, args));
       const stmts = (on ? t.on : t.off).map((sql) => [sql, args]);
       // changes() = 直前の通知の追加件数 (SELECT では変わらない)。1 ならプッシュ通知も送る
-      stmts.push(['SELECT id, user_id, body, changes() AS notified FROM posts WHERE id = :id AND repost_of IS NULL', args]);
+      stmts.push([`SELECT id, user_id, body, changes() AS notified FROM posts WHERE id = :id AND repost_of IS NULL AND ${canSee('posts.user_id', { mute: false })}`, args]);
       if (t.count) stmts.push([t.count, args]);
       const results = await db.batch(stmts);
       const found = results[(on ? t.on : t.off).length];
@@ -236,7 +243,11 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
 
   // ---- 画像 (メンバーだけが見られる) ----
   app.get('/media/:id', async (req, res) => {
-    const m = await db.get('SELECT mime, data FROM media WHERE id = ?', [Number.parseInt(req.params.id, 10)]);
+    // 鍵アカウントの投稿の画像などは、見られる人だけに返す (アイコンは誰でも)
+    const m = await db.get(`SELECT mime, data FROM media WHERE id = :id AND NOT EXISTS (
+        SELECT 1 FROM post_media pm JOIN posts p ON p.id = pm.post_id
+        WHERE pm.media_id = media.id AND NOT ${canSee('p.user_id', { mute: false })})`,
+    { id: Number.parseInt(req.params.id, 10) || 0, me: req.me.id });
     if (!m) return res.status(404).send('Not Found');
     res.set({ 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox" });
     res.type(m.mime).send(Buffer.from(m.data));

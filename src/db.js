@@ -84,6 +84,28 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, id DESC);
 
+  -- ブロック (お互いに見えなくなる) / ミュート (自分にだけ見えなくなる) / 鍵アカウントへのフォローリクエスト
+  CREATE TABLE IF NOT EXISTS blocks (
+    blocker_id INTEGER NOT NULL REFERENCES users(id),
+    blocked_id INTEGER NOT NULL REFERENCES users(id),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (blocker_id, blocked_id)
+  );
+  CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks(blocked_id);
+  CREATE TABLE IF NOT EXISTS mutes (
+    muter_id INTEGER NOT NULL REFERENCES users(id),
+    muted_id INTEGER NOT NULL REFERENCES users(id),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (muter_id, muted_id)
+  );
+  CREATE TABLE IF NOT EXISTS follow_requests (
+    requester_id INTEGER NOT NULL REFERENCES users(id),
+    target_id INTEGER NOT NULL REFERENCES users(id),
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (requester_id, target_id)
+  );
+  CREATE INDEX IF NOT EXISTS follow_requests_target ON follow_requests(target_id);
+
   CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY,
     sender_id INTEGER NOT NULL REFERENCES users(id),
@@ -129,6 +151,8 @@ const COLUMNS = [
   ['invites', 'use_count', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'invite_code', 'TEXT'], // 登録に使った招待コード
   ['posts', 'quote_of', 'INTEGER REFERENCES posts(id)'], // 引用元の投稿
+  ['users', 'is_private', 'INTEGER NOT NULL DEFAULT 0'], // 鍵アカウント
+  ['users', 'group_id', 'INTEGER'], // 同じ人の複数アカウントをまとめる (NULL は自分だけ)
   ['users', 'birth_year', 'INTEGER'], // 生年月日 (年は任意)
   ['users', 'birth_month', 'INTEGER'],
   ['users', 'birth_day', 'INTEGER'],

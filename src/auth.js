@@ -1,5 +1,7 @@
 const crypto = require('node:crypto');
 
+const { blockedWith, actorVisible } = require('./visibility');
+
 // ログインの有効期間。ブラウザが Cookie を保持できる上限 (400日)。使うたびに延長する
 const SESSION_DAYS = 400;
 const SESSION_SECONDS = SESSION_DAYS * 86400;
@@ -47,9 +49,11 @@ async function userFromSession(db, token) {
     SELECT u.*, s.expires_at AS session_expires_at,
       -- 未読の通知・メッセージ数も同じ問い合わせで取る (通信を1回で済ませるため)
       (SELECT COUNT(*) FROM notifications n JOIN users a ON a.id = n.actor_id
-        WHERE n.user_id = u.id AND n.is_read = 0 AND a.is_active = 1) AS unread_notifications,
+        WHERE n.user_id = u.id AND n.is_read = 0 AND a.is_active = 1 AND ${actorVisible('a.id', 'u.id')}) AS unread_notifications,
       (SELECT COUNT(*) FROM messages m JOIN users x ON x.id = m.sender_id
-        WHERE m.recipient_id = u.id AND m.is_read = 0 AND x.is_active = 1) AS unread_messages
+        WHERE m.recipient_id = u.id AND m.is_read = 0 AND x.is_active = 1 AND NOT ${blockedWith('x.id', 'u.id')}) AS unread_messages,
+      (SELECT COUNT(*) FROM follow_requests r JOIN users q ON q.id = r.requester_id AND q.is_active = 1
+        WHERE r.target_id = u.id) AS pending_requests
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token = ? AND s.expires_at > unixepoch() AND u.is_active = 1
   `, [token]);

@@ -8,7 +8,7 @@ async function setup() {
   const db = await openDb(process.env.TEST_DB_URL || ':memory:');
   if (process.env.TEST_DB_URL) {
     await db.run('UPDATE users SET avatar_media_id = NULL');
-    for (const t of ['notifications', 'messages', 'post_media', 'post_tags', 'likes', 'bookmarks', 'follows', 'posts', 'media', 'sessions', 'invites']) {
+    for (const t of ['notifications', 'messages', 'post_media', 'post_tags', 'likes', 'bookmarks', 'follows', 'blocks', 'mutes', 'follow_requests', 'posts', 'media', 'sessions', 'invites']) {
       await db.run(`DELETE FROM ${t}`);
     }
     await db.run('DELETE FROM push_subscriptions');

@@ -25,7 +25,7 @@ module.exports = (app, { db, v, render }) => {
   const trends = (secs, limit = 20) => db.all(`
     SELECT pt.tag, COUNT(*) AS posts, COUNT(DISTINCT p.user_id) AS people
     FROM post_tags pt JOIN posts p ON p.id = pt.post_id JOIN users u ON u.id = p.user_id
-    WHERE p.created_at > unixepoch() - :secs AND u.is_active = 1
+    WHERE p.created_at > unixepoch() - :secs AND u.is_active = 1 AND u.is_private = 0
     GROUP BY pt.tag ORDER BY people DESC, posts DESC, MAX(p.id) DESC LIMIT ${limit}`, { secs });
 
   const tagHref = (tag) => `/tags/${encodeURIComponent(tag)}`;
@@ -78,7 +78,9 @@ module.exports = (app, { db, v, render }) => {
   app.get('/tags/suggest', async (req, res) => {
     const q = normalizeTag(String(req.query.q || '').slice(0, 50));
     const like = `${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    // 鍵アカウントの投稿のタグは、候補にも出さない
     const rows = await db.all(`SELECT tag, COUNT(*) AS n FROM post_tags WHERE tag LIKE :q ESCAPE '\\'
+      AND post_id IN (SELECT p.id FROM posts p JOIN users u ON u.id = p.user_id WHERE u.is_private = 0)
       GROUP BY tag ORDER BY n DESC, MAX(post_id) DESC LIMIT 6`, { q: like });
     res.set('Cache-Control', 'no-store').json(rows);
   });
@@ -93,7 +95,7 @@ module.exports = (app, { db, v, render }) => {
     const { total, today } = await db.get(`SELECT COUNT(*) AS total,
         COALESCE(SUM(p.created_at > unixepoch() - 86400), 0) AS today
       FROM post_tags pt JOIN posts p ON p.id = pt.post_id JOIN users u ON u.id = p.user_id
-      WHERE pt.tag = ? AND u.is_active = 1`, [tag]);
+      WHERE pt.tag = ? AND u.is_active = 1 AND u.is_private = 0`, [tag]);
 
     let posts; let moreHref = null;
     if (tab === 'top') {

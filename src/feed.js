@@ -1,13 +1,15 @@
 // 投稿の一覧・通知・削除など、複数の画面で使うデータ処理
+const { canSee } = require('./visibility');
+
 const PAGE_SIZE = 30;
 
 // f = タイムラインに並ぶ行 (投稿 or リポスト)、p = 表示する投稿 (リポストなら元の投稿)
 // orderBy を指定すると並び順を差し替えられる (話題の投稿など)
-function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limit = '', orderBy = '' } = {}) {
+function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limit = '', orderBy = '', mute = true } = {}) {
   return `
   SELECT p.id, p.user_id, p.reply_to, p.body, p.created_at,
     ${cursor} AS cursor,
-    u.username, u.display_name, u.avatar_media_id, u.verified,
+    u.username, u.display_name, u.avatar_media_id, u.verified, u.is_private,
     CASE WHEN f.repost_of IS NOT NULL THEN fu.username END AS reposted_by_username,
     CASE WHEN f.repost_of IS NOT NULL THEN fu.display_name END AS reposted_by_name,
     pu.username AS parent_username,
@@ -31,17 +33,18 @@ function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limi
   LEFT JOIN posts pp ON pp.id = p.reply_to
   LEFT JOIN users pu ON pu.id = pp.user_id
   LEFT JOIN posts qp ON qp.id = p.quote_of
-  LEFT JOIN users qu ON qu.id = qp.user_id AND qu.is_active = 1
+  LEFT JOIN users qu ON qu.id = qp.user_id AND qu.is_active = 1 AND ${canSee('qp.user_id', { mute: false })}
   ${joins}
-  WHERE fu.is_active = 1 AND u.is_active = 1 ${where}
+  WHERE fu.is_active = 1 AND u.is_active = 1
+    AND ${canSee('f.user_id', { mute })} AND ${canSee('p.user_id', { mute })} ${where}
   ORDER BY ${orderBy || `${cursor} ${order}`} ${limit}`;
 }
 
 // 「もっと見る」付きの一覧。cursor の列で新しい順に並べる
-async function page(db, req, { joins, where = '', params = {}, cursor = 'f.id', baseHref }) {
+async function page(db, req, { joins, where = '', params = {}, cursor = 'f.id', baseHref, mute = true }) {
   const before = Number.parseInt(req.query.before, 10);
   const sql = feedSql({
-    joins, cursor,
+    joins, cursor, mute,
     where: `${where} ${before ? `AND ${cursor} < :before` : ''}`,
     limit: `LIMIT ${PAGE_SIZE + 1}`,
   });
@@ -57,7 +60,7 @@ async function page(db, req, { joins, where = '', params = {}, cursor = 'f.id', 
 }
 
 const getPost = (db, id, me) =>
-  db.get(feedSql({ where: 'AND f.id = :id AND f.repost_of IS NULL' }), { me, id });
+  db.get(feedSql({ where: 'AND f.id = :id AND f.repost_of IS NULL', mute: false }), { me, id });
 
 const getReplies = (db, id, me) =>
   db.all(feedSql({ where: 'AND f.reply_to = :id AND f.repost_of IS NULL', order: 'ASC' }), { me, id });

@@ -63,7 +63,7 @@
       `<button type="button" class="secondary danger" data-act="kick" data-target="${m.id}">退出させる</button>`,
     ].join('') : '';
     return `<div class="person" data-uid="${m.id}">
-      <a href="/u/${esc(m.username)}"><img class="avatar ${isSpk ? 'big' : 'small'}" src="${m.avatar ? `/media/${Number(m.avatar)}` : '/default-avatar.jpg'}" alt=""></a>
+      <a href="/u/${esc(m.username)}"><img class="avatar ${isSpk ? 'big' : 'small'}" src="${m.avatar ? `/media/${Number(m.avatar)}` : '/default-avatar.png'}" alt=""></a>
       <div class="pname">${esc(m.name)}${m.verified ? ICON.check : ''}${m.role === 'host' ? ' <span class="badge">ホスト</span>' : ''}
         ${isSpk ? (m.muted ? `<span class="mic off" title="ミュート">${ICON.micoff}</span>` : `<span class="mic" title="話し中">${ICON.mic}</span>`) : ''}${m.hand ? `<span class="mic hand" title="手を挙げています">${ICON.hand}</span>` : ''}</div>
       ${buttons ? `<div class="pbtn">${buttons}</div>` : ''}</div>`;

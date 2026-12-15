@@ -1,7 +1,8 @@
 // 通知・メッセージ (DM)
 const { messageFor } = require('../push');
+const { canSee, blockedWith, actorVisible } = require('../visibility');
 
-module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions }) => {
+module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions, normalizeUsername }) => {
   const LABELS = {
     like: 'があなたの投稿にいいねしました',
     repost: 'があなたの投稿をリポストしました',
@@ -9,15 +10,18 @@ module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions })
     reply: 'があなたに返信しました',
     mention: 'があなたをメンションしました',
     follow: 'があなたをフォローしました',
+    follow_request: 'があなたにフォローリクエストを送りました',
+    follow_accepted: 'があなたのフォローリクエストを承認しました',
   };
-  const ICONS = { like: 'heart', repost: 'repost', quote: 'quote', reply: 'reply', mention: 'at', follow: 'follow' };
+  const ICONS = { like: 'heart', repost: 'repost', quote: 'quote', reply: 'reply', mention: 'at', follow: 'follow', follow_request: 'follow', follow_accepted: 'follow' };
 
   app.get('/notifications', async (req, res) => {
     const before = Number.parseInt(req.query.before, 10) || null;
     const [rows] = await db.batch([[`
-      SELECT n.*, a.username, a.display_name, a.avatar_media_id, a.verified, p.body AS post_body
+      SELECT n.*, a.username, a.display_name, a.avatar_media_id, a.verified,
+        CASE WHEN p.id IS NOT NULL AND ${canSee('p.user_id', { mute: false })} THEN p.body END AS post_body
       FROM notifications n
-      JOIN users a ON a.id = n.actor_id AND a.is_active = 1
+      JOIN users a ON a.id = n.actor_id AND a.is_active = 1 AND ${actorVisible('a.id')}
       LEFT JOIN posts p ON p.id = n.post_id
       WHERE n.user_id = :me ${before ? 'AND n.id < :before' : ''}
       ORDER BY n.id DESC LIMIT 51`, { me: req.me.id, ...(before ? { before } : {}) }],
@@ -28,7 +32,7 @@ module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions })
     render(req, res, '通知', `<h1>通知</h1>
       <a href="/settings#push" class="card push-hint" data-push-hint hidden>${v.icon('bell')}スマホにも通知を届けるには、ここから設定してください</a>
       ${items.length ? `<ul class="notifications">${items.map((n) => {
-        const href = n.post_id ? `/posts/${n.post_id}` : `/u/${v.esc(n.username)}`;
+        const href = n.type === 'follow_request' ? '/follow-requests' : n.post_id ? `/posts/${n.post_id}` : `/u/${v.esc(n.username)}`;
         const snippet = n.post_body ? [...n.post_body].slice(0, 80).join('') : '';
         return `<li class="${n.is_read ? '' : 'unread'}">
           <span class="n-icon n-${v.esc(n.type)}">${ICONS[n.type] ? v.icon(ICONS[n.type]) : ''}</span>
@@ -52,10 +56,10 @@ module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions })
       ), latest AS (SELECT other_id, MAX(id) AS last_id FROM mine GROUP BY other_id)
       SELECT u.username, u.display_name, u.avatar_media_id, u.verified, m.body, m.created_at, m.sender_id,
         (SELECT COUNT(*) FROM messages x WHERE x.sender_id = u.id AND x.recipient_id = :me AND x.is_read = 0) AS unread
-      FROM latest JOIN users u ON u.id = latest.other_id AND u.is_active = 1
+      FROM latest JOIN users u ON u.id = latest.other_id AND u.is_active = 1 AND NOT ${blockedWith('u.id')}
       JOIN messages m ON m.id = latest.last_id
       ORDER BY latest.last_id DESC`, { me: req.me.id });
-    const members = await db.all('SELECT username, display_name FROM users WHERE is_active = 1 AND id != ? ORDER BY display_name', [req.me.id]);
+    const members = await db.all(`SELECT username, display_name FROM users WHERE is_active = 1 AND id != :me AND NOT ${blockedWith('users.id')} ORDER BY display_name`, { me: req.me.id });
     render(req, res, 'メッセージ', `<h1>メッセージ</h1>
       <form method="get" action="/messages/new" class="row-form">
         <select name="to" required><option value="">新しいメッセージの相手を選ぶ…</option>
@@ -73,7 +77,8 @@ module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions })
 
   app.get('/messages/new', (req, res) => res.redirect(`/messages/${encodeURIComponent(String(req.query.to || ''))}`));
 
-  const partner = (req) => db.get('SELECT * FROM users WHERE username = ? AND is_active = 1 AND id != ?', [req.params.username, req.me.id]);
+  // ブロックしている・されている相手とは、メッセージのやり取りができない
+const partner = (req) => db.get(`SELECT * FROM users WHERE username = :name AND is_active = 1 AND id != :me AND NOT ${blockedWith('users.id')}`, { name: normalizeUsername(req.params.username), me: req.me.id });
 
   app.get('/messages/:username', async (req, res) => {
     const other = await partner(req);
@@ -83,7 +88,7 @@ module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions })
         WHERE (sender_id = :me AND recipient_id = :o) OR (sender_id = :o AND recipient_id = :me)
         ORDER BY id DESC LIMIT 200`, { me: req.me.id, o: other.id }],
       ['UPDATE messages SET is_read = 1 WHERE sender_id = ? AND recipient_id = ? AND is_read = 0', [other.id, req.me.id]],
-      ['SELECT COUNT(*) AS n FROM messages m JOIN users x ON x.id = m.sender_id WHERE m.recipient_id = ? AND m.is_read = 0 AND x.is_active = 1', [req.me.id]],
+      [`SELECT COUNT(*) AS n FROM messages m JOIN users x ON x.id = m.sender_id WHERE m.recipient_id = :me AND m.is_read = 0 AND x.is_active = 1 AND NOT ${blockedWith('x.id')}`, { me: req.me.id }],
     ]);
     const msgs = rows.reverse();
     forgetSessions(); // 既読にしたので、未読の数を覚え直す

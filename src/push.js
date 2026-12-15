@@ -19,8 +19,16 @@ function createPusher(db, keys, { send } = {}) {
   }));
   const inflight = new Set();
 
-  async function deliver(userIds, message) {
-    const ids = [...new Set(userIds.filter(Boolean))];
+  async function deliver(userIds, rawMessage) {
+    const { from, ...message } = rawMessage; // from = 送った人 (端末には送らない)
+    let ids = [...new Set(userIds.filter(Boolean))];
+    if (from && ids.length) {
+      // ブロック・ミュートしている人からの通知は送らない
+      const hidden = new Set((await db.all(`SELECT blocker_id AS id FROM blocks WHERE blocked_id = :f
+        UNION SELECT blocked_id FROM blocks WHERE blocker_id = :f
+        UNION SELECT muter_id FROM mutes WHERE muted_id = :f`, { f: from })).map((r) => r.id));
+      ids = ids.filter((id) => !hidden.has(id));
+    }
     if (!ids.length) return;
     const subs = await db.all('SELECT * FROM push_subscriptions WHERE user_id IN (SELECT value FROM json_each(?))', [JSON.stringify(ids)]);
     const payload = JSON.stringify(message);
@@ -68,9 +76,11 @@ function messageFor(type, actor, { postId, body, url: customUrl } = {}) {
     follow: `${who} さんにフォローされました`,
     dm: `${who} さんからメッセージ`,
     space: `${who} さんがスペースを始めました`,
+    follow_request: `${who} さんからフォローリクエスト`,
+    follow_accepted: `${who} さんがフォローリクエストを承認しました`,
   }[type];
-  const url = customUrl || (type === 'follow' ? `/u/${actor.username}` : type === 'dm' ? `/messages/${actor.username}` : postId ? `/posts/${postId}` : '/notifications');
-  return { title: t, body: snippet(body), url, tag: `${type}-${postId || actor.username}` };
+  const url = customUrl || (type === 'follow_request' ? '/follow-requests' : type === 'follow' || type === 'follow_accepted' ? `/u/${actor.username}` : type === 'dm' ? `/messages/${actor.username}` : postId ? `/posts/${postId}` : '/notifications');
+  return { title: t, body: snippet(body), url, tag: `${type}-${postId || actor.username}`, from: actor.id };
 }
 
 module.exports = { loadKeys, createPusher, messageFor };

@@ -394,3 +394,17 @@ h2 .hint { font-weight: 400; margin-left: 6px; }
 .nav-progress.run { opacity: 1; width: 85%; transition: width 6s cubic-bezier(.1, .8, .2, 1); }
 .nav-progress.done { opacity: 0; width: 100%; transition: width .15s ease-out, opacity .3s .15s; }
 html.navigating main { opacity: .6; transition: opacity .2s .12s; }
+
+/* 鍵アカウント・その他メニュー */
+.lock { display: inline-flex; vertical-align: -2px; margin-left: 4px; color: var(--muted); }
+.lock .icon { width: 15px; height: 15px; }
+.empty .icon { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; }
+.more-menu { position: relative; display: inline-block; }
+.more-menu summary { list-style: none; padding: 8px 10px; cursor: pointer; }
+.more-menu summary::-webkit-details-marker { display: none; }
+.more-menu summary .icon { width: 20px; height: 20px; }
+.more-pop { position: absolute; right: 0; top: 100%; z-index: 40; min-width: 190px; padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .22); }
+.more-pop form { display: block; margin: 0; }
+.pop-item.danger { color: var(--danger); }
+.profile-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.more-menu summary { border-radius: 999px; }

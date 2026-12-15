@@ -701,3 +701,145 @@ test('ログイン確認を覚えていても、通知の数・ログアウト�
   await admin(`/admin/users/${await id('alice')}/toggle`, { method: 'POST' }); // 管理者が停止
   assert.equal((await alice('/')).location, '/login');
 });
+
+const unreadDot = /aria-label="通知">(?:(?!<\/a>)[^])*<span class="dot">/;
+
+test('ブロック: お互いに見えず、フォロー・メッセージ・反応もできない', async (t) => {
+  const { db, alice, bob, id } = await world(t);
+  await alice('/posts', { method: 'POST', form: { body: 'aliceの投稿' } });
+  await bob('/posts', { method: 'POST', form: { body: 'bobの投稿' } });
+  const ap = (await db.get("SELECT id FROM posts WHERE body = 'aliceの投稿'")).id;
+  await alice('/u/bob/follow', { method: 'POST', headers: FETCH });
+  await bob(`/posts/${ap}/like`, { method: 'POST', headers: FETCH, form: { on: 1 } }); // ブロック前の反応
+  await bob('/messages/alice', { method: 'POST', form: { body: 'こんにちは' } });
+  assert.match((await alice('/')).text, unreadDot);
+
+  await alice('/u/bob/block', { method: 'POST', form: { on: 1 } });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows')).n, 0); // フォローも外れる
+  assert.doesNotMatch((await alice('/')).text, /bobの投稿/);
+  assert.doesNotMatch((await bob('/')).text, /aliceの投稿/);
+  // プロフィールは中身が見えない
+  assert.match((await alice('/u/bob')).text, /ブロックしています/);
+  assert.doesNotMatch((await alice('/u/bob')).text, /bobの投稿/);
+  assert.match((await bob('/u/alice')).text, /ブロックされているため/);
+  assert.doesNotMatch((await bob('/u/alice')).text, /aliceの投稿/);
+  assert.equal((await bob(`/posts/${ap}`)).status, 404);
+  // 通知・未読の数にも出ない
+  assert.doesNotMatch((await alice('/')).text, unreadDot);
+  assert.doesNotMatch((await alice('/notifications')).text, /があなたの投稿にいいねしました/);
+  // フォロー・メッセージ・いいねはできない
+  assert.equal((await bob('/u/alice/follow', { method: 'POST', headers: FETCH })).status, 403);
+  assert.equal((await bob('/messages/alice')).status, 404);
+  assert.equal((await alice('/messages/bob')).status, 404);
+  await bob('/messages/alice', { method: 'POST', form: { body: 'ひらいて' } });
+  assert.equal((await db.get("SELECT COUNT(*) n FROM messages WHERE body = 'ひらいて'")).n, 0);
+  assert.equal((await bob(`/posts/${ap}/like`, { method: 'POST', headers: FETCH, form: { on: 1 } })).status, 404);
+  assert.equal((await bob('/posts', { method: 'POST', form: { body: '返信', reply_to: ap } })).status, 404);
+  // 一覧に出る
+  assert.match((await alice('/settings/blocks')).text, /@bob/);
+
+  // 解除すると見えるが、フォローは戻らない
+  await alice('/u/bob/block', { method: 'POST', form: { on: 0 } });
+  assert.match((await alice('/')).text, /bobの投稿/);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows')).n, 0);
+  assert.doesNotMatch((await alice('/settings/blocks')).text, /@bob/);
+});
+
+test('ミュート: 自分にだけ見えなくなる。プロフィールでは見える', async (t) => {
+  const { db, alice, bob } = await world(t);
+  await alice('/posts', { method: 'POST', form: { body: 'aliceの投稿' } });
+  await bob('/posts', { method: 'POST', form: { body: 'bobの投稿' } });
+  const ap = (await db.get("SELECT id FROM posts WHERE body = 'aliceの投稿'")).id;
+  const bp = (await db.get("SELECT id FROM posts WHERE body = 'bobの投稿'")).id;
+  await alice('/u/bob/mute', { method: 'POST', form: { on: 1 } });
+
+  assert.doesNotMatch((await alice('/')).text, /bobの投稿/);
+  assert.doesNotMatch((await alice('/?tab=random')).text, /bobの投稿/);
+  assert.match((await bob('/')).text, /aliceの投稿/); // 相手には何も変わらない
+  assert.match((await alice('/u/bob')).text, /bobの投稿/); // プロフィールと投稿ページでは見える
+  assert.match((await alice('/u/bob')).text, /ミュート中/);
+  assert.equal((await alice(`/posts/${bp}`)).status, 200);
+  assert.doesNotMatch((await bob('/u/alice')).text, /ミュート中/); // 相手に分からない
+
+  // 通知は出ない (未読の数にも数えない)・プッシュも送らない
+  await bob(`/posts/${ap}/like`, { method: 'POST', headers: FETCH, form: { on: 1 } });
+  assert.doesNotMatch((await alice('/')).text, unreadDot);
+  assert.doesNotMatch((await alice('/notifications')).text, /bob<\/b>/);
+  assert.match((await alice('/settings/blocks')).text, /@bob/);
+
+  await alice('/u/bob/mute', { method: 'POST', form: { on: 0 } });
+  assert.match((await alice('/')).text, /bobの投稿/);
+});
+
+test('鍵アカウント: 承認された人だけが投稿・画像を見られる', async (t) => {
+  const { db, alice, bob, id } = await world(t);
+  await bob('/settings/privacy', { method: 'POST', form: { private: '1' } });
+  await bob('/posts', { method: 'POST', form: new URLSearchParams([['body', 'ひみつの投稿 #ひみつタグ'], ['images', PNG]]) });
+  const bp = (await db.get("SELECT id FROM posts WHERE body LIKE 'ひみつの投稿%'")).id;
+  const mid = (await db.get('SELECT media_id FROM post_media WHERE post_id = ?', [bp])).media_id;
+  const secret = async (who) => {
+    const checks = {
+      home: /ひみつの投稿/.test((await who('/')).text),
+      random: /ひみつの投稿/.test((await who('/?tab=random')).text),
+      profile: /ひみつの投稿/.test((await who('/u/bob')).text),
+      post: (await who(`/posts/${bp}`)).status === 200,
+      likes: (await who(`/posts/${bp}/likes`)).status === 200,
+      search: /ひみつの投稿/.test((await who('/search?q=' + encodeURIComponent('ひみつの'))).text),
+      tag: /ひみつの投稿/.test((await who('/tags/' + encodeURIComponent('ひみつタグ'))).text),
+      media: (await who(`/media/${mid}`)).status === 200,
+    };
+    return Object.entries(checks).filter(([, ok]) => ok).map(([k]) => k);
+  };
+  assert.deepEqual(await secret(alice), []); // フォロー前は、どこからも見えない
+  assert.deepEqual((await secret(bob)).sort(), ['home', 'likes', 'media', 'post', 'profile', 'search', 'tag']); // 本人は全部見える (おすすめには自分の投稿は出ない)
+  assert.match((await alice('/u/bob')).text, /非公開です/);
+  assert.doesNotMatch((await alice('/tags/suggest?q=' + encodeURIComponent('ひみつ'))).text, /ひみつタグ/);
+  assert.doesNotMatch((await alice('/search')).text, /ひみつタグ/); // トレンドにも出ない
+
+  // フォローはリクエストになる
+  let r = await alice('/u/bob/follow', { method: 'POST', headers: FETCH });
+  assert.deepEqual(JSON.parse(r.text), { on: true, requested: true });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows')).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follow_requests')).n, 1);
+  assert.deepEqual(await secret(alice), []);
+  assert.match((await alice('/u/bob')).text, /リクエスト済み/);
+  assert.match((await bob('/follow-requests')).text, /@alice/);
+  assert.match((await bob('/')).text, /フォローリクエスト \(1\)/); // メニューに件数
+  assert.match((await bob('/notifications')).text, /があなたにフォローリクエストを送りました/);
+
+  // リクエストを取り消せる
+  r = await alice('/u/bob/follow', { method: 'POST', headers: FETCH });
+  assert.deepEqual(JSON.parse(r.text), { on: false });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follow_requests')).n, 0);
+
+  // 削除 → フォローにならない
+  await alice('/u/bob/follow', { method: 'POST', headers: FETCH });
+  await bob(`/follow-requests/${await id('alice')}/decline`, { method: 'POST' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows')).n + (await db.get('SELECT COUNT(*) n FROM follow_requests')).n, 0);
+
+  // 承認 → 見える・通知が届く
+  await alice('/u/bob/follow', { method: 'POST', headers: FETCH });
+  await bob(`/follow-requests/${await id('alice')}/accept`, { method: 'POST' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows')).n, 1);
+  const seen = await secret(alice);
+  for (const k of ['home', 'profile', 'post', 'likes', 'media']) assert.ok(seen.includes(k), `${k} が見えない`);
+  assert.match((await alice('/notifications')).text, /があなたのフォローリクエストを承認しました/);
+
+  // 鍵アカウントの投稿は、リポスト・引用できない
+  await alice(`/posts/${bp}/repost`, { method: 'POST', headers: FETCH, form: { on: 1 } });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM posts WHERE repost_of IS NOT NULL')).n, 0);
+  assert.equal((await alice(`/posts/${bp}/quote`)).status, 404);
+  await alice('/posts', { method: 'POST', form: { body: '引用', quote_of: bp } });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM posts WHERE quote_of IS NOT NULL')).n, 0);
+});
+
+test('鍵アカウント: 公開に戻すと、待っているリクエストは承認される', async (t) => {
+  const { db, alice, bob } = await world(t);
+  await bob('/settings/privacy', { method: 'POST', form: { private: '1' } });
+  await alice('/u/bob/follow', { method: 'POST', headers: FETCH });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follow_requests')).n, 1);
+  await bob('/settings/privacy', { method: 'POST', form: {} });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follow_requests')).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows')).n, 1);
+  assert.doesNotMatch((await bob('/notifications')).text, /フォローリクエスト/);
+});
