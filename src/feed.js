@@ -11,6 +11,12 @@ function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limi
     CASE WHEN f.repost_of IS NOT NULL THEN fu.username END AS reposted_by_username,
     CASE WHEN f.repost_of IS NOT NULL THEN fu.display_name END AS reposted_by_name,
     pu.username AS parent_username,
+    p.quote_of, p.quote_gone,
+    qu.username AS quote_username, qu.display_name AS quote_display_name,
+    qu.avatar_media_id AS quote_avatar_media_id, qu.verified AS quote_verified,
+    qp.body AS quote_body, qp.created_at AS quote_created_at,
+    (SELECT media_id FROM post_media WHERE post_id = qp.id ORDER BY position LIMIT 1) AS quote_media_id,
+    (SELECT COUNT(*) FROM posts r WHERE r.quote_of = p.id) AS quote_count,
     (SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id) AS like_count,
     (SELECT COUNT(*) FROM posts r WHERE r.reply_to = p.id) AS reply_count,
     (SELECT COUNT(*) FROM posts r WHERE r.repost_of = p.id) AS repost_count,
@@ -24,6 +30,8 @@ function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limi
   JOIN users u ON u.id = p.user_id
   LEFT JOIN posts pp ON pp.id = p.reply_to
   LEFT JOIN users pu ON pu.id = pp.user_id
+  LEFT JOIN posts qp ON qp.id = p.quote_of
+  LEFT JOIN users qu ON qu.id = qp.user_id AND qu.is_active = 1
   ${joins}
   WHERE fu.is_active = 1 AND u.is_active = 1 ${where}
   ORDER BY ${orderBy || `${cursor} ${order}`} ${limit}`;
@@ -85,6 +93,7 @@ async function deletePostTree(db, postId) {
     [`${tree} DELETE FROM notifications WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM post_media WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM post_tags WHERE post_id IN ${inTree}`, a],
+    [`${tree} UPDATE posts SET quote_of = NULL, quote_gone = 1 WHERE quote_of IN ${inTree} AND id NOT IN ${inTree}`, a],
     [`${tree} DELETE FROM posts WHERE id IN ${inTree}`, a],
     [`DELETE FROM media WHERE id NOT IN (SELECT media_id FROM post_media)
       AND id NOT IN (SELECT avatar_media_id FROM users WHERE avatar_media_id IS NOT NULL)`],

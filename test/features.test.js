@@ -388,3 +388,49 @@ test('全員のフォローを1回だけ全部消す', async (t) => {
   assert.equal(await resetAllFollows(db), 0);
   assert.equal((await db.get('SELECT COUNT(*) n FROM follows')).n, 1);
 });
+
+test('引用: 埋め込み・通知・一覧・削除', async (t) => {
+  const { db, alice, bob, sent } = await world(t);
+  await bob('/posts', { method: 'POST', form: { body: '元の投稿です' } });
+  const orig = (await db.get("SELECT id FROM posts WHERE body = '元の投稿です'")).id;
+
+  // 文字も画像もない引用は受け付けない
+  await alice('/posts', { method: 'POST', form: { body: '', quote_of: orig } });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM posts WHERE quote_of IS NOT NULL')).n, 0);
+
+  assert.match((await alice(`/posts/${orig}/quote`)).text, /元の投稿です/);
+  await alice('/posts', { method: 'POST', form: { body: 'これは面白い', quote_of: orig } });
+  const q = await db.get("SELECT id, quote_of FROM posts WHERE body = 'これは面白い'");
+  assert.equal(q.quote_of, orig);
+
+  let r = await alice('/');
+  assert.match(r.text, /class="quote"/);
+  assert.match(r.text, /元の投稿です/);
+  assert.equal((await db.get("SELECT COUNT(*) n FROM notifications WHERE type = 'quote' AND post_id = ?", [q.id])).n, 1);
+  assert.match((await bob(`/posts/${orig}`)).text, /引用 \(1\)/);
+  assert.match((await bob(`/posts/${orig}/quotes`)).text, /これは面白い/);
+
+  // 自分の投稿の引用は通知しない
+  await bob('/posts', { method: 'POST', form: { body: '自分で引用', quote_of: orig } });
+  assert.equal((await db.get("SELECT COUNT(*) n FROM notifications WHERE type = 'quote'")).n, 1);
+
+  // リポスト行は引用できない
+  await alice(`/posts/${orig}/repost`, { method: 'POST', headers: FETCH, form: { on: 1 } });
+  const rp = (await db.get('SELECT id FROM posts WHERE repost_of = ?', [orig])).id;
+  assert.equal((await alice(`/posts/${rp}/quote`)).status, 404);
+
+  // 元の投稿を消しても引用は残り、「削除されました」と出る
+  await bob(`/posts/${orig}/delete`, { method: 'POST' });
+  assert.equal(await db.get('SELECT id FROM posts WHERE id = ?', [orig]), undefined);
+  r = await alice('/');
+  assert.match(r.text, /これは面白い/);
+  assert.match(r.text, /引用元の投稿は削除されました/);
+
+  // 引用を消しても元の投稿には影響しない
+  await bob('/posts', { method: 'POST', form: { body: 'もう一つ' } });
+  const o2 = (await db.get("SELECT id FROM posts WHERE body = 'もう一つ'")).id;
+  await alice('/posts', { method: 'POST', form: { body: '引用2', quote_of: o2 } });
+  const q2 = (await db.get("SELECT id FROM posts WHERE body = '引用2'")).id;
+  await alice(`/posts/${q2}/delete`, { method: 'POST' });
+  assert.ok(await db.get('SELECT id FROM posts WHERE id = ?', [o2]));
+});

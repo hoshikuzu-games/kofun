@@ -128,6 +128,8 @@ const COLUMNS = [
   ['invites', 'max_uses', 'INTEGER'], // 招待コードを使える人数 (NULL = 何人でも)
   ['invites', 'use_count', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'invite_code', 'TEXT'], // 登録に使った招待コード
+  ['posts', 'quote_of', 'INTEGER REFERENCES posts(id)'], // 引用元の投稿
+  ['posts', 'quote_gone', 'INTEGER NOT NULL DEFAULT 0'], // 引用元が削除された
 ];
 
 const plain = (row) => (row ? { ...row } : null);
@@ -176,6 +178,7 @@ async function openDb(url = process.env.DATABASE_URL) {
   // リポストは posts の1行 (本文なし・repost_of あり) として持つ。同じ投稿は1人1回まで
   await client.execute('CREATE UNIQUE INDEX IF NOT EXISTS posts_repost ON posts(user_id, repost_of) WHERE repost_of IS NOT NULL');
   await client.execute('CREATE INDEX IF NOT EXISTS posts_repost_of ON posts(repost_of)');
+  await client.execute('CREATE INDEX IF NOT EXISTS posts_quote_of ON posts(quote_of)');
 
   const db = wrap((stmt) => client.execute(stmt));
   // fn(tx) の中の処理をまとめて1つのトランザクションで実行する

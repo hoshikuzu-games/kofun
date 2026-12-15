@@ -5,11 +5,12 @@ module.exports = (app, { db, v, flash, render, notFound, push }) => {
   const LABELS = {
     like: 'があなたの投稿にいいねしました',
     repost: 'があなたの投稿をリポストしました',
+    quote: 'があなたの投稿を引用しました',
     reply: 'があなたに返信しました',
     mention: 'があなたをメンションしました',
     follow: 'があなたをフォローしました',
   };
-  const ICONS = { like: '♥', repost: '↻', reply: '💬', mention: '@', follow: '👤' };
+  const ICONS = { like: '♥', repost: '↻', quote: '❝', reply: '💬', mention: '@', follow: '👤' };
 
   app.get('/notifications', async (req, res) => {
     const before = Number.parseInt(req.query.before, 10) || null;

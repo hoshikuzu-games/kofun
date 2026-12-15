@@ -7,10 +7,10 @@ module.exports = (app, { db, v, render }) => {
 
   // 話題度: いいね 1点・返信 1点・リポスト 2点
   const SCORE = `(SELECT COUNT(*) FROM likes l WHERE l.post_id = p.id)
-    + (SELECT COUNT(*) FROM posts r WHERE r.repost_of = p.id) * 2
+    + (SELECT COUNT(*) FROM posts r WHERE r.repost_of = p.id OR r.quote_of = p.id) * 2
     + (SELECT COUNT(*) FROM posts r WHERE r.reply_to = p.id)`;
   const HAS_REACTION = `AND (EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id)
-    OR EXISTS (SELECT 1 FROM posts r WHERE r.repost_of = p.id OR r.reply_to = p.id))`;
+    OR EXISTS (SELECT 1 FROM posts r WHERE r.repost_of = p.id OR r.reply_to = p.id OR r.quote_of = p.id))`;
 
   // 反応の多い投稿 (期間内の元の投稿だけ)
   const hotPosts = (me, { secs, limit, joins = '', where = '', params = {} }) =>

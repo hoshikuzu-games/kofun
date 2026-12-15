@@ -62,6 +62,7 @@ function messageFor(type, actor, { postId, body } = {}) {
   const t = {
     like: `${who} さんがいいねしました`,
     repost: `${who} さんがリポストしました`,
+    quote: `${who} さんがあなたの投稿を引用しました`,
     reply: `${who} さんが返信しました`,
     mention: `${who} さんがあなたをメンションしました`,
     follow: `${who} さんにフォローされました`,

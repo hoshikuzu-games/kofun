@@ -62,6 +62,7 @@ const ICON_PATHS = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  quote: '<path d="M4 5h16v11H9l-5 4z"/>',
   bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
@@ -138,15 +139,16 @@ function tabs(items, active) {
     `<a href="${esc(href)}" class="${key === active ? 'active' : ''}">${esc(label)}</a>`).join('')}</div>`;
 }
 
-function composer({ replyTo, placeholder = 'いまどうしてる？' } = {}) {
-  return `<form method="post" action="/posts" class="composer" data-composer${replyTo ? '' : ' id="compose"'}>
+function composer({ replyTo, quoteOf, placeholder = 'いまどうしてる？' } = {}) {
+  return `<form method="post" action="/posts" class="composer" data-composer${replyTo || quoteOf ? '' : ' id="compose"'}>
+    ${quoteOf ? `<input type="hidden" name="quote_of" value="${Number(quoteOf)}">` : ''}
     ${replyTo ? `<input type="hidden" name="reply_to" value="${Number(replyTo)}">` : ''}
     <textarea name="body" maxlength="500" placeholder="${esc(placeholder)}" rows="3" data-counter></textarea>
     <div class="previews" data-previews></div>
     <div class="row">
       <label class="attach" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
       <span class="hint" data-count>0 / 500</span>
-      <button>${replyTo ? '返信' : '投稿'}</button>
+      <button>${replyTo ? '返信' : quoteOf ? '引用' : '投稿'}</button>
     </div>
   </form>`;
 }
@@ -156,6 +158,22 @@ function mediaGrid(mediaIds) {
   if (!ids.length) return '';
   return `<div class="media media-${ids.length}">${ids.map((id) =>
     `<a href="/media/${id}" target="_blank"><img src="/media/${id}" alt="添付画像" loading="lazy"></a>`).join('')}</div>`;
+}
+
+// 引用元の投稿を小さく埋め込む。本文はリンクなしの短い文字だけにする
+function quoteEmbed(p) {
+  if (p.quote_gone) return '<div class="quote gone">引用元の投稿は削除されました</div>';
+  if (!p.quote_of) return '';
+  if (!p.quote_username) return '<div class="quote gone">この投稿は表示できません</div>';
+  const text = [...String(p.quote_body || '')].slice(0, 140).join('') + ([...String(p.quote_body || '')].length > 140 ? '…' : '');
+  return `<a class="quote" href="/posts/${Number(p.quote_of)}">
+    <div class="quote-head">${avatar({ username: p.quote_username, avatar_media_id: p.quote_avatar_media_id }, 'tiny')}
+      <span class="name">${esc(p.quote_display_name)}${check({ verified: p.quote_verified })}</span>
+      <span class="handle">@${esc(p.quote_username)}</span>
+      <span class="handle">${formatTime(p.quote_created_at)}</span></div>
+    ${text ? `<div class="quote-body">${esc(text)}</div>` : ''}
+    ${p.quote_media_id ? `<img src="/media/${Number(p.quote_media_id)}" alt="" loading="lazy">` : ''}
+  </a>`;
 }
 
 function postCard(p, me, { linkThread = true } = {}) {
@@ -174,11 +192,13 @@ function postCard(p, me, { linkThread = true } = {}) {
       ${p.reply_to && p.parent_username ? `<div class="reply-to">↪ <a href="/posts/${p.reply_to}">@${esc(p.parent_username)} への返信</a></div>` : ''}
       ${p.body ? `<div class="body">${renderBody(p.body)}</div>` : ''}
       ${mediaGrid(p.media_ids)}
+      ${quoteEmbed(p)}
       <div class="actions">
         <a href="/posts/${p.id}" class="act act-reply" title="返信">${icon('reply')}${num(p.reply_count)}</a>
         <form method="post" action="/posts/${p.id}/repost" class="inline" data-toggle="repost">
           <button class="act act-repost${p.reposted ? ' on' : ''}" title="リポスト" aria-pressed="${p.reposted ? 'true' : 'false'}">${icon('repost')}${num(p.repost_count)}</button>
         </form>
+        <a href="/posts/${p.id}/quote" class="act act-quote" title="引用">${icon('quote')}${num(p.quote_count)}</a>
         <form method="post" action="/posts/${p.id}/like" class="inline" data-toggle="like">
           <button class="act act-like${p.liked ? ' on' : ''}" title="いいね" aria-pressed="${p.liked ? 'true' : 'false'}">${icon('heart')}${num(p.like_count)}</button>
         </form>
@@ -215,6 +235,6 @@ function userList(users, me, empty = 'まだいません。') {
 }
 
 module.exports = {
-  SITE_NAME, esc, renderBody, layout, tabs, composer, postCard, postList, userList, followButton,
+  SITE_NAME, esc, renderBody, layout, tabs, composer, postCard, quoteEmbed, postList, userList, followButton,
   avatar, check, formatTime, formatDate,
 };

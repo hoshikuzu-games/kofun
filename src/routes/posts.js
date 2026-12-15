@@ -23,8 +23,9 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) 
 
   app.post('/posts', async (req, res) => {
     const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
-    const replyTo = Number.parseInt(req.body.reply_to, 10) || null;
-    const back = replyTo ? `/posts/${replyTo}` : '/';
+    const quoteOf = Number.parseInt(req.body.quote_of, 10) || null;
+    const replyTo = quoteOf ? null : Number.parseInt(req.body.reply_to, 10) || null;
+    const back = quoteOf ? `/posts/${quoteOf}/quote` : replyTo ? `/posts/${replyTo}` : '/';
     const { images, error } = parseImages(req.body.images);
     if (error) { flash(res, 'error', error); return res.redirect(back); }
     if ((!body && !images.length) || [...body].length > 500) {
@@ -35,10 +36,14 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) 
       return notFound(req, res, '返信先の投稿');
     }
 
+    if (quoteOf && !(await db.get('SELECT 1 FROM posts p JOIN users u ON u.id = p.user_id WHERE p.id = ? AND p.repost_of IS NULL AND u.is_active = 1', [quoteOf]))) {
+      return notFound(req, res, '引用する投稿');
+    }
+
     // 投稿・画像・通知を1回の通信でまとめて保存する
-    const a = { me: req.me.id, reply: replyTo, body, names: JSON.stringify(feed.mentionedNames(body)) };
+    const a = { me: req.me.id, reply: replyTo, quote: quoteOf, body, names: JSON.stringify(feed.mentionedNames(body)) };
     const NEW = '(SELECT MAX(id) FROM posts WHERE user_id = :me)'; // 今作った投稿 (トランザクション内なので確実)
-    const stmts = [['INSERT INTO posts (user_id, reply_to, body) VALUES (:me, :reply, :body)', a]];
+    const stmts = [['INSERT INTO posts (user_id, reply_to, quote_of, body) VALUES (:me, :reply, :quote, :body)', a]];
     images.forEach((img, i) => {
       stmts.push(['INSERT INTO media (user_id, mime, data) VALUES (:me, :mime, :data)', { me: a.me, mime: img.mime, data: img.data }]);
       stmts.push([`INSERT INTO post_media (post_id, media_id, position) VALUES (${NEW}, last_insert_rowid(), :i)`, { me: a.me, i }]);
@@ -50,9 +55,11 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) 
     stmts.push([`INSERT INTO notifications (user_id, actor_id, type, post_id)
       SELECT user_id, :me, 'reply', ${NEW} FROM posts WHERE id = :reply AND user_id != :me`, a]);
     stmts.push([`INSERT INTO notifications (user_id, actor_id, type, post_id)
+      SELECT user_id, :me, 'quote', ${NEW} FROM posts WHERE id = :quote AND user_id != :me`, a]);
+    stmts.push([`INSERT INTO notifications (user_id, actor_id, type, post_id)
       SELECT id, :me, 'mention', ${NEW} FROM users
       WHERE is_active = 1 AND id != :me AND lower(username) IN (SELECT value FROM json_each(:names))
-        AND id IS NOT (SELECT user_id FROM posts WHERE id = :reply)`, a]);
+        AND id IS NOT (SELECT user_id FROM posts WHERE id = COALESCE(:reply, :quote))`, a]);
     stmts.push([`SELECT ${NEW} AS id`, a]);
     stmts.push([`SELECT user_id, type FROM notifications WHERE actor_id = :me AND post_id = ${NEW}`, a]);
     const results = await db.batch(stmts);
@@ -75,9 +82,32 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push }) 
       ${parent ? `<div class="parent">${v.postCard(parent, req.me)}</div>` : ''}
       <div class="focus">${v.postCard(post, req.me, { linkThread: false })}
         <p class="hint who">${post.like_count ? `<a href="/posts/${id}/likes">いいねした人 (${post.like_count})</a>` : ''}
-        ${post.repost_count ? `<a href="/posts/${id}/reposts">リポストした人 (${post.repost_count})</a>` : ''}</p></div>
+        ${post.repost_count ? `<a href="/posts/${id}/reposts">リポストした人 (${post.repost_count})</a>` : ''}
+        ${post.quote_count ? `<a href="/posts/${id}/quotes">引用 (${post.quote_count})</a>` : ''}</p></div>
       ${v.composer({ replyTo: post.id, placeholder: `@${post.username} に返信` })}
       <section class="timeline">${replies.map((r) => v.postCard(r, req.me)).join('') || '<p class="empty">返信はまだありません。</p>'}</section>`);
+  });
+
+  // 引用投稿の作成画面
+  app.get('/posts/:id/quote', async (req, res) => {
+    const id = Number.parseInt(req.params.id, 10);
+    const post = await feed.getPost(db, id, req.me.id);
+    if (!post || post.reposted_by_username) return notFound(req, res, '投稿');
+    render(req, res, '引用', `<p><a href="/posts/${id}">← 戻る</a></p><h1>引用して投稿</h1>
+      ${v.composer({ quoteOf: id, placeholder: 'コメントを追加' })}
+      ${v.quoteEmbed({ quote_of: id, quote_username: post.username, quote_display_name: post.display_name,
+        quote_avatar_media_id: post.avatar_media_id, quote_verified: post.verified, quote_body: post.body,
+        quote_created_at: post.created_at, quote_media_id: String(post.media_ids || '').split(',')[0] || null })}`);
+  });
+
+  // この投稿を引用した投稿
+  app.get('/posts/:id/quotes', async (req, res) => {
+    const id = Number.parseInt(req.params.id, 10);
+    const { posts, moreHref } = await feed.page(db, req, {
+      where: 'AND f.repost_of IS NULL AND f.quote_of = :id', params: { id }, baseHref: `/posts/${id}/quotes`,
+    });
+    render(req, res, '引用', `<p><a href="/posts/${id}">← 投稿に戻る</a></p><h1>引用した投稿</h1>
+      <section class="timeline">${v.postList(posts, req.me, moreHref, 'まだ引用はありません。')}</section>`);
   });
 
   // いいねした人 / リポストした人
