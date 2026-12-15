@@ -333,3 +333,7 @@ h2 .hint { font-weight: 400; margin-left: 6px; }
 .ny-winner { display: inline-flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
 .ny-winner .name { font-weight: 700; }
 .newyear .hint { margin: 0; }
+
+.newyear { color: #3b2a07; }
+.newyear .name, .ny-title { color: #3b2a07; }
+.newyear .handle, .newyear .hint { color: #6b5320; }

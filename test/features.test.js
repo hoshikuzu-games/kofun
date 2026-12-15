@@ -441,16 +441,17 @@ test('毎日0時のハッピーニューイヤー: 0時以降で最初の人が�
   const now = Math.floor(Date.now() / 1000);
   const start = ny.dayStart(now);
   assert.equal((start + 9 * 3600) % 86400, 0); // 日本時間の0時
-  assert.match((await alice('/')).text, /一番乗りはまだいません/);
+  assert.match((await alice('/')).text, /一番乗りはまだいません|一番乗りがいませんでした/);
 
   const put = (uid, body, at) => db.run('INSERT INTO posts (user_id, body, created_at) VALUES (?, ?, ?)', [uid, body, at]);
   await put(await id('alice'), 'ハッピーニューイヤー', start - 1); // 前日の23:59:59 は対象外
   await put(await id('bob'), 'ふつうの投稿', start + 1);
   await put(await id('bob'), 'ハッピーニューイヤー！', start + 5);
   await put(await id('alice'), 'Happy New Year', start + 9);
+  await put(await id('alice'), 'ハッピーニューイヤー', start + 10 * 3600); // 10時以降は対象外
   const w = await ny.findWinner(db, start + 100);
   assert.equal(w.username, 'bob');
-  assert.equal((await ny.findWinner(db, start - 100)).username, 'alice'); // 前日の勝者は前日だけ
+  assert.equal(await ny.findWinner(db, start - 100), null); // 前日 23:59 は受付時間外
   const html = (await alice('/')).text;
   if (now - start < 86400) assert.match(html, /今日のハッピーニューイヤー一番乗り/);
 });
@@ -470,4 +471,17 @@ test('ハッピーニューイヤーはミリ秒で順位を決める', async (t
   await alice('/posts', { method: 'POST', form: { body: 'ふつう' } });
   const r = await db.get("SELECT created_ms, created_at FROM posts WHERE body = 'ふつう'");
   assert.equal(Math.floor(r.created_ms / 1000), r.created_at);
+});
+
+test('ハッピーニューイヤーは0:00〜9:59だけ対象', async (t) => {
+  const { db, id } = await world(t);
+  const ny = require('../src/newyear');
+  const start = ny.dayStart();
+  const put = (uid, sec) => db.run("INSERT INTO posts (user_id, body, created_at) VALUES (?, 'ハッピーニューイヤー', ?)", [uid, sec]);
+  await put(await id('alice'), start + 10 * 3600);      // 10:00 ちょうど
+  await put(await id('alice'), start + 23 * 3600 + 48 * 60); // 23:48
+  assert.equal(await ny.findWinner(db, start + 100), undefined);
+  await put(await id('bob'), start + 10 * 3600 - 1);    // 9:59:59
+  assert.equal((await ny.findWinner(db, start + 100)).username, 'bob');
+  assert.match(ny.banner(require('../src/views'), undefined, start + 11 * 3600), /明日の0時/);
 });

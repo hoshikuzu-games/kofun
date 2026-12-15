@@ -1,12 +1,13 @@
 // 毎日0時 (日本時間) のイベント: いちばん早く「ハッピーニューイヤー」と投稿した人を、その日1日ホームに表示する
 const JST = 9 * 3600;
 const DAY = 86400;
+const WINDOW = 10 * 3600; // 0:00〜9:59:59 だけ対象
 const PHRASES = ['ハッピーニューイヤー', 'happy new year', 'ハッピーニュー イヤー'];
 
 // 日本時間でその日の 0:00 (unix 秒)
 const dayStart = (now = Math.floor(Date.now() / 1000)) => Math.floor((now + JST) / DAY) * DAY - JST;
 
-// その日の最初の「ハッピーニューイヤー」(元の投稿のみ。返信・リポスト・引用は対象外。0時より前は数えない)
+// その日の最初の「ハッピーニューイヤー」(元の投稿のみ。返信・リポスト・引用は対象外。日本時間 0:00〜9:59 だけ数える)
 // ミリ秒が無い昔の投稿は秒から求める
 const MS = 'COALESCE(p.created_ms, p.created_at * 1000)';
 
@@ -17,17 +18,18 @@ async function findWinner(db, now) {
     FROM posts p JOIN users u ON u.id = p.user_id
     WHERE u.is_active = 1 AND p.repost_of IS NULL AND p.reply_to IS NULL AND p.quote_of IS NULL
       AND ${MS} >= ? AND ${MS} < ? AND (${like})
-    ORDER BY ${MS}, p.id LIMIT 1`, [start * 1000, (start + DAY) * 1000, ...PHRASES.map((s) => `%${s}%`)]);
+    ORDER BY ${MS}, p.id LIMIT 1`, [start * 1000, (start + WINDOW) * 1000, ...PHRASES.map((s) => `%${s}%`)]);
 }
 
 const clock = (ms) => new Intl.DateTimeFormat('ja-JP', {
   timeZone: 'Asia/Tokyo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
 }).format(new Date(ms)) + '.' + String(ms % 1000).padStart(3, '0');
 
-function banner(v, winner) {
+function banner(v, winner, now = Math.floor(Date.now() / 1000)) {
+  const open = now - dayStart(now) < WINDOW;
   if (!winner) {
     return `<div class="card newyear"><div class="ny-title">🎍 毎日0時のハッピーニューイヤー</div>
-      <p class="hint">0時ぴったりに「ハッピーニューイヤー」と投稿しよう。今日の一番乗りはまだいません。</p></div>`;
+      <p class="hint">${open ? '0時ぴったりに「ハッピーニューイヤー」と投稿しよう。今日の一番乗りはまだいません。' : '今日は一番乗りがいませんでした。明日の0時に挑戦しよう！ (受付は 0:00〜9:59)'}</p></div>`;
   }
   return `<div class="card newyear"><div class="ny-title">🎍 今日のハッピーニューイヤー一番乗り</div>
     <a class="ny-winner" href="/posts/${winner.post_id}">${v.avatar(winner, 'small')}
@@ -36,4 +38,4 @@ function banner(v, winner) {
       <span class="handle">${clock(winner.ms)}</span></a></div>`;
 }
 
-module.exports = { dayStart, findWinner, banner };
+module.exports = { WINDOW, dayStart, findWinner, banner };
