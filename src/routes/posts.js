@@ -161,7 +161,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
 
   // 投稿画面 (ホームとは別のページ)
   app.get('/compose', (req, res) => {
-    render(req, res, '投稿', `<div class="compose-head"><h1>投稿する</h1><button type="button" class="secondary" data-drafts>下書き</button></div>${v.composer({ standalone: true, uid: req.me.id })}`);
+    render(req, res, '投稿', v.composeScreen(req.me));
   });
 
   // 引用投稿の作成画面

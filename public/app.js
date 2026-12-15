@@ -122,7 +122,7 @@
     const pollOpts = [...pollBox.querySelectorAll('input[name=poll_opt]')];
     const hours = pollBox.querySelector('[name=poll_hours]');
     const note = form.querySelector('[data-space-note]');
-    const submit = form.querySelector('[data-submit]');
+    const submit = document.querySelector('[data-submit]');
     const submitLabel = submit.textContent;
     const attach = form.querySelector('.attach');
     const pollBtn = form.querySelector('[data-poll-toggle]');
@@ -144,7 +144,7 @@
       spaceBtn.classList.toggle('on', on);
       if (on) setPoll(false);
       pollBtn.hidden = on; attach.hidden = on || !pollBox.hidden;
-      submit.textContent = on ? 'スペースを始める' : submitLabel;
+      submit.textContent = on ? 'スペース開始' : submitLabel;
       if (on) submit.setAttribute('formaction', '/spaces'); else submit.removeAttribute('formaction');
       textarea.placeholder = on ? 'スペースのタイトル' : 'いまどうしてる？';
       textarea.maxLength = on ? 60 : 500;
@@ -199,6 +199,47 @@
     form.addEventListener('input', autosave);
     form.addEventListener('submit', () => { clearTimeout(timer); const d = load(); d.cur = { ...current(), sent: true }; store(d); });
 
+    // いまの内容を下書き一覧に移して、入力欄を空にする
+    const saveCurrent = () => {
+      const c = current(); if (isEmpty(c)) return false;
+      clearTimeout(timer);
+      const d = load();
+      d.list.unshift({ ...c, id: Date.now(), at: Date.now() });
+      d.list = d.list.slice(0, 20);
+      delete d.cur; store(d);
+      apply({ text: '', opts: [], poll: false });
+      return true;
+    };
+    const leave = () => { if (history.length > 1) history.back(); else location.href = '/'; };
+
+    // 投稿ボタンは、文字か画像があるときだけ濃くする
+    const sync = () => submit.classList.toggle('is-empty', !textarea.value.trim() && !previews.children.length);
+    textarea.addEventListener('input', sync);
+    new MutationObserver(sync).observe(previews, { childList: true });
+    sync();
+
+    // キャンセル: 書きかけがあれば、保存するか削除するか選ぶ
+    document.querySelector('[data-cancel]')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (isEmpty(current()) && !previews.children.length) { clearTimeout(timer); const d = load(); delete d.cur; store(d); leave(); return; }
+      const sheet = document.createElement('div');
+      sheet.className = 'crop-back sheet';
+      sheet.innerHTML = '<div class="crop" role="dialog"><button type="button" data-keep>下書きを保存</button><button type="button" class="danger" data-drop>削除</button><button type="button" class="secondary" data-back>編集を続ける</button></div>';
+      sheet.querySelector('[data-keep]').onclick = () => { saveCurrent(); sheet.remove(); leave(); };
+      sheet.querySelector('[data-drop]').onclick = () => { clearTimeout(timer); const d = load(); delete d.cur; store(d); sheet.remove(); leave(); };
+      sheet.querySelector('[data-back]').onclick = () => { sheet.remove(); textarea.focus(); };
+      sheet.addEventListener('click', (e2) => { if (e2.target === sheet) sheet.remove(); });
+      document.body.appendChild(sheet);
+    });
+
+    // キーボードが出ても、画面の見えている範囲にぴったり合わせる (道具バーがキーボードの上に来る)
+    const screen = document.querySelector('[data-compose-screen]');
+    const vv = window.visualViewport;
+    if (screen && vv) {
+      const fit = () => { screen.style.setProperty('--vvh', `${vv.height}px`); screen.style.setProperty('--vvt', `${vv.offsetTop}px`); };
+      vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+    }
+
     // 下書き一覧
     document.querySelector('[data-drafts]')?.addEventListener('click', () => {
       const wrap = document.createElement('div');
@@ -235,12 +276,7 @@
         }
       };
       wrap.querySelector('[data-save]').addEventListener('click', () => {
-        const c = current(); if (isEmpty(c)) return;
-        const d = load();
-        d.list.unshift({ ...c, id: Date.now(), at: Date.now() });
-        d.list = d.list.slice(0, 20);
-        delete d.cur; store(d);
-        apply({ text: '', opts: [], poll: false });
+        if (!saveCurrent()) return;
         render();
       });
       wrap.querySelector('[data-close]').addEventListener('click', close);
@@ -256,7 +292,7 @@
     const count = form.querySelector('[data-count]');
     const fileInput = form.querySelector('[data-images]');
     const previews = form.querySelector('[data-previews]');
-    const button = form.querySelector('button:not([type=button])');
+    const button = form.querySelector('button:not([type=button])') || document.querySelector('[data-submit]'); // 投稿画面のボタンは上のバーにある
 
     const update = () => {
       if (!count) return;

@@ -186,30 +186,54 @@ function tabs(items, active) {
     `<a href="${esc(href)}" class="${key === active ? 'active' : ''}">${esc(label)}</a>`).join('')}</div>`;
 }
 
-function composer({ replyTo, quoteOf, standalone, uid, placeholder = 'いまどうしてる？' } = {}) {
-  return `<form method="post" action="/posts" class="composer" data-composer${standalone ? ` data-uid="${Number(uid)}"` : ''}>
-    ${standalone ? '<input type="hidden" name="from" value="compose">' : ''}
+function composer({ replyTo, quoteOf, placeholder = 'いまどうしてる？' } = {}) {
+  return `<form method="post" action="/posts" class="composer" data-composer>
     ${quoteOf ? `<input type="hidden" name="quote_of" value="${Number(quoteOf)}">` : ''}
     ${replyTo ? `<input type="hidden" name="reply_to" value="${Number(replyTo)}">` : ''}
-    <textarea name="body" maxlength="500" placeholder="${esc(placeholder)}" rows="3" data-counter${standalone ? ' autofocus' : ''}></textarea>
+    <textarea name="body" maxlength="500" placeholder="${esc(placeholder)}" rows="3" data-counter></textarea>
     <div class="previews" data-previews></div>
-    ${standalone ? `<div class="poll-edit" data-poll-edit hidden>
-      <input name="poll_opt" maxlength="25" placeholder="選択肢 1">
-      <input name="poll_opt" maxlength="25" placeholder="選択肢 2">
-      <input name="poll_opt" maxlength="25" placeholder="選択肢 3 (任意)" hidden>
-      <input name="poll_opt" maxlength="25" placeholder="選択肢 4 (任意)" hidden>
-      <div class="poll-edit-row"><button type="button" class="link" data-poll-add>選択肢を追加</button>
-        <label>期間 <select name="poll_hours"><option value="1">1時間</option><option value="24" selected>1日</option><option value="72">3日</option><option value="168">7日</option></select></label></div>
-    </div>
-    <p class="hint space-note" data-space-note hidden>入力した文字がスペースのタイトルになります。フォロワーに通知されます。</p>` : ''}
     <div class="row">
       <label class="attach" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
-      ${standalone ? `<button type="button" class="tool" title="投票" data-poll-toggle>${icon('poll')}</button>
-      <button type="button" class="tool" title="スペース" data-space-toggle>${icon('mic')}</button>` : ''}
       <span class="hint" data-count>0 / 500</span>
-      <button data-submit>${replyTo ? '返信' : quoteOf ? '引用' : '投稿'}</button>
+      <button>${replyTo ? '返信' : quoteOf ? '引用' : '投稿'}</button>
     </div>
   </form>`;
+}
+
+// 投稿画面 (Twitter のような全画面)。上に キャンセル / 下書き / 投稿、下に 画像・投票・スペースの道具
+function composeScreen(me) {
+  return `<div class="compose-screen" data-compose-screen>
+    <div class="compose-bar">
+      <a href="/" class="compose-cancel" data-cancel>キャンセル</a>
+      <span class="grow"></span>
+      <button type="button" class="link compose-drafts" data-drafts>下書き</button>
+      <button form="compose-form" class="post-btn" data-submit>投稿</button>
+    </div>
+    <form method="post" action="/posts" id="compose-form" class="composer standalone" data-composer data-uid="${Number(me.id)}">
+      <input type="hidden" name="from" value="compose">
+      <div class="compose-body">
+        ${avatar(me, 'small')}
+        <textarea name="body" maxlength="500" placeholder="いまどうしてる？" data-counter autofocus></textarea>
+      </div>
+      <div class="previews" data-previews></div>
+      <div class="poll-edit" data-poll-edit hidden>
+        <input name="poll_opt" maxlength="25" placeholder="選択肢 1">
+        <input name="poll_opt" maxlength="25" placeholder="選択肢 2">
+        <input name="poll_opt" maxlength="25" placeholder="選択肢 3 (任意)" hidden>
+        <input name="poll_opt" maxlength="25" placeholder="選択肢 4 (任意)" hidden>
+        <div class="poll-edit-row"><button type="button" class="link" data-poll-add>選択肢を追加</button>
+          <label>期間 <select name="poll_hours"><option value="1">1時間</option><option value="24" selected>1日</option><option value="72">3日</option><option value="168">7日</option></select></label></div>
+      </div>
+      <p class="hint space-note" data-space-note hidden>入力した文字がスペースのタイトルになります。フォロワーに通知されます。</p>
+      <div class="compose-tools">
+        <label class="attach tool" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
+        <button type="button" class="tool" title="投票" data-poll-toggle>${icon('poll')}</button>
+        <button type="button" class="tool" title="スペース" data-space-toggle>${icon('mic')}</button>
+        <span class="grow"></span>
+        <span class="hint" data-count>0 / 500</span>
+      </div>
+    </form>
+  </div>`;
 }
 
 function mediaGrid(mediaIds) {
@@ -327,6 +351,6 @@ function userList(users, me, empty = 'まだいません。') {
 }
 
 module.exports = {
-  ASSET_VERSION, SITE_NAME, esc, renderBody, pollBlock, layout, tabs, composer, postCard, quoteEmbed, icon, postList, userList, followButton,
+  ASSET_VERSION, SITE_NAME, esc, renderBody, pollBlock, layout, tabs, composer, composeScreen, postCard, quoteEmbed, icon, postList, userList, followButton,
   avatar, avatarLink, check, lockBadge, formatTime, formatDate,
 };
