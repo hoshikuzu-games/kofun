@@ -60,7 +60,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
     const quoteOf = Number.parseInt(req.body.quote_of, 10) || null;
     const replyTo = quoteOf ? null : Number.parseInt(req.body.reply_to, 10) || null;
-    const back = quoteOf ? `/posts/${quoteOf}/quote` : replyTo ? `/posts/${replyTo}` : req.body.from === 'compose' ? '/compose' : '/';
+    const back = quoteOf ? `/posts/${quoteOf}/quote` : replyTo ? `/compose?reply=${replyTo}` : req.body.from === 'compose' ? '/compose' : '/';
     const { images, error } = parseImages(req.body.images);
     if (error) { flash(res, 'error', error); return res.redirect(back); }
     if ((!body && !images.length) || [...body].length > 500) {
@@ -141,7 +141,6 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
         <p class="hint who">${post.like_count ? `<a href="/posts/${id}/likes">いいねした人 (${post.like_count})</a>` : ''}
         ${post.repost_count ? `<a href="/posts/${id}/reposts">リポストした人 (${post.repost_count})</a>` : ''}
         ${post.quote_count ? `<a href="/posts/${id}/quotes">引用 (${post.quote_count})</a>` : ''}</p></div>
-      ${v.composer({ replyTo: post.id, placeholder: `@${post.username} に返信` })}
       <section class="timeline">${replies.map((r) => v.postCard(r, req.me)).join('') || '<p class="empty">返信はまだありません。</p>'}</section>`);
   });
 
@@ -163,8 +162,12 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   });
 
   // 投稿画面 (ホームとは別のページ)
-  app.get('/compose', (req, res) => {
-    render(req, res, '投稿', v.composeScreen(req.me));
+  app.get('/compose', async (req, res) => {
+    const replyId = Number.parseInt(req.query.reply, 10);
+    if (!replyId) return render(req, res, '投稿', v.composeScreen(req.me));
+    const post = await feed.getPost(db, replyId, req.me.id);
+    if (!post) return notFound(req, res, '返信先の投稿');
+    render(req, res, '返信', v.composeScreen(req.me, post));
   });
 
   // 引用投稿の作成画面

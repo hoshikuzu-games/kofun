@@ -116,6 +116,29 @@
 
   // ページを開くたびに (ページ移動のあとも) 組み立て直す部分
 
+  // キーボードが出ても、画面の見えている範囲にぴったり合わせる (道具バーがキーボードの上に来る)
+  function fitComposeScreen() {
+    const screen = document.querySelector('[data-compose-screen]');
+    const vv = window.visualViewport;
+    if (!screen || !vv) return;
+    const fit = () => { screen.style.setProperty('--vvh', `${vv.height}px`); screen.style.setProperty('--vvt', `${vv.offsetTop}px`); };
+    vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+  }
+
+  // 返信画面: 書きかけがあるときのキャンセルは確認する。下書きの保存はしない
+  function initReplyCompose(form, textarea, previews) {
+    const submit = document.querySelector('[data-submit]');
+    const sync = () => submit.classList.toggle('is-empty', !textarea.value.trim() && !previews.children.length);
+    textarea.addEventListener('input', sync);
+    new MutationObserver(sync).observe(previews, { childList: true });
+    sync();
+    document.querySelector('[data-cancel]')?.addEventListener('click', (e) => {
+      if (textarea.value.trim() && !confirm('書きかけの返信を破棄しますか？')) { e.preventDefault(); textarea.focus(); }
+      else { e.preventDefault(); if (history.length > 1) history.back(); else location.href = document.querySelector('[data-cancel]').href; }
+    });
+    fitComposeScreen();
+  }
+
   // ---- 投稿画面の追加機能: 投票・スペース・下書き ----
   function initCompose(form, textarea, previews) {
     const pollBox = form.querySelector('[data-poll-edit]');
@@ -233,12 +256,7 @@
     });
 
     // キーボードが出ても、画面の見えている範囲にぴったり合わせる (道具バーがキーボードの上に来る)
-    const screen = document.querySelector('[data-compose-screen]');
-    const vv = window.visualViewport;
-    if (screen && vv) {
-      const fit = () => { screen.style.setProperty('--vvh', `${vv.height}px`); screen.style.setProperty('--vvt', `${vv.offsetTop}px`); };
-      vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
-    }
+    fitComposeScreen();
 
     // 下書き一覧
     document.querySelector('[data-drafts]')?.addEventListener('click', () => {
@@ -379,6 +397,7 @@
     });
 
     if (form.querySelector('[data-poll-toggle]')) initCompose(form, textarea, previews);
+    else if (form.dataset.reply) initReplyCompose(form, textarea, previews);
 
     form.addEventListener('submit', (e) => {
       if (!textarea.value.trim() && !previews?.children.length) { e.preventDefault(); textarea.focus(); return; }
@@ -446,6 +465,17 @@
     } catch {
       if (pending.get(button) === seq) setState(kind, button, wasOn, oldCount);
     }
+  });
+
+  // 投稿カードのどこを押しても (リンク・ボタン以外)、投稿の詳細を開く
+  document.addEventListener('click', (e) => {
+    const card = e.target.closest?.('article.post[data-href]');
+    if (!card || e.defaultPrevented) return;
+    if (e.target.closest('a, button, summary, details, form, input, textarea, select, label, video, audio')) return;
+    if (String(window.getSelection?.() || '')) return; // 文字を選んでいるときは開かない
+    const a = document.createElement('a');
+    a.href = card.dataset.href;
+    a.click(); // 普通のリンクと同じ扱い (スムーズ移動に乗る)
   });
 
   // アイコン・ヘッダー画像: 押すと拡大して表示する (どこかを押す / Esc で閉じる)
@@ -779,7 +809,7 @@
   // そこで「＋」を押した瞬間 (ユーザーの操作の中) に見えない入力欄へ focus してキーボードを出し、
   // 投稿画面が開いたら本当の入力欄へ focus を移す。入力欄はページの入れ替えで消えないよう body の外に置く
   document.addEventListener('click', (e) => {
-    if (!e.target.closest?.('a.fab')) return;
+    if (!e.target.closest?.('a.fab, a.act-reply')) return;
     document.querySelector('[data-kbtrick]')?.remove();
     const t = document.createElement('input');
     t.setAttribute('data-kbtrick', '');

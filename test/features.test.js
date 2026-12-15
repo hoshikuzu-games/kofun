@@ -1126,3 +1126,31 @@ test('絵チャ: 一覧・作成・部屋のページ・ホームに出る', asy
   assert.match((await bob('/draw')).text, /ゆるお絵かき/);
   assert.equal((await bob('/draw/nothing')).status, 404);
 });
+
+test('返信: 詳細ページに入力欄はなく、返信ボタンで返信画面を開く。カードを押すと詳細へ', async (t) => {
+  const { db, alice, bob, forget } = await world(t);
+  await alice('/posts', { method: 'POST', form: { body: '返信してね' } });
+  const post = await db.get("SELECT id FROM posts WHERE body = '返信してね'");
+  // ホームのカードは押すと詳細へ。返信ボタンは返信画面へ
+  const home = (await bob('/')).text;
+  assert.match(home, new RegExp(`<article class="post" id="p${post.id}" data-href="/posts/${post.id}"`));
+  assert.match(home, new RegExp(`href="/compose\\?reply=${post.id}" class="act act-reply"`));
+  // 詳細ページには、大きな入力欄を出さない
+  const detail = (await bob(`/posts/${post.id}`)).text;
+  assert.doesNotMatch(detail, /data-composer/);
+  assert.doesNotMatch(detail, /data-href="\/posts\/\d+"[^>]*>\s*<div class="post-inner">(?=[\s\S]*class="focus")/);
+  // 返信画面
+  const screen = (await bob(`/compose?reply=${post.id}`)).text;
+  assert.match(screen, /name="reply_to" value="\d+"/);
+  assert.match(screen, /返信してね/);
+  assert.doesNotMatch(screen, /data-poll-toggle/); // 投票やスペースは出ない
+  assert.equal((await bob('/compose?reply=99999')).status, 404);
+  // 返信すると、その投稿の詳細に戻る
+  const r = await bob('/posts', { method: 'POST', form: { body: 'はーい', reply_to: String(post.id), from: 'reply' } });
+  assert.match(r.location, new RegExp(`^/posts/${post.id}#p`));
+  assert.match((await bob(`/posts/${post.id}`)).text, /はーい/);
+  // 失敗したときは、返信画面に戻る
+  const bad = await bob('/posts', { method: 'POST', form: { body: '', reply_to: String(post.id), from: 'reply' } });
+  assert.equal(bad.location, `/compose?reply=${post.id}`);
+  forget();
+});

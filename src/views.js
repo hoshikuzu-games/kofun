@@ -205,8 +205,37 @@ function composer({ replyTo, quoteOf, placeholder = 'いまどうしてる？' }
   </form>`;
 }
 
+// 返信画面: 返信ボタンを押したときだけ開く。相手の投稿を上に見せて、下に返信を書く
+function replyScreen(me, post) {
+  const snippet = [...String(post.body || '')].slice(0, 120).join('');
+  return `<div class="compose-screen" data-compose-screen>
+    <div class="compose-bar">
+      <a href="/posts/${Number(post.id)}" class="compose-cancel" data-cancel>キャンセル</a>
+      <span class="grow"></span>
+      <button form="compose-form" class="post-btn" data-submit>返信</button>
+    </div>
+    <form method="post" action="/posts" id="compose-form" class="composer standalone" data-composer data-reply="${Number(post.id)}">
+      <input type="hidden" name="reply_to" value="${Number(post.id)}">
+      <input type="hidden" name="from" value="reply">
+      <div class="reply-context">${avatar(post, 'small')}<div><b>${esc(post.display_name)}</b> <span class="handle">@${esc(post.username)}</span>
+        <p>${esc(snippet) || '(画像)'}</p><p class="hint">@${esc(post.username)} さんに返信</p></div></div>
+      <div class="compose-body">
+        ${avatar(me, 'small')}
+        <textarea name="body" maxlength="500" placeholder="返信をポスト" data-counter autofocus></textarea>
+      </div>
+      <div class="previews" data-previews></div>
+      <div class="compose-tools">
+        <label class="attach tool" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
+        <span class="grow"></span>
+        <span class="hint" data-count>0 / 500</span>
+      </div>
+    </form>
+  </div>`;
+}
+
 // 投稿画面 (Twitter のような全画面)。上に キャンセル / 下書き / 投稿、下に 画像・投票・スペースの道具
-function composeScreen(me) {
+function composeScreen(me, reply = null) {
+  if (reply) return replyScreen(me, reply);
   return `<div class="compose-screen" data-compose-screen>
     <div class="compose-bar">
       <a href="/" class="compose-cancel" data-cancel>キャンセル</a>
@@ -292,7 +321,7 @@ function pollBlock(p, me) {
 function postCard(p, me, { linkThread = true } = {}) {
   const canDelete = me && (me.id === p.user_id || me.is_admin);
   const num = (x) => `<span class="num">${x || ''}</span>`;
-  return `<article class="post" id="p${p.id}">
+  return `<article class="post" id="p${p.id}"${linkThread ? ` data-href="/posts/${p.id}"` : ''}>
     ${p.reposted_by_username ? `<div class="repost-by">${icon('repost')}<a href="/u/${esc(p.reposted_by_username)}">${esc(p.reposted_by_name)}</a> がリポスト</div>` : ''}
     <div class="post-inner">
     ${avatarLink(p)}
@@ -308,7 +337,7 @@ function postCard(p, me, { linkThread = true } = {}) {
       ${pollBlock(p, me)}
       ${quoteEmbed(p)}
       <div class="actions">
-        <a href="/posts/${p.id}" class="act act-reply" title="返信">${icon('reply')}${num(p.reply_count)}</a>
+        <a href="/compose?reply=${p.id}" class="act act-reply" title="返信">${icon('reply')}${num(p.reply_count)}</a>
         <details class="repost-wrap">
           <summary class="act act-repost${p.reposted ? ' on' : ''}" title="リポスト・引用" data-quotes="${Number(p.quote_count) || 0}">${icon('repost')}${num((p.repost_count || 0) + (p.quote_count || 0))}</summary>
           <div class="repost-pop">
