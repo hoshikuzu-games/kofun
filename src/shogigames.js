@@ -15,7 +15,7 @@ const ZEN = ['', '１', '２', '３', '４', '５', '６', '７', '８', '９'];
 const NAME = { P: '歩', L: '香', N: '桂', S: '銀', G: '金', B: '角', R: '飛', K: '玉', '+P': 'と', '+L': '成香', '+N': '成桂', '+S': '成銀', '+B': '馬', '+R': '龍' };
 const MAX_GAMES = 100;
 const CPU_ID = -1;
-const CPU_LEVELS = { 1: '初級', 2: '中級', 3: '上級' };
+const CPU_LEVELS = { 1: '入門', 2: '初級', 3: '中級', 4: '上級' };
 
 function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.random() * 700 } = {}) {
   const games = new Map();
@@ -53,7 +53,7 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
       board: r.g.board, hands: r.g.hands, turn: r.g.turn, check: r.status === 'play' && st.check,
       last: r.moves.length ? r.moves[r.moves.length - 1].mv : null,
       kifu: r.moves.map((x) => x.text), result: r.result, watchers: r.conns.size,
-      clock: [clockLeft(r, 0), clockLeft(r, 1)], serverNow: now(),
+      clock: [clockLeft(r, 0), clockLeft(r, 1)], serverNow: now(), undone: r.undone || 0,
     };
     if (r.status === 'play' && mine === r.g.turn) out.legal = shogi.legalMoves(r.g);
     return out;
@@ -166,6 +166,15 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
       if (body.type === 'resign') {
         if (r.status !== 'play' || o < 0) return '投了できません。';
         finish(r, 1 - o, 'resign'); return null;
+      }
+      if (body.type === 'undo') { // CPU戦の「待った」: 自分の番に、自分の1手と相手の返しを取り消す
+        if (!r.cpu || r.status !== 'play' || o < 0 || r.g.turn !== o || r.moves.length < 2) return '待ったはできません。';
+        clearTimeout(r.timer);
+        r.moves.length -= 2; r.snaps.length -= 2;
+        const s = r.snaps[r.snaps.length - 1];
+        r.g = { board: s.board.map((row) => row.map((p) => (p ? { ...p } : null))), hands: s.hands.map((h) => ({ ...h })), turn: o, moves: [] };
+        r.turnAt = now(); r.updatedAt = now(); r.undone = (r.undone || 0) + 1;
+        arm(r); broadcast(r); return null;
       }
       if (body.type === 'cancel') {
         if (r.status !== 'wait' || r.hostId !== uid) return '取り消せません。';

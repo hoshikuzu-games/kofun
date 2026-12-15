@@ -11,6 +11,51 @@
 
   let st = null; let recvAt = 0; let sel = null; let pending = null;
   let hist = null; let step = null; // 見返し中の手数(null は最新)
+  let fx = null; // 直前の手の演出 { cap, pro }
+  let muted = localStorage.getItem('kofun:sg:mute') === '1';
+
+  // ---- 効果音(音源ファイルは使わず、その場で作る) ----
+  let ac = null;
+  const sound = (kind) => {
+    if (muted) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      const t = ac.currentTime;
+      const tone = (freq, dur, vol, type = 'sine', slide = 0.5) => {
+        const o = ac.createOscillator(); const g = ac.createGain();
+        o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
+        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+      };
+      if (kind === 'move' || kind === 'cap') { // パチッ という駒音
+        const len = Math.floor(ac.sampleRate * 0.05); const buf = ac.createBuffer(1, len, ac.sampleRate); const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+        const n = ac.createBufferSource(); n.buffer = buf; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = kind === 'cap' ? 1400 : 2200;
+        const g = ac.createGain(); g.gain.value = kind === 'cap' ? 1.1 : 0.8; n.connect(f).connect(g).connect(ac.destination); n.start(t);
+        tone(kind === 'cap' ? 180 : 240, 0.09, 0.5, 'sine', 0.4);
+      } else if (kind === 'check') { tone(660, 0.12, 0.3, 'triangle', 1); setTimeout(() => tone(880, 0.18, 0.3, 'triangle', 1), 110); }
+      else if (kind === 'win') [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, 0.28, 0.3, 'triangle', 1), i * 130));
+      else if (kind === 'lose') [392, 330, 262].forEach((f, i) => setTimeout(() => tone(f, 0.35, 0.25, 'sine', 0.95), i * 180));
+    } catch { /* 音が出せない環境 */ }
+  };
+  const buzz = (ms) => { if (!muted && navigator.vibrate) navigator.vibrate(ms); };
+
+  // ---- 演出 ----
+  const banner = (text, cls) => {
+    const el = document.createElement('div'); el.className = `sg-banner ${cls || ''}`; el.textContent = text;
+    root.appendChild(el); setTimeout(() => el.remove(), 1500);
+  };
+  const confetti = () => {
+    const wrap = document.createElement('div'); wrap.className = 'sg-confetti';
+    const colors = ['#ffd43b', '#f03e3e', '#228be6', '#40c057', '#be4bdb', '#fff'];
+    for (let i = 0; i < 48; i++) {
+      const s = document.createElement('i');
+      s.style.cssText = `left:${Math.random() * 100}%;background:${colors[i % colors.length]};animation-delay:${Math.random() * 0.8}s;animation-duration:${1.8 + Math.random() * 1.4}s;--dx:${(Math.random() - 0.5) * 120}px`;
+      wrap.appendChild(s);
+    }
+    root.appendChild(wrap); setTimeout(() => wrap.remove(), 4200);
+  };
 
   const api = (path, body) => fetch(`/shogi/${GID}/${path}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}),
@@ -76,10 +121,12 @@
       if (last && last.t[0] === x && last.t[1] === y) cls.push('last');
       if (sel && sel.f && sel.f[0] === x && sel.f[1] === y) cls.push('sel');
       if (dests.has(`${x},${y}`)) cls.push('dest');
+      if (fx && last && last.t[0] === x && last.t[1] === y) cls.push('fx-drop', ...(fx.cap ? ['fx-cap'] : []), ...(fx.pro ? ['fx-pro'] : []));
       html += `<button type="button" class="${cls.join(' ')}" data-x="${x}" data-y="${y}" aria-label="${9 - x}${y + 1}">${p ? `<span class="sg-pc${p.o === 1 ? ' gote' : ''}${p.t.startsWith('+') ? ' pro' : ''}">${kanji(p)}</span>` : ''}</button>`;
     }
     $('[data-board]').innerHTML = html;
     $('[data-board]').classList.toggle('in-check', !!(st.check && step == null));
+    fx = null;
   }
 
   function renderControls() {
@@ -89,8 +136,10 @@
         ? '<button type="button" class="secondary danger" data-cancel>募集をやめる</button>'
         : '<button type="button" data-join>この対局に参加する</button>';
     } else if (st.status === 'play' && st.you >= 0) {
-      c.innerHTML = '<button type="button" class="secondary danger" data-resign>投了</button>';
+      const undo = st.cpu && st.turn === st.you && st.kifu.length >= 2 ? '<button type="button" class="secondary" data-undo>待った</button>' : '';
+      c.innerHTML = `${undo}<button type="button" class="secondary danger" data-resign>投了</button>`;
     } else c.innerHTML = '<a class="button secondary" href="/shogi">将棋の一覧へ</a>';
+    c.insertAdjacentHTML('beforeend', `<button type="button" class="secondary" data-sound>効果音: ${muted ? 'なし' : 'あり'}</button>`);
   }
 
   function resultText() {
@@ -140,9 +189,22 @@
   function connect() {
     es = new EventSource(`/shogi/${GID}/events`);
     es.addEventListener('state', (e) => {
-      st = JSON.parse(e.data); recvAt = Date.now();
-      if (st.kifu.length !== lastKifu) { sel = null; step = null; }
+      const prev = st; st = JSON.parse(e.data); recvAt = Date.now();
+      if (st.kifu.length !== lastKifu) {
+        sel = null; step = null;
+        if (prev && st.kifu.length === lastKifu + 1 && st.last) { // 新しい1手: 音と演出
+          const cap = !!prev.board[st.last.t[1]][st.last.t[0]]; const pro = !!st.last.p;
+          fx = { cap, pro }; sound(cap ? 'cap' : 'move'); buzz(cap ? 25 : 10);
+          if (pro) banner('成', 'pro');
+        }
+      }
+      if (st.check && st.status === 'play' && st.kifu.length !== lastKifu) { banner('王手！', 'check'); sound('check'); buzz([40, 40, 40]); root.classList.add('shake'); setTimeout(() => root.classList.remove('shake'), 450); }
       lastKifu = st.kifu.length;
+      if (st.status === 'done' && lastStatus === 'play' && st.result) {
+        const won = st.you === st.result.winner;
+        if (st.you >= 0) { banner(won ? '勝ち！' : '負け', won ? 'win' : 'lose'); sound(won ? 'win' : 'lose'); if (won) confetti(); }
+        else banner(st.result.reason === 'mate' ? '詰み' : '終局', 'check');
+      }
       if (st.status === 'done' && lastStatus !== 'done') { lastStatus = 'done'; render(); loadHistory(); return; }
       lastStatus = st.status; render();
     });
@@ -164,6 +226,8 @@
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.join !== undefined) { const r = await api('join'); if (!r.ok) msg(r.error, true); return; }
     if (t.dataset.cancel !== undefined) { if (confirm('募集をやめますか?')) { await api('action', { type: 'cancel' }); location.href = '/shogi'; } return; }
+    if (t.dataset.sound !== undefined) { muted = !muted; localStorage.setItem('kofun:sg:mute', muted ? '1' : '0'); sound('move'); render(); return; }
+    if (t.dataset.undo !== undefined) { const r = await api('action', { type: 'undo' }); if (!r.ok) msg(r.error, true); return; }
     if (t.dataset.resign !== undefined) { if (confirm('投了しますか?')) await api('action', { type: 'resign' }); return; }
     if (t.dataset.prev !== undefined || t.dataset.next !== undefined) {
       const max = hist.moves.length; const cur = step == null ? max : step;

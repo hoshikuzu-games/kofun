@@ -631,3 +631,26 @@ body:has(.shogi) a.fab { display: none; }
 .act-pin.on { color: var(--accent, #7a5a2a); }
 .pin-label { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 14px 0; color: #7a6a52; font-size: 13px; font-weight: 700; }
 .pin-label .icon { width: 15px; height: 15px; }
+
+/* 将棋の演出 */
+.shogi { position: relative; }
+.sg-cell.fx-drop .sg-pc { animation: sg-drop .28s cubic-bezier(.2,.9,.3,1.2); }
+@keyframes sg-drop { 0% { transform: scale(1.6) translateY(-12px); opacity: .2; filter: drop-shadow(0 10px 6px rgba(0,0,0,.4)); } 70% { transform: scale(.94); opacity: 1; } 100% { transform: scale(1); } }
+.sg-cell.fx-drop .sg-pc.gote { animation-name: sg-drop-g; }
+@keyframes sg-drop-g { 0% { transform: rotate(180deg) scale(1.6) translateY(-12px); opacity: .2; } 70% { transform: rotate(180deg) scale(.94); opacity: 1; } 100% { transform: rotate(180deg) scale(1); } }
+.sg-cell.fx-cap::before, .sg-cell.fx-pro::before { content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; animation: sg-ring .6s ease-out forwards; }
+.sg-cell.fx-cap::before { border: 4px solid #e03131; }
+.sg-cell.fx-pro::before { border: 4px solid #ffd43b; box-shadow: 0 0 14px #ffd43b; }
+@keyframes sg-ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
+.sg-banner { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 80; pointer-events: none; font-size: 56px; font-weight: 900; letter-spacing: .08em; color: #fff; padding: 6px 26px; border-radius: 14px; background: rgba(34,34,34,.82); text-shadow: 0 2px 0 rgba(0,0,0,.4); animation: sg-banner 1.5s ease-out forwards; white-space: nowrap; }
+.sg-banner.check { background: rgba(224,49,49,.92); }
+.sg-banner.pro { background: rgba(217,162,27,.95); font-size: 44px; }
+.sg-banner.win { background: rgba(217,162,27,.95); font-size: 64px; }
+.sg-banner.lose { background: rgba(60,70,90,.92); }
+@keyframes sg-banner { 0% { transform: translate(-50%, -50%) scale(.4); opacity: 0; } 15% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; } 30% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { transform: translate(-50%, -64%) scale(1); opacity: 0; } }
+.shogi.shake .sg-board { animation: sg-shake .45s; }
+@keyframes sg-shake { 0%, 100% { transform: none; } 20% { transform: translateX(-6px); } 40% { transform: translateX(6px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(4px); } }
+.sg-confetti { position: fixed; inset: 0; pointer-events: none; z-index: 85; overflow: hidden; }
+.sg-confetti i { position: absolute; top: -16px; width: 10px; height: 16px; border-radius: 2px; animation: sg-fall 2.4s linear forwards; }
+@keyframes sg-fall { to { transform: translate(var(--dx), 110vh) rotate(720deg); } }
+@media (prefers-reduced-motion: reduce) { .sg-cell.fx-drop .sg-pc, .sg-banner, .shogi.shake .sg-board, .sg-confetti i, .sg-cell.fx-cap::before, .sg-cell.fx-pro::before { animation: none; } .sg-confetti { display: none; } }

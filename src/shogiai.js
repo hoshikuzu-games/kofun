@@ -1,4 +1,4 @@
-// 将棋のCPU。駒の価値で評価する浅い読み。level 1=初級(1手読み+ゆらぎ) 2=中級(2手) 3=上級(3手、時間制限つき)
+// 将棋のCPU。駒の価値で評価する浅い読み。level 1=入門(ほぼでたらめ) 2=初級(1手読み+大きなゆらぎ) 3=中級(2手) 4=上級(4手、時間制限つき)
 const shogi = require('./shogi');
 
 const VAL = { P: 100, L: 300, N: 400, S: 500, G: 600, B: 850, R: 1000, K: 0, '+P': 600, '+L': 600, '+N': 600, '+S': 600, '+B': 1050, '+R': 1250 };
@@ -51,7 +51,8 @@ function search(g, depth, alpha, beta, ply, deadline) {
 function pickMove(g, level = 2, { budgetMs = 1200, rnd = Math.random } = {}) {
   const ms = candidates(g);
   if (!ms.length) return null;
-  const maxDepth = level >= 3 ? 4 : level === 2 ? 2 : 1;
+  const maxDepth = level >= 4 ? 4 : level === 3 ? 2 : 1;
+  const noiseAmp = level === 1 ? 900 : level === 2 ? 300 : 0;
   const deadline = Date.now() + budgetMs;
   let best = ms[0];
   let order = ms.map((m) => ({ m, v: 0 }));
@@ -60,8 +61,8 @@ function pickMove(g, level = 2, { budgetMs = 1200, rnd = Math.random } = {}) {
     try {
       let alpha = -Infinity;
       for (const { m } of order) {
-        const noise = level === 1 ? (rnd() - 0.5) * 260 : 0;
-        const v = -search(shogi.play(g, m), depth - 1, -Infinity, -alpha + (level === 1 ? 0 : 0), 1, deadline) + noise;
+        const noise = (rnd() - 0.5) * noiseAmp;
+        const v = -search(shogi.play(g, m), depth - 1, -Infinity, -alpha, 1, deadline) + noise;
         scored.push({ m, v });
         if (v > alpha) alpha = v;
       }

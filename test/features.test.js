@@ -1240,7 +1240,7 @@ test('固定: 自分のはにわをプロフィールの先頭に固定・解除
 test('将棋: CPUと対局できる(CPUは合法手だけを指す)', async (t) => {
   const s = require('../src/shogi'); const ai = require('../src/shogiai');
   // 3段階とも合法手を返し、詰みが見えれば詰ませる
-  for (const lv of [1, 2, 3]) {
+  for (const lv of [1, 2, 3, 4]) {
     let g = s.newGame();
     for (let i = 0; i < 20; i++) {
       const m = ai.pickMove(g, lv, { budgetMs: 300 }); assert.ok(m);
@@ -1250,7 +1250,7 @@ test('将棋: CPUと対局できる(CPUは合法手だけを指す)', async (t) 
   const e = () => ({ board: Array.from({ length: 9 }, () => Array(9).fill(null)), hands: [{}, {}], turn: 0, moves: [] });
   const g = e(); g.board[0][4] = { t: 'K', o: 1 }; g.board[8][4] = { t: 'K', o: 0 };
   g.board[1][3] = { t: 'P', o: 1 }; g.board[1][5] = { t: 'P', o: 1 }; g.board[3][4] = { t: 'L', o: 0 }; g.board[2][4] = { t: 'G', o: 0 };
-  const mate = ai.pickMove(g, 2);
+  const mate = ai.pickMove(g, 3);
   assert.ok(s.status(s.tryMove(g, mate).game).mate); // 頭金
   // 部屋: すぐ始まり、人が指すとCPUが返す
   const { createShogi } = require('../src/shogigames');
@@ -1260,6 +1260,10 @@ test('将棋: CPUと対局できる(CPUは合法手だけを指す)', async (t) 
   assert.equal(room0.move(r, 1, { f: [2, 6], t: [2, 5] }), null);
   await new Promise((ok) => setTimeout(ok, 80));
   assert.equal(r.moves.length, 2); assert.equal(r.g.turn, 0);
+  // 待った: 自分の1手とCPUの返しが消えて、自分の番に戻る
+  assert.equal(room0.act(r, 1, { type: 'undo' }), null);
+  assert.equal(r.moves.length, 0); assert.equal(r.g.turn, 0); assert.equal(r.g.board[6][2].t, 'P');
+  assert.match(room0.act(r, 1, { type: 'undo' }), /できません/);
   room0.act(r, 1, { type: 'resign' });
   // 人が後手なら、CPUが先に指す
   const r2 = room0.create({ id: 2, username: 'b' }, 'cpu戦', 'casual', 'gote', 2);
