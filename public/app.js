@@ -326,20 +326,7 @@
         try { await navigator.clipboard.writeText(input.value); input.title = 'コピーしました'; } catch { /* 選択だけ */ }
       });
     }
-    document.querySelector('.fab')?.addEventListener('click', (e) => {
-      if (location.pathname === '/' && location.hash === '#compose') { e.preventDefault(); focusCompose(); }
-    });
   };
-  // ＋ボタン: 投稿欄へ移動して入力できる状態にする
-  const focusCompose = () => {
-    if (location.hash !== '#compose') return;
-    const t = document.querySelector('#compose textarea');
-    if (t) { t.focus(); t.scrollIntoView({ block: 'center' }); }
-  };
-  // 読み込み直後はブラウザの「#へのスクロール」と競合するので、読み込み完了後に行う
-  if (document.readyState === 'complete') focusCompose();
-  else window.addEventListener('load', () => setTimeout(focusCompose, 0));
-  window.addEventListener('hashchange', focusCompose);
 
   // メニュー: Esc で閉じる
   document.addEventListener('keydown', (e) => {
@@ -453,7 +440,7 @@
   // ---- なめらかなページ移動 ----
   // リンクを押したとき、ページ全体を読み込み直さず、中身だけ入れ替える (CSS・JS の読み込み直しや、画面の白いちらつきがなくなる)。
   // 指が触れた瞬間 (押し切る前) から先読みを始めるので、離したときにはほぼ届いている
-  const NAV_OK = /^\/(?:$|posts\/\d+(?:\/(?:likes|reposts|quotes|quote))?$|u\/[^/]+(?:\/(?:following|followers))?$|notifications$|messages(?:\/[^/]+)?$|search$|tags\/[^/]+$|members$|bookmarks$|settings$)/;
+  const NAV_OK = /^\/(?:$|compose$|posts\/\d+(?:\/(?:likes|reposts|quotes|quote))?$|u\/[^/]+(?:\/(?:following|followers))?$|notifications$|messages(?:\/[^/]+)?$|search$|tags\/[^/]+$|members$|bookmarks$|settings$)/;
   const PREFETCH_TTL = 20_000;
   const pageCache = new Map(); // URL → { at, promise }
   const bar = document.createElement('div');
@@ -502,7 +489,7 @@
     return true;
   };
 
-  const settle = () => { initPage(); focusCompose(); };
+  const settle = () => { initPage(); };
 
   const go = async (url, { push = true, scroll = 0 } = {}) => {
     const seq = ++navSeq;
@@ -562,6 +549,6 @@
   const forgetPages = () => pageCache.clear();
   document.addEventListener('submit', forgetPages, true);
 
-  const initPage = () => { initComposers(); initAvatarForm(); initMisc(); initPush(); };
+  const initPage = () => { initComposers(); initAvatarForm(); initMisc(); initPush(); document.querySelector('textarea[autofocus]')?.focus(); };
   initPage();
 })();

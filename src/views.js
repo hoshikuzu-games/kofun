@@ -152,7 +152,7 @@ function layout({ title, me, body, flash, counts = {}, path = '' }) {
         ${tab('/notifications', 'bell', '通知', counts.notifications)}
         ${tab('/messages', 'chat', 'メッセージ', counts.messages)}
       </nav>
-      ${path.startsWith('/messages/') ? '' : `<a href="/#compose" class="fab" aria-label="投稿する">${icon('plus')}</a>`}`
+      ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="投稿する">${icon('plus')}</a>`}`
     : `<header><span class="header-spacer"></span><a class="logo" href="/">${esc(SITE_NAME)}</a><span class="header-spacer"></span></header>`;
   return `<!DOCTYPE html>
 <html lang="ja">
@@ -185,11 +185,12 @@ function tabs(items, active) {
     `<a href="${esc(href)}" class="${key === active ? 'active' : ''}">${esc(label)}</a>`).join('')}</div>`;
 }
 
-function composer({ replyTo, quoteOf, placeholder = 'いまどうしてる？' } = {}) {
-  return `<form method="post" action="/posts" class="composer" data-composer${replyTo || quoteOf ? '' : ' id="compose"'}>
+function composer({ replyTo, quoteOf, standalone, placeholder = 'いまどうしてる？' } = {}) {
+  return `<form method="post" action="/posts" class="composer" data-composer>
+    ${standalone ? '<input type="hidden" name="from" value="compose">' : ''}
     ${quoteOf ? `<input type="hidden" name="quote_of" value="${Number(quoteOf)}">` : ''}
     ${replyTo ? `<input type="hidden" name="reply_to" value="${Number(replyTo)}">` : ''}
-    <textarea name="body" maxlength="500" placeholder="${esc(placeholder)}" rows="3" data-counter></textarea>
+    <textarea name="body" maxlength="500" placeholder="${esc(placeholder)}" rows="3" data-counter${standalone ? ' autofocus' : ''}></textarea>
     <div class="previews" data-previews></div>
     <div class="row">
       <label class="attach" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>

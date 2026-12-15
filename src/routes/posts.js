@@ -35,7 +35,6 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       return render(req, res, 'ホーム', `
         ${newyear.banner(v, await winnerP)}
         ${liveSpaces()}
-        ${v.composer()}
         ${tabs}
         <section class="timeline">${v.postList(posts, req.me, null, 'まだ投稿がありません。')}
         <p class="more"><a href="/?tab=random">もう一度シャッフル</a></p></section>`);
@@ -48,7 +47,6 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     render(req, res, 'ホーム', `
       ${newyear.banner(v, winner)}
       ${liveSpaces()}
-      ${v.composer()}
       ${tabs}
       <section class="timeline">${v.postList(posts, req.me, moreHref,
         tab === 'following' ? 'フォロー中の人の投稿はまだありません。メンバー一覧からフォローしてみましょう。' : 'まだ投稿がありません。')}</section>`);
@@ -59,7 +57,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
     const quoteOf = Number.parseInt(req.body.quote_of, 10) || null;
     const replyTo = quoteOf ? null : Number.parseInt(req.body.reply_to, 10) || null;
-    const back = quoteOf ? `/posts/${quoteOf}/quote` : replyTo ? `/posts/${replyTo}` : '/';
+    const back = quoteOf ? `/posts/${quoteOf}/quote` : replyTo ? `/posts/${replyTo}` : req.body.from === 'compose' ? '/compose' : '/';
     const { images, error } = parseImages(req.body.images);
     if (error) { flash(res, 'error', error); return res.redirect(back); }
     if ((!body && !images.length) || [...body].length > 500) {
@@ -121,6 +119,11 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
         ${post.quote_count ? `<a href="/posts/${id}/quotes">引用 (${post.quote_count})</a>` : ''}</p></div>
       ${v.composer({ replyTo: post.id, placeholder: `@${post.username} に返信` })}
       <section class="timeline">${replies.map((r) => v.postCard(r, req.me)).join('') || '<p class="empty">返信はまだありません。</p>'}</section>`);
+  });
+
+  // 投稿画面 (ホームとは別のページ)
+  app.get('/compose', (req, res) => {
+    render(req, res, '投稿', `<h1>投稿する</h1>${v.composer({ standalone: true })}`);
   });
 
   // 引用投稿の作成画面
