@@ -106,6 +106,20 @@ const ICON_PATHS = {
 };
 const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
 
+// メニューの中の「アカウント切り替え」(同じ人の他のアカウントがあるときと、追加できるとき)
+function accountSwitcher(me) {
+  let all = [];
+  try { all = JSON.parse(me.accounts_json || '[]'); } catch { all = []; }
+  const others = all.filter((a) => a.id !== me.id).sort((a, b) => a.id - b.id);
+  const canAdd = (me.accounts_total || 1) < 5;
+  if (!others.length && !canAdd) return '';
+  return `<div class="menu-accounts">
+    ${others.map((a) => `<form method="post" action="/accounts/switch/${Number(a.id)}"><button class="acct">${avatar(a, 'small')}
+      <span><b>${esc(a.display_name)}</b><span class="handle">@${esc(a.username)}</span></span><span class="hint">切り替え</span></button></form>`).join('')}
+    ${canAdd ? `<a href="/accounts/new" class="acct-add">${icon('plus')}アカウントを追加</a>` : ''}
+  </div>`;
+}
+
 function layout({ title, me, body, flash, counts = {}, path = '' }) {
   const on = (prefix) => (prefix === '/' ? path === '/' : path.startsWith(prefix)) ? ' active' : '';
   const tab = (href, name, label, n = 0) =>
@@ -118,6 +132,7 @@ function layout({ title, me, body, flash, counts = {}, path = '' }) {
           <div class="menu-panel">
             <a href="/u/${esc(me.username)}" class="menu-me">${avatar(me, 'big')}
               <b>${esc(me.display_name)}${check(me)}</b><span class="handle">@${esc(me.username)}</span></a>
+            ${accountSwitcher(me)}
             ${item(`/u/${esc(me.username)}`, 'user', 'プロフィール')}
             ${me.is_private || me.pending_requests ? item('/follow-requests', 'follow', `フォローリクエスト${me.pending_requests ? ` (${me.pending_requests})` : ''}`) : ''}
             ${item('/spaces', 'mic', 'スペース')}

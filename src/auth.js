@@ -53,7 +53,11 @@ async function userFromSession(db, token) {
       (SELECT COUNT(*) FROM messages m JOIN users x ON x.id = m.sender_id
         WHERE m.recipient_id = u.id AND m.is_read = 0 AND x.is_active = 1 AND NOT ${blockedWith('x.id', 'u.id')}) AS unread_messages,
       (SELECT COUNT(*) FROM follow_requests r JOIN users q ON q.id = r.requester_id AND q.is_active = 1
-        WHERE r.target_id = u.id) AS pending_requests
+        WHERE r.target_id = u.id) AS pending_requests,
+      -- 同じ人の他のアカウント (切り替え用)
+      (SELECT json_group_array(json_object('id', x.id, 'username', x.username, 'display_name', x.display_name, 'avatar_media_id', x.avatar_media_id))
+        FROM users x WHERE COALESCE(x.group_id, x.id) = COALESCE(u.group_id, u.id) AND x.is_active = 1) AS accounts_json,
+      (SELECT COUNT(*) FROM users x WHERE COALESCE(x.group_id, x.id) = COALESCE(u.group_id, u.id)) AS accounts_total
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token = ? AND s.expires_at > unixepoch() AND u.is_active = 1
   `, [token]);

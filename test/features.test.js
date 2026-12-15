@@ -843,3 +843,45 @@ test('鍵アカウント: 公開に戻すと、待っているリクエストは
   assert.equal((await db.get('SELECT COUNT(*) n FROM follows')).n, 1);
   assert.doesNotMatch((await bob('/notifications')).text, /フォローリクエスト/);
 });
+
+test('アカウントは5つまで作れて、パスワードなしで切り替えられる', async (t) => {
+  const { db, base, alice } = await world(t);
+  const count = async () => (await db.get("SELECT COUNT(*) n FROM users WHERE COALESCE(group_id, id) = (SELECT COALESCE(group_id, id) FROM users WHERE username = 'alice')")).n;
+  assert.equal(await count(), 1);
+  assert.doesNotMatch((await alice('/')).text, /accounts\/switch/); // まだ他のアカウントはない
+  assert.match((await alice('/')).text, /アカウントを追加/);
+
+  // 追加すると、そのアカウントに切り替わる
+  let r = await alice('/accounts', { method: 'POST', form: { username: 'alice_sub', display_name: 'サブ', password: 'password1' } });
+  assert.equal(r.location, '/u/alice_sub');
+  assert.match((await alice('/')).text, /@alice_sub/);
+  await alice('/posts', { method: 'POST', form: { body: 'サブの投稿' } });
+  assert.equal((await db.get("SELECT u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.body = 'サブの投稿'")).username, 'alice_sub');
+
+  // 切り替えのメニューには、もう片方のアカウントが出る → 元に戻れる
+  assert.match((await alice('/')).text, /action="\/accounts\/switch\/\d+"[^]*?alice/);
+  const aliceId = (await db.get("SELECT id FROM users WHERE username = 'alice'")).id;
+  await alice(`/accounts/switch/${aliceId}`, { method: 'POST' });
+  await alice('/posts', { method: 'POST', form: { body: '本垢の投稿' } });
+  assert.equal((await db.get("SELECT u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.body = '本垢の投稿'")).username, 'alice');
+
+  // 5つまで。同じ名前・短いパスワードは作れない
+  assert.match((await alice('/accounts', { method: 'POST', form: { username: 'ALICE_sub', display_name: 'x', password: 'password1' } })).location, /accounts\/new/);
+  assert.match((await alice('/accounts', { method: 'POST', form: { username: 'a3', display_name: 'x', password: 'short' } })).location, /accounts\/new/);
+  for (const n of ['a3', 'a4', 'a5']) await alice('/accounts', { method: 'POST', form: { username: n, display_name: n, password: 'password1' } });
+  assert.equal(await count(), 5);
+  r = await alice('/accounts', { method: 'POST', form: { username: 'a6', display_name: 'x', password: 'password1' } });
+  assert.match(r.location, /accounts\/new/);
+  assert.equal(await count(), 5);
+  assert.doesNotMatch((await alice('/')).text, /アカウントを追加/);
+
+  // 他人のアカウントには切り替えられない
+  const bobId = (await db.get("SELECT id FROM users WHERE username = 'bob'")).id;
+  const before = (await alice('/')).text.match(/menu-me[^]*?@(\w+)/)[1];
+  await alice(`/accounts/switch/${bobId}`, { method: 'POST' });
+  assert.equal((await alice('/')).text.match(/menu-me[^]*?@(\w+)/)[1], before);
+  // 追加したアカウントには、パスワードで直接ログインもできる
+  const direct = client(base);
+  assert.equal((await direct('/login', { method: 'POST', form: { username: 'alice_sub', password: 'password1' } })).location, '/');
+  assert.match((await direct('/')).text, /menu-me[^]*?@alice_sub/);
+});

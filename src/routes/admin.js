@@ -7,7 +7,8 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
       SELECT i.*,
         (SELECT group_concat(username, ' @') FROM users u WHERE u.invite_code = i.code OR (u.invite_code IS NULL AND u.id = i.used_by)) AS used_names
       FROM invites i ORDER BY i.created_at DESC LIMIT 100`);
-    const users = await db.all(`SELECT u.*, (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND repost_of IS NULL) AS post_count
+    const users = await db.all(`SELECT u.*, (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND repost_of IS NULL) AS post_count,
+      (SELECT COUNT(*) FROM users x WHERE COALESCE(x.group_id, x.id) = COALESCE(u.group_id, u.id)) AS same_person
       FROM users u ORDER BY created_at ASC`);
     const now = Math.floor(Date.now() / 1000);
     const origin = `${req.protocol}://${req.get('host')}`;
@@ -43,7 +44,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
         <table class="table">
           <thead><tr><th>ユーザー</th><th>投稿</th><th>状態</th><th></th></tr></thead>
           <tbody>${users.map((u) => `<tr class="${u.is_active ? '' : 'muted'}">
-            <td><a href="/u/${v.esc(u.username)}">${v.esc(u.display_name)}${v.check(u)}</a> <span class="handle">@${v.esc(u.username)}</span>${u.is_admin ? ' <span class="badge">管理者</span>' : ''}
+            <td><a href="/u/${v.esc(u.username)}">${v.esc(u.display_name)}${v.check(u)}</a> <span class="handle">@${v.esc(u.username)}</span>${u.is_admin ? ' <span class="badge">管理者</span>' : ''}${u.same_person > 1 ? ` <span class="badge">同じ人のアカウント ${u.same_person}つ</span>` : ''}${u.is_private ? ' <span class="badge">鍵</span>' : ''}
               <br><span class="hint">${v.formatDate(u.created_at)} 登録</span></td>
             <td>${u.post_count}</td>
             <td>${u.is_active ? '有効' : '停止中'}</td>
