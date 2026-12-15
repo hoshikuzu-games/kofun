@@ -60,7 +60,7 @@ test('リポスト・いいね・ブックマーク・返信・メンション�
 
   // リポストは bob のプロフィールに「がリポスト」として出る
   r = await alice('/u/bob');
-  assert.match(r.text, /bob<\/a> がリポスト/);
+  assert.match(r.text, /bob<\/a> が並べました/);
   assert.match(r.text, /aliceの投稿/);
 
   // ブックマークは bob にだけ見える
@@ -68,7 +68,7 @@ test('リポスト・いいね・ブックマーク・返信・メンション�
   assert.doesNotMatch((await alice('/bookmarks')).text, /aliceの投稿/);
 
   r = await alice('/notifications');
-  for (const label of ['いいねしました', 'リポストしました', '返信しました', 'メンションしました']) {
+  for (const label of ['いいねしました', '並べました', '返信しました', 'メンションしました']) {
     assert.match(r.text, new RegExp(label));
   }
 
@@ -296,7 +296,7 @@ test('ハッシュタグとトレンド', async (t) => {
   // タグのページには、そのタグの投稿だけが出る (#休日前 は別)
   let r = await bob('/tags/' + encodeURIComponent('休日'));
   assert.match(r.text, /<h1>#休日<\/h1>/);
-  assert.match(r.text, /4件の投稿/);
+  assert.match(r.text, /4件のはにわ/);
   assert.match(r.text, /公園/);
   assert.match(r.text, /カフェ/);
   assert.doesNotMatch(r.text, /おやすみ/);
@@ -309,7 +309,7 @@ test('ハッシュタグとトレンド', async (t) => {
   r = await bob('/search');
   const order = [...r.text.matchAll(/<b>#([^<]+)<\/b>/g)].map((m) => m[1]);
   assert.deepEqual(order.slice(0, 2), ['休日', 'sunny']);
-  assert.match(r.text, /4件の投稿 · 3人/);
+  assert.match(r.text, /4件のはにわ · 3人/);
   assert.match(r.text, /<h2>トレンド<\/h2>/);
 
   // 期間: 24時間より前の投稿は「24時間」には入らず、「1週間」には入る
@@ -323,7 +323,7 @@ test('ハッシュタグとトレンド', async (t) => {
   await admin(`/posts/${popular}/repost`, { method: 'POST', headers: FETCH, form: { on: '1' } });
   // ハッシュタグのトレンドには投稿は並ばず、呟きのトレンドにはタグの一覧が並ばない (別のタブ)
   r = await bob('/search');
-  assert.match(r.text, /ハッシュタグ<\/a><a[^>]*>呟き/);
+  assert.match(r.text, /ハッシュタグ<\/a><a[^>]*>はにわ/);
   assert.doesNotMatch(r.text, /class="post"/);
   r = await bob('/search?trend=posts');
   assert.doesNotMatch(r.text, /class="trends"/);
@@ -435,7 +435,7 @@ test('引用: 埋め込み・通知・一覧・削除', async (t) => {
   assert.equal(await db.get('SELECT id FROM posts WHERE id = ?', [orig]), undefined);
   r = await alice('/');
   assert.match(r.text, /これは面白い/);
-  assert.match(r.text, /引用元の投稿は削除されました/);
+  assert.match(r.text, /引用元のはにわは削除されました/);
 
   // 引用を消しても元の投稿には影響しない
   await bob('/posts', { method: 'POST', form: { body: 'もう一つ' } });
@@ -743,7 +743,7 @@ test('ブロック: お互いに見えず、フォロー・メッセージ・反
   assert.equal((await bob(`/posts/${ap}`)).status, 404);
   // 通知・未読の数にも出ない
   assert.doesNotMatch((await alice('/')).text, unreadDot);
-  assert.doesNotMatch((await alice('/notifications')).text, /があなたの投稿にいいねしました/);
+  assert.doesNotMatch((await alice('/notifications')).text, /があなたのはにわにいいねしました/);
   // フォロー・メッセージ・いいねはできない
   assert.equal((await bob('/u/alice/follow', { method: 'POST', headers: FETCH })).status, 403);
   assert.equal((await bob('/messages/alice')).status, 404);
@@ -976,7 +976,7 @@ test('投稿の通知(ベル): フォロー中の人にだけ付けられ、新�
   assert.equal(n.length, 1);
   assert.equal(n[0].actor_id, aliceId);
   forget();
-  assert.match((await bob('/notifications')).text, /alice.*が投稿しました/s);
+  assert.match((await bob('/notifications')).text, /alice.*がはにわを立てました/s);
   const postId = n[0].post_id;
   await alice('/posts', { method: 'POST', form: { body: '返信です', reply_to: String(postId) } });
   assert.equal((await db.get("SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND type = 'post'", [bobId])).n, 1);

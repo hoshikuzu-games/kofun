@@ -180,18 +180,18 @@
     }, 'image/png');
   });
   $('[data-post]').addEventListener('click', async () => {
-    const caption = prompt('投稿に添えるひとこと (空でもOK)', '');
+    const caption = prompt('はにわに添えるひとこと (空でもOK)', '');
     if (caption === null) return;
     const c = flat();
     let data = c.toDataURL('image/png');
     if (data.length > 3_500_000) data = c.toDataURL('image/jpeg', 0.9);
-    status('投稿しています…');
+    status('立てています…');
     try {
       const res = await fetch('/posts', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ body: caption.trim() || '#絵チャ', images: data }).toString(), redirect: 'follow' });
       if (!res.ok) throw new Error(res.status);
-      status('タイムラインに投稿しました。');
-    } catch { status('投稿できませんでした。絵が大きすぎるかもしれません。'); }
+      status('タイムラインに立てました。');
+    } catch { status('立てられませんでした。絵が大きすぎるかもしれません。'); }
   });
 
   // ---- チャット・退出 ----

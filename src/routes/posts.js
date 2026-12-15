@@ -39,7 +39,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
         ${newyear.banner(v, await winnerP, undefined, await rankP)}
         ${liveSpaces()}
         ${tabs}
-        <section class="timeline">${v.postList(posts, req.me, null, 'まだ投稿がありません。')}
+        <section class="timeline">${v.postList(posts, req.me, null, 'まだはにわがありません。')}
         <p class="more"><a href="/?tab=random">もう一度シャッフル</a></p></section>`);
     }
 
@@ -52,7 +52,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       ${liveSpaces()}
       ${tabs}
       <section class="timeline">${v.postList(posts, req.me, moreHref,
-        tab === 'following' ? 'フォロー中の人の投稿はまだありません。メンバー一覧からフォローしてみましょう。' : 'まだ投稿がありません。')}</section>`);
+        tab === 'following' ? 'フォロー中の人のはにわはまだありません。メンバー一覧からフォローしてみましょう。' : 'まだはにわがありません。')}</section>`);
   });
 
   app.post('/posts', async (req, res) => {
@@ -64,7 +64,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const { images, error } = parseImages(req.body.images);
     if (error) { flash(res, 'error', error); return res.redirect(back); }
     if ((!body && !images.length) || [...body].length > 500) {
-      flash(res, 'error', '投稿は 500 文字までです (文字か画像のどちらかが必要です)。');
+      flash(res, 'error', 'はにわは 500 文字までです (文字か画像のどちらかが必要です)。');
       return res.redirect(back);
     }
     // 投票 (新しい投稿だけ。2〜4個の選択肢)
@@ -77,13 +77,13 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     }
     const VIS = canSee('posts.user_id', { mute: false });
     if (replyTo && !(await db.get(`SELECT 1 FROM posts WHERE id = :id AND repost_of IS NULL AND ${VIS}`, { me: req.me.id, id: replyTo }))) {
-      return notFound(req, res, '返信先の投稿');
+      return notFound(req, res, '返信先のはにわ');
     }
 
     // 引用できるのは、見える投稿で、鍵アカウントではない人 (または自分) の投稿だけ
     if (quoteOf && !(await db.get(`SELECT 1 FROM posts JOIN users u ON u.id = posts.user_id
         WHERE posts.id = :id AND posts.repost_of IS NULL AND u.is_active = 1 AND ${VIS} AND ${isShareable('posts.user_id')}`, { me: req.me.id, id: quoteOf }))) {
-      return notFound(req, res, '引用する投稿');
+      return notFound(req, res, '引用するはにわ');
     }
 
     // 投稿・画像・通知を1回の通信でまとめて保存する
@@ -133,13 +133,13 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const id = Number.parseInt(req.params.id, 10);
     // 投稿と返信は同時に取る (返信先の投稿だけ、投稿が分かってから)
     const [post, replies] = await Promise.all([feed.getPost(db, id, req.me.id), feed.getReplies(db, id, req.me.id)]);
-    if (!post) return notFound(req, res, '投稿');
+    if (!post) return notFound(req, res, 'はにわ');
     const parent = post.reply_to ? await feed.getPost(db, post.reply_to, req.me.id) : null;
-    render(req, res, '投稿', `
+    render(req, res, 'はにわ', `
       ${parent ? `<div class="parent">${v.postCard(parent, req.me)}</div>` : ''}
       <div class="focus">${v.postCard(post, req.me, { linkThread: false })}
         <p class="hint who">${post.like_count ? `<a href="/posts/${id}/likes">いいねした人 (${post.like_count})</a>` : ''}
-        ${post.repost_count ? `<a href="/posts/${id}/reposts">リポストした人 (${post.repost_count})</a>` : ''}
+        ${post.repost_count ? `<a href="/posts/${id}/reposts">並べた人 (${post.repost_count})</a>` : ''}
         ${post.quote_count ? `<a href="/posts/${id}/quotes">引用 (${post.quote_count})</a>` : ''}</p></div>
       <section class="timeline">${replies.map((r) => v.postCard(r, req.me)).join('') || '<p class="empty">返信はまだありません。</p>'}</section>`);
   });
@@ -164,9 +164,9 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   // 投稿画面 (ホームとは別のページ)
   app.get('/compose', async (req, res) => {
     const replyId = Number.parseInt(req.query.reply, 10);
-    if (!replyId) return render(req, res, '投稿', v.composeScreen(req.me));
+    if (!replyId) return render(req, res, 'はにわ', v.composeScreen(req.me));
     const post = await feed.getPost(db, replyId, req.me.id);
-    if (!post) return notFound(req, res, '返信先の投稿');
+    if (!post) return notFound(req, res, '返信先のはにわ');
     render(req, res, '返信', v.composeScreen(req.me, post));
   });
 
@@ -174,8 +174,8 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   app.get('/posts/:id/quote', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
     const post = await feed.getPost(db, id, req.me.id);
-    if (!post || post.reposted_by_username || (post.is_private && post.user_id !== req.me.id)) return notFound(req, res, '投稿');
-    render(req, res, '引用', `<p><a href="/posts/${id}">← 戻る</a></p><h1>引用して投稿</h1>
+    if (!post || post.reposted_by_username || (post.is_private && post.user_id !== req.me.id)) return notFound(req, res, 'はにわ');
+    render(req, res, '引用', `<p><a href="/posts/${id}">← 戻る</a></p><h1>引用してはにわる</h1>
       ${v.composer({ quoteOf: id, placeholder: 'コメントを追加' })}
       ${v.quoteEmbed({ quote_of: id, quote_username: post.username, quote_display_name: post.display_name,
         quote_avatar_media_id: post.avatar_media_id, quote_verified: post.verified, quote_body: post.body,
@@ -188,23 +188,23 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const { posts, moreHref } = await feed.page(db, req, {
       where: 'AND f.repost_of IS NULL AND f.quote_of = :id', params: { id }, baseHref: `/posts/${id}/quotes`,
     });
-    render(req, res, '引用', `<p><a href="/posts/${id}">← 投稿に戻る</a></p><h1>引用した投稿</h1>
+    render(req, res, '引用', `<p><a href="/posts/${id}">← はにわに戻る</a></p><h1>引用したはにわ</h1>
       <section class="timeline">${v.postList(posts, req.me, moreHref, 'まだ引用はありません。')}</section>`);
   });
 
   // いいねした人 / リポストした人
   for (const [kind, title, sql] of [
     ['likes', 'いいねした人', 'SELECT user_id FROM likes WHERE post_id = :id'],
-    ['reposts', 'リポストした人', 'SELECT user_id FROM posts WHERE repost_of = :id'],
+    ['reposts', '並べた人', 'SELECT user_id FROM posts WHERE repost_of = :id'],
   ]) {
     app.get(`/posts/:id/${kind}`, async (req, res) => {
       const id = Number.parseInt(req.params.id, 10);
-      if (!(await feed.getPost(db, id, req.me.id))) return notFound(req, res, '投稿'); // 見えない投稿の「いいねした人」も見せない
+      if (!(await feed.getPost(db, id, req.me.id))) return notFound(req, res, 'はにわ'); // 見えない投稿の「いいねした人」も見せない
       const users = await db.all(`SELECT u.*,
           EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS following,
           EXISTS (SELECT 1 FROM follow_requests WHERE requester_id = :me AND target_id = u.id) AS requested
         FROM users u WHERE u.is_active = 1 AND u.id IN (${sql}) AND NOT ${blockedWith('u.id')} ORDER BY u.username`, { me: req.me.id, id });
-      render(req, res, title, `<p><a href="/posts/${id}">← 投稿に戻る</a></p><h1>${title}</h1>${v.userList(users, req.me)}`);
+      render(req, res, title, `<p><a href="/posts/${id}">← はにわに戻る</a></p><h1>${title}</h1>${v.userList(users, req.me)}`);
     });
   }
 
@@ -257,7 +257,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       if (t.count) stmts.push([t.count, args]);
       const results = await db.batch(stmts);
       const found = results[(on ? t.on : t.off).length];
-      if (!found.length) return notFound(req, res, '投稿');
+      if (!found.length) return notFound(req, res, 'はにわ');
       const post = found[0];
       if (on && kind !== 'bookmark' && post.notified > 0) {
         push.toUsers([post.user_id], messageFor(kind, req.me, { postId: post.id, body: post.body }));
@@ -271,9 +271,9 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   app.post('/posts/:id/delete', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
     const post = await db.get('SELECT * FROM posts WHERE id = ?', [id]);
-    if (!post || (post.user_id !== req.me.id && !req.me.is_admin)) return notFound(req, res, '投稿');
+    if (!post || (post.user_id !== req.me.id && !req.me.is_admin)) return notFound(req, res, 'はにわ');
     await feed.deletePostTree(db, id);
-    flash(res, 'ok', '投稿を削除しました。');
+    flash(res, 'ok', 'はにわを削除しました。');
     res.redirect(post.reply_to ? `/posts/${post.reply_to}` : '/');
   });
 
@@ -285,7 +285,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       baseHref: '/bookmarks',
     });
     render(req, res, 'ブックマーク', `<h1>ブックマーク</h1>
-      <section class="timeline">${v.postList(posts, req.me, moreHref, 'ブックマークを押した投稿がここに並びます。')}</section>`);
+      <section class="timeline">${v.postList(posts, req.me, moreHref, 'ブックマークを押したはにわがここに並びます。')}</section>`);
   });
 
   // ---- 画像 (メンバーだけが見られる) ----

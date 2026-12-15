@@ -69,14 +69,14 @@ function messageFor(type, actor, { postId, body, url: customUrl } = {}) {
   const who = actor.display_name;
   const t = {
     like: `${who} さんがいいねしました`,
-    repost: `${who} さんがリポストしました`,
-    quote: `${who} さんがあなたの投稿を引用しました`,
+    repost: `${who} さんがはにわを並べました`,
+    quote: `${who} さんがあなたのはにわを引用しました`,
     reply: `${who} さんが返信しました`,
     mention: `${who} さんがあなたをメンションしました`,
     follow: `${who} さんにフォローされました`,
     dm: `${who} さんからメッセージ`,
     space: `${who} さんがスペースを始めました`,
-    post: `${who} さんが投稿しました`,
+    post: `${who} さんがはにわを立てました`,
     draw: `${who} さんが絵チャを始めました`,
     follow_request: `${who} さんからフォローリクエスト`,
     follow_accepted: `${who} さんがフォローリクエストを承認しました`,

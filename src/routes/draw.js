@@ -11,7 +11,7 @@ module.exports = (app, { db, v, flash, render, drawing, push }) => {
     render(req, res, '絵チャ', `
       <section class="card narrow">
         <h1>絵チャ</h1>
-        <p class="hint">みんなで同じキャンバスに絵を描きながら、チャットできる部屋です。描いた絵は画像で保存したり、タイムラインに投稿できます。部屋は、全員が抜けると消えます。</p>
+        <p class="hint">みんなで同じキャンバスに絵を描きながら、チャットできる部屋です。描いた絵は画像で保存したり、タイムラインに立てられます。部屋は、全員が抜けると消えます。</p>
         ${mine ? `<p><a class="button" href="/draw/${mine.id}">開催中の部屋に戻る</a></p>` : `
         <form method="post" action="/draw" class="stack">
           <label>部屋の名前<input name="title" maxlength="40" required placeholder="例: ゆるっとお絵かき"></label>
@@ -56,7 +56,7 @@ module.exports = (app, { db, v, flash, render, drawing, push }) => {
           </div>
           <div class="draw-row">
             ${btn('data-save', 'download', '画像を保存')}
-            ${btn('data-post', 'image', 'タイムラインに投稿')}
+            ${btn('data-post', 'image', 'タイムラインに立てる')}
           </div>
         </div>
         <div class="draw-people" data-people></div>

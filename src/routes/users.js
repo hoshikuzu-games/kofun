@@ -42,21 +42,21 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     const more = `<details class="more-menu"><summary class="button secondary" aria-label="その他">${v.icon('more')}</summary>
       <div class="more-pop">
         <form method="post" action="/u/${name}/mute"><input type="hidden" name="on" value="${user.i_muted ? 0 : 1}"><button class="pop-item">${v.icon(user.i_muted ? 'mic' : 'micoff')}${user.i_muted ? 'ミュートを解除' : 'ミュートする'}</button></form>
-        <form method="post" action="/u/${name}/block" data-confirm="${user.i_blocked ? '' : `@${v.esc(user.username)} をブロックしますか？お互いの投稿が見えなくなり、フォローも外れます。`}"><input type="hidden" name="on" value="${user.i_blocked ? 0 : 1}"><button class="pop-item danger">${v.icon('block')}${user.i_blocked ? 'ブロックを解除' : 'ブロックする'}</button></form>
+        <form method="post" action="/u/${name}/block" data-confirm="${user.i_blocked ? '' : `@${v.esc(user.username)} をブロックしますか？お互いのはにわが見えなくなり、フォローも外れます。`}"><input type="hidden" name="on" value="${user.i_blocked ? 0 : 1}"><button class="pop-item danger">${v.icon('block')}${user.i_blocked ? 'ブロックを解除' : 'ブロックする'}</button></form>
       </div></details>`;
     if (user.i_blocked) return `<form method="post" action="/u/${name}/block"><input type="hidden" name="on" value="0"><button class="secondary">ブロック解除</button></form>`;
     if (user.blocked_me) return '';
     const bell = user.following ? `<form method="post" action="/u/${name}/alerts" class="inline" data-toggle="alert">
-      <button class="button secondary bell${user.alerting ? ' on' : ''}" title="${user.alerting ? '投稿の通知をオフにする' : '投稿を通知する'}" aria-pressed="${user.alerting ? 'true' : 'false'}">${v.icon('bell')}</button></form>` : '';
+      <button class="button secondary bell${user.alerting ? ' on' : ''}" title="${user.alerting ? 'はにわの通知をオフにする' : 'はにわを通知する'}" aria-pressed="${user.alerting ? 'true' : 'false'}">${v.icon('bell')}</button></form>` : '';
     return `<a class="button secondary" href="/messages/${name}">メッセージ</a>${bell}${v.followButton(user, me)}${more}`;
   };
 
   // プロフィールの下に出す、見られない理由
   const hiddenNotice = (user, me) => {
     if (user.i_blocked) return `<p class="empty">@${v.esc(user.username)} さんをブロックしています。</p>`;
-    if (user.blocked_me) return `<p class="empty">@${v.esc(user.username)} さんにブロックされているため、投稿を見られません。</p>`;
+    if (user.blocked_me) return `<p class="empty">@${v.esc(user.username)} さんにブロックされているため、はにわを見られません。</p>`;
     if (user.is_private && user.id !== me.id && !user.following) {
-      return `<p class="empty">${v.icon('lock')} このアカウントは非公開です。${user.requested ? 'フォローリクエストを送信済みです。承認されると投稿を見られます。' : 'フォローをリクエストして、承認されると投稿を見られます。'}</p>`;
+      return `<p class="empty">${v.icon('lock')} このアカウントは非公開です。${user.requested ? 'フォローリクエストを送信済みです。承認されるとはにわを見られます。' : 'フォローをリクエストして、承認されるとはにわを見られます。'}</p>`;
     }
     return '';
   };
@@ -74,7 +74,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         ${user.bio ? `<p class="bio">${v.renderBody(user.bio)}</p>` : ''}
         ${birthdayLine(user) ? `<p class="birthday">${v.icon('cake')}${birthdayLine(user)}</p>` : ''}
         <p class="stats">
-          <span><b>${user.post_count}</b> 投稿</span>
+          <span><b>${user.post_count}</b> はにわ</span>
           <a href="/u/${v.esc(user.username)}/following"><b>${user.following_count}</b> フォロー</a>
           <a href="/u/${v.esc(user.username)}/followers"><b>${user.follower_count}</b> フォロワー</a>
           <span class="hint">${v.formatDate(user.created_at).slice(0, 10)} から参加</span>
@@ -100,7 +100,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     const { posts, moreHref } = await feed.page(db, req, { ...opts, params: { uid: user.id }, mute: false });
     render(req, res, user.display_name, `
       ${profileHeader(user, req.me)}
-      ${v.tabs([['posts', '投稿', base], ['replies', '返信も表示', `${base}?tab=replies`], ['media', 'メディア', `${base}?tab=media`], ...(mine ? [['likes', 'いいね', `${base}?tab=likes`]] : [])], tab)}
+      ${v.tabs([['posts', 'はにわ', base], ['replies', '返信も表示', `${base}?tab=replies`], ['media', 'メディア', `${base}?tab=media`], ...(mine ? [['likes', 'いいね', `${base}?tab=likes`]] : [])], tab)}
       <section class="timeline">${v.postList(posts, req.me, moreHref)}</section>`);
   });
 
@@ -172,7 +172,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     const on = wantOn(req, await db.get('SELECT 1 FROM post_alerts WHERE user_id = :me AND target_id = :id', args));
     if (on) await db.run('INSERT OR IGNORE INTO post_alerts (user_id, target_id) VALUES (:me, :id)', args);
     else await db.run('DELETE FROM post_alerts WHERE user_id = :me AND target_id = :id', args);
-    flash(res, 'ok', on ? `@${t.username} の投稿を通知します。` : `@${t.username} の投稿通知をオフにしました。`);
+    flash(res, 'ok', on ? `@${t.username} のはにわを通知します。` : `@${t.username} のはにわ通知をオフにしました。`);
     respondToggle(req, res, { on }, `/u/${t.username}`);
   });
 
@@ -204,7 +204,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     const on = wantOn(req, await db.get('SELECT 1 FROM mutes WHERE muter_id = :me AND muted_id = :id', args));
     if (on) await db.run('INSERT OR IGNORE INTO mutes (muter_id, muted_id) VALUES (:me, :id)', args);
     else await db.run('DELETE FROM mutes WHERE muter_id = :me AND muted_id = :id', args);
-    flash(res, 'ok', on ? `@${t.username} をミュートしました。投稿や通知が表示されなくなります (相手には分かりません)。` : `@${t.username} のミュートを解除しました。`);
+    flash(res, 'ok', on ? `@${t.username} をミュートしました。はにわや通知が表示されなくなります (相手には分かりません)。` : `@${t.username} のミュートを解除しました。`);
     respondToggle(req, res, { on }, `/u/${t.username}`);
   });
 
@@ -220,7 +220,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       : '<p class="empty">いません。</p>');
     render(req, res, 'ブロック・ミュート', `<p><a href="/settings">← 設定</a></p>
       <section class="card narrow"><h1>ブロック中</h1>
-        <p class="hint">お互いの投稿が見えなくなり、フォロー・メッセージもできません。相手には通知されません。</p>${list(blocked, 'block', '解除')}</section>
+        <p class="hint">お互いのはにわが見えなくなり、フォロー・メッセージもできません。相手には通知されません。</p>${list(blocked, 'block', '解除')}</section>
       <section class="card narrow"><h1>ミュート中</h1>
         <p class="hint">あなたのタイムラインと通知に出なくなります。相手には分かりません。</p>${list(muted, 'mute', '解除')}</section>`);
   });
@@ -314,7 +314,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
           <label>新しいID <span class="hint">(どの言語の文字・数字・_ が使えます。1〜20文字)</span>
             <input name="username" maxlength="20" required autocomplete="off" value="${v.esc(me.username)}"></label>
           <p class="hint">1日(日本時間)に ${MAX_RENAMES_PER_DAY} 回まで変えられます。今日はあと <b>${await renamesLeft(me.id)}</b> 回です。
-            変えると、古いプロフィールのURLは使えなくなり、過去の投稿の @${v.esc(me.username)} はあなたを指さなくなります。</p>
+            変えると、古いプロフィールのURLは使えなくなり、過去のはにわの @${v.esc(me.username)} はあなたを指さなくなります。</p>
           <button>IDを変更</button>
         </form>
       </section>
@@ -350,7 +350,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         <h1>プライバシー</h1>
         <form method="post" action="/settings/privacy" class="stack">
           <label class="check"><input type="checkbox" name="private" value="1"${me.is_private ? ' checked' : ''}> 非公開アカウント (鍵)にする</label>
-          <p class="hint">オンにすると、フォローが承認された人だけがあなたの投稿を見られます。フォローは「リクエスト」になり、あなたが承認します。今のフォロワーはそのままです。オフに戻すと、リクエストはすべて承認されます。</p>
+          <p class="hint">オンにすると、フォローが承認された人だけがあなたのはにわを見られます。フォローは「リクエスト」になり、あなたが承認します。今のフォロワーはそのままです。オフに戻すと、リクエストはすべて承認されます。</p>
           <button>保存</button>
         </form>
         <p><a href="/follow-requests">フォローリクエスト${me.pending_requests ? ` (${me.pending_requests})` : ''}</a> ・ <a href="/settings/blocks">ブロック・ミュート</a></p>

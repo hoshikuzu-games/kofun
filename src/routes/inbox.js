@@ -4,13 +4,13 @@ const { canSee, blockedWith, actorVisible } = require('../visibility');
 
 module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions, normalizeUsername }) => {
   const LABELS = {
-    like: 'があなたの投稿にいいねしました',
-    repost: 'があなたの投稿をリポストしました',
-    quote: 'があなたの投稿を引用しました',
+    like: 'があなたのはにわにいいねしました',
+    repost: 'があなたのはにわを並べました',
+    quote: 'があなたのはにわを引用しました',
     reply: 'があなたに返信しました',
     mention: 'があなたをメンションしました',
     follow: 'があなたをフォローしました',
-    post: 'が投稿しました',
+    post: 'がはにわを立てました',
     follow_request: 'があなたにフォローリクエストを送りました',
     follow_accepted: 'があなたのフォローリクエストを承認しました',
   };

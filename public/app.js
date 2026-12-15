@@ -147,6 +147,7 @@
     const note = form.querySelector('[data-space-note]');
     const submit = document.querySelector('[data-submit]');
     const submitLabel = submit.textContent;
+    const promptText = textarea.placeholder; // 通常のときの問いかけ (スペースのあと元に戻す)
     const attach = form.querySelector('.attach');
     const pollBtn = form.querySelector('[data-poll-toggle]');
     const spaceBtn = form.querySelector('[data-space-toggle]');
@@ -169,7 +170,7 @@
       pollBtn.hidden = on; attach.hidden = on || !pollBox.hidden;
       submit.textContent = on ? 'スペース開始' : submitLabel;
       if (on) submit.setAttribute('formaction', '/spaces'); else submit.removeAttribute('formaction');
-      textarea.placeholder = on ? 'スペースのタイトル' : 'いまどうしてる？';
+      textarea.placeholder = on ? 'スペースのタイトル' : promptText;
       textarea.maxLength = on ? 60 : 500;
       textarea.focus();
     };
@@ -426,7 +427,7 @@
     const num = button.querySelector('.num');
     if (kind === 'repost') { // 表示する数 = リポスト + 引用
       const label = button.parentElement.querySelector('.lbl');
-      if (label) label.textContent = on ? 'リポストを取り消す' : 'リポスト';
+      if (label) label.textContent = on ? '並べるのを取り消す' : 'はにわを並べる';
       if (num && count !== undefined) { const n = count + (Number(button.dataset.quotes) || 0); num.textContent = n > 0 ? n : ''; }
       return;
     }

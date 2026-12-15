@@ -42,7 +42,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
       <section class="card">
         <h1>メンバー管理</h1>
         <table class="table">
-          <thead><tr><th>ユーザー</th><th>投稿</th><th>状態</th><th></th></tr></thead>
+          <thead><tr><th>ユーザー</th><th>はにわ</th><th>状態</th><th></th></tr></thead>
           <tbody>${users.map((u) => `<tr class="${u.is_active ? '' : 'muted'}">
             <td><a href="/u/${v.esc(u.username)}">${v.esc(u.display_name)}${v.check(u)}</a> <span class="handle">@${v.esc(u.username)}</span>${u.is_admin ? ' <span class="badge">管理者</span>' : ''}${u.same_person > 1 ? ` <span class="badge">同じ人のアカウント ${u.same_person}つ</span>` : ''}${u.is_private ? ' <span class="badge">鍵</span>' : ''}
               <br><span class="hint">${v.formatDate(u.created_at)} 登録</span></td>

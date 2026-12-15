@@ -35,8 +35,8 @@ module.exports = (app, { db, v, render }) => {
   const trendList = (rows) => (rows.length
     ? `<ol class="trends">${rows.map((t, i) => `<li><a href="${tagHref(t.tag)}">
         <span class="rank">${i + 1}</span>
-        <span class="grow"><b>#${v.esc(t.tag)}</b><span class="hint">${t.posts}件の投稿 · ${t.people}人</span></span></a></li>`).join('')}</ol>`
-    : '<p class="empty">この期間にタグのついた投稿はまだありません。<br>投稿に <b>#タグ</b> をつけると、ここに並びます。</p>');
+        <span class="grow"><b>#${v.esc(t.tag)}</b><span class="hint">${t.posts}件のはにわ · ${t.people}人</span></span></a></li>`).join('')}</ol>`
+    : '<p class="empty">この期間にタグのついたはにわはまだありません。<br>はにわに <b>#タグ</b> をつけると、ここに並びます。</p>');
 
   // ---- 検索・トレンド ----
   app.get('/search', async (req, res) => {
@@ -47,14 +47,14 @@ module.exports = (app, { db, v, render }) => {
       const kind = req.query.trend === 'posts' ? 'posts' : 'tags';
       const range = req.query.range === 'week' ? 'week' : 'day';
       const url = (k, r) => `/search?${new URLSearchParams({ ...(k === 'posts' ? { trend: 'posts' } : {}), ...(r === 'week' ? { range: 'week' } : {}) })}`.replace(/\?$/, '');
-      const kinds = v.tabs([['tags', 'ハッシュタグ', url('tags', range)], ['posts', '呟き', url('posts', range)]], kind);
+      const kinds = v.tabs([['tags', 'ハッシュタグ', url('tags', range)], ['posts', 'はにわ', url('posts', range)]], kind);
       const ranges = v.tabs(Object.entries(RANGES).map(([k, [label]]) => [k, label, url(kind, k)]), range);
       let body;
       if (kind === 'tags') {
         body = `<div class="timeline">${trendList(await trends(RANGES[range][1]))}</div>`;
       } else {
         const hot = await hotPosts(req.me.id, { secs: RANGES[range][1], limit: 30 });
-        body = `<section class="timeline">${v.postList(hot, req.me, null, 'この期間に反応のついた投稿はまだありません。')}</section>`;
+        body = `<section class="timeline">${v.postList(hot, req.me, null, 'この期間に反応のついたはにわはまだありません。')}</section>`;
       }
       return render(req, res, '検索', `${searchForm()}
         <h2>トレンド</h2>
@@ -78,7 +78,7 @@ module.exports = (app, { db, v, render }) => {
     });
     render(req, res, `「${q}」の検索結果`, `${searchForm(q)}
       ${users.length ? `<h2>ユーザー</h2>${v.userList(users, req.me)}` : ''}
-      <h2>投稿</h2><section class="timeline">${v.postList(posts, req.me, moreHref, '見つかりませんでした。')}</section>`);
+      <h2>はにわ</h2><section class="timeline">${v.postList(posts, req.me, moreHref, '見つかりませんでした。')}</section>`);
   });
 
   // ---- 投稿するときのタグ候補 (JSON) ----
@@ -112,8 +112,8 @@ module.exports = (app, { db, v, render }) => {
     }
     render(req, res, `#${tag}`, `${searchForm()}
       <section class="card tag-head"><h1>#${v.esc(tag)}</h1>
-        <p class="hint">${total}件の投稿${today ? ` · 24時間で${today}件` : ''}</p></section>
+        <p class="hint">${total}件のはにわ${today ? ` · 24時間で${today}件` : ''}</p></section>
       ${v.tabs([['latest', '最新', base], ['top', '話題', `${base}?tab=top`]], tab)}
-      <section class="timeline">${v.postList(posts, req.me, moreHref, tab === 'top' ? 'まだ反応のついた投稿がありません。' : 'このタグの投稿はまだありません。')}</section>`);
+      <section class="timeline">${v.postList(posts, req.me, moreHref, tab === 'top' ? 'まだ反応のついたはにわがありません。' : 'このタグのはにわはまだありません。')}</section>`);
   });
 };

@@ -158,7 +158,7 @@ function layout({ title, me, body, flash, counts = {}, path = '' }) {
         ${tab('/notifications', 'bell', '通知', counts.notifications)}
         ${tab('/messages', 'chat', 'メッセージ', counts.messages)}
       </nav>
-      ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="投稿する">${icon('plus')}</a>`}`
+      ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}</a>`}`
     : `<header><span class="header-spacer"></span><a class="logo" href="/">${esc(SITE_NAME)}</a><span class="header-spacer"></span></header>`;
   return `<!DOCTYPE html>
 <html lang="ja">
@@ -191,7 +191,11 @@ function tabs(items, active) {
     `<a href="${esc(href)}" class="${key === active ? 'active' : ''}">${esc(label)}</a>`).join('')}</div>`;
 }
 
-function composer({ replyTo, quoteOf, placeholder = 'いまどうしてる？' } = {}) {
+// 投稿欄に出す問いかけ (はにわにちなんだもの)。開くたびにどれかが出る
+const PROMPTS = ['いま、どんなはにわを立てる？', 'はにわを立てよう', '古墳にはにわを並べよう', 'きょうは何を埋める？'];
+const randomPrompt = () => PROMPTS[Math.floor(Math.random() * PROMPTS.length)];
+
+function composer({ replyTo, quoteOf, placeholder = randomPrompt() } = {}) {
   return `<form method="post" action="/posts" class="composer" data-composer>
     ${quoteOf ? `<input type="hidden" name="quote_of" value="${Number(quoteOf)}">` : ''}
     ${replyTo ? `<input type="hidden" name="reply_to" value="${Number(replyTo)}">` : ''}
@@ -200,7 +204,7 @@ function composer({ replyTo, quoteOf, placeholder = 'いまどうしてる？' }
     <div class="row">
       <label class="attach" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
       <span class="hint" data-count>0 / 500</span>
-      <button>${replyTo ? '返信' : quoteOf ? '引用' : '投稿'}</button>
+      <button>${replyTo ? '返信' : quoteOf ? '引用' : 'はにわる'}</button>
     </div>
   </form>`;
 }
@@ -221,7 +225,7 @@ function replyScreen(me, post) {
         <p>${esc(snippet) || '(画像)'}</p><p class="hint">@${esc(post.username)} さんに返信</p></div></div>
       <div class="compose-body">
         ${avatar(me, 'small')}
-        <textarea name="body" maxlength="500" placeholder="返信をポスト" data-counter autofocus></textarea>
+        <textarea name="body" maxlength="500" placeholder="返信をはにわる" data-counter autofocus></textarea>
       </div>
       <div class="previews" data-previews></div>
       <div class="compose-tools">
@@ -241,13 +245,13 @@ function composeScreen(me, reply = null) {
       <a href="/" class="compose-cancel" data-cancel>キャンセル</a>
       <span class="grow"></span>
       <button type="button" class="link compose-drafts" data-drafts>下書き</button>
-      <button form="compose-form" class="post-btn" data-submit>投稿</button>
+      <button form="compose-form" class="post-btn" data-submit>はにわる</button>
     </div>
     <form method="post" action="/posts" id="compose-form" class="composer standalone" data-composer data-uid="${Number(me.id)}">
       <input type="hidden" name="from" value="compose">
       <div class="compose-body">
         ${avatar(me, 'small')}
-        <textarea name="body" maxlength="500" placeholder="いまどうしてる？" data-counter autofocus></textarea>
+        <textarea name="body" maxlength="500" placeholder="${randomPrompt()}" data-counter autofocus></textarea>
       </div>
       <div class="previews" data-previews></div>
       <div class="poll-edit" data-poll-edit hidden>
@@ -279,9 +283,9 @@ function mediaGrid(mediaIds) {
 
 // 引用元の投稿を小さく埋め込む。本文はリンクなしの短い文字だけにする
 function quoteEmbed(p) {
-  if (p.quote_gone) return '<div class="quote gone">引用元の投稿は削除されました</div>';
+  if (p.quote_gone) return '<div class="quote gone">引用元のはにわは削除されました</div>';
   if (!p.quote_of) return '';
-  if (!p.quote_username) return '<div class="quote gone">この投稿は表示できません</div>';
+  if (!p.quote_username) return '<div class="quote gone">このはにわは表示できません</div>';
   const text = [...String(p.quote_body || '')].slice(0, 140).join('') + ([...String(p.quote_body || '')].length > 140 ? '…' : '');
   return `<a class="quote" href="/posts/${Number(p.quote_of)}">
     <div class="quote-head">${avatar({ username: p.quote_username, avatar_media_id: p.quote_avatar_media_id }, 'tiny')}
@@ -322,7 +326,7 @@ function postCard(p, me, { linkThread = true } = {}) {
   const canDelete = me && (me.id === p.user_id || me.is_admin);
   const num = (x) => `<span class="num">${x || ''}</span>`;
   return `<article class="post" id="p${p.id}"${linkThread ? ` data-href="/posts/${p.id}"` : ''}>
-    ${p.reposted_by_username ? `<div class="repost-by">${icon('repost')}<a href="/u/${esc(p.reposted_by_username)}">${esc(p.reposted_by_name)}</a> がリポスト</div>` : ''}
+    ${p.reposted_by_username ? `<div class="repost-by">${icon('repost')}<a href="/u/${esc(p.reposted_by_username)}">${esc(p.reposted_by_name)}</a> が並べました</div>` : ''}
     <div class="post-inner">
     ${avatarLink(p)}
     <div class="post-main">
@@ -339,10 +343,10 @@ function postCard(p, me, { linkThread = true } = {}) {
       <div class="actions">
         <a href="/compose?reply=${p.id}" class="act act-reply" title="返信">${icon('reply')}${num(p.reply_count)}</a>
         <details class="repost-wrap">
-          <summary class="act act-repost${p.reposted ? ' on' : ''}" title="リポスト・引用" data-quotes="${Number(p.quote_count) || 0}">${icon('repost')}${num((p.repost_count || 0) + (p.quote_count || 0))}</summary>
+          <summary class="act act-repost${p.reposted ? ' on' : ''}" title="並べる・引用" data-quotes="${Number(p.quote_count) || 0}">${icon('repost')}${num((p.repost_count || 0) + (p.quote_count || 0))}</summary>
           <div class="repost-pop">
             <form method="post" action="/posts/${p.id}/repost" class="inline" data-toggle="repost">
-              <button class="pop-item">${icon('repost')}<span class="lbl">${p.reposted ? 'リポストを取り消す' : 'リポスト'}</span></button>
+              <button class="pop-item">${icon('repost')}<span class="lbl">${p.reposted ? '並べるのを取り消す' : 'はにわを並べる'}</span></button>
             </form>
             <a href="/posts/${p.id}/quote" class="pop-item">${icon('quote')}引用</a>
           </div>
@@ -353,14 +357,14 @@ function postCard(p, me, { linkThread = true } = {}) {
         <form method="post" action="/posts/${p.id}/bookmark" class="inline" data-toggle="bookmark">
           <button class="act act-bookmark${p.bookmarked ? ' on' : ''}" title="ブックマーク" aria-pressed="${p.bookmarked ? 'true' : 'false'}">${icon('bookmark')}</button>
         </form>
-        ${canDelete ? `<form method="post" action="/posts/${p.id}/delete" class="inline" data-confirm="この投稿を削除しますか？"><button class="act act-delete" title="削除">${icon('trash')}</button></form>` : '<span class="act-spacer"></span>'}
+        ${canDelete ? `<form method="post" action="/posts/${p.id}/delete" class="inline" data-confirm="このはにわを削除しますか？"><button class="act act-delete" title="削除">${icon('trash')}</button></form>` : '<span class="act-spacer"></span>'}
       </div>
     </div>
     </div>
   </article>`;
 }
 
-function postList(posts, me, moreHref, empty = 'まだ投稿がありません。') {
+function postList(posts, me, moreHref, empty = 'まだはにわがありません。') {
   if (!posts.length) return `<p class="empty">${esc(empty)}</p>`;
   return posts.map((p) => postCard(p, me)).join('') +
     (moreHref ? `<p class="more"><a href="${esc(moreHref)}">もっと見る</a></p>` : '');
