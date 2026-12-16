@@ -210,6 +210,22 @@ const SCHEMA = `
     PRIMARY KEY (post_id, user_id)
   );
   CREATE INDEX IF NOT EXISTS poll_votes_option ON poll_votes(option_id);
+  -- 予約投稿: 時刻になったら投稿する (文字と画像だけ)
+  CREATE TABLE IF NOT EXISTS scheduled_posts (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL,
+    publish_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS scheduled_due ON scheduled_posts(publish_at);
+  CREATE TABLE IF NOT EXISTS scheduled_media (
+    sched_id INTEGER NOT NULL REFERENCES scheduled_posts(id),
+    position INTEGER NOT NULL,
+    mime TEXT NOT NULL,
+    data BLOB NOT NULL,
+    PRIMARY KEY (sched_id, position)
+  );
 `;
 
 // 既存のデータベースに後から足した列 (無ければ追加する)

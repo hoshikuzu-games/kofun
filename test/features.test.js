@@ -1504,3 +1504,38 @@ test('アカウント削除: 管理者は削除できない', async (t) => {
   await admin('/settings/delete', { method: 'POST', form: { password: 'adminpass' } });
   assert.equal((await db.get("SELECT is_active FROM users WHERE username = 'admin'")).is_active, 1);
 });
+
+test('予約投稿: 時刻まで公開されず、時刻になると本人の投稿として出る。取り消しもできる', async (t) => {
+  const { db, alice, bob, id } = await world(t);
+  const sch = require('../src/scheduled');
+  const jst = (sec) => new Date((sec + 9 * 3600) * 1000).toISOString().slice(0, 16);
+  const now = Math.floor(Date.now() / 1000);
+  // 過去の日時は予約できない / 返信と同時には予約できない
+  await alice('/posts', { method: 'POST', form: { body: '過去', schedule_at: jst(now - 3600) } });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM scheduled_posts')).n, 0);
+  const r = await alice('/posts', { method: 'POST', form: { body: 'あとで #予約', schedule_at: jst(now + 3600), images: PNG } });
+  assert.equal(r.location, '/scheduled');
+  assert.equal((await db.get('SELECT COUNT(*) n FROM scheduled_posts')).n, 1);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM posts')).n, 0); // まだ公開されない
+  assert.match((await alice('/scheduled')).text, /あとで #予約/);
+  assert.doesNotMatch((await bob('/scheduled')).text, /あとで/); // 他の人の予約は見えない
+  // まだ時刻前なので、確認しても公開されない
+  assert.equal(await sch.publishDue(db), 0);
+  // 時刻が来た
+  await db.run('UPDATE scheduled_posts SET publish_at = unixepoch() - 1');
+  assert.equal(await sch.publishDue(db), 1);
+  const post = await db.get('SELECT * FROM posts');
+  assert.equal(post.body, 'あとで #予約');
+  assert.equal(post.user_id, await id('alice'));
+  assert.equal((await db.get('SELECT COUNT(*) n FROM post_media')).n, 1);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM post_tags')).n, 1);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM scheduled_posts')).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM scheduled_media')).n, 0);
+  // 取り消し: 自分のものだけ
+  await alice('/posts', { method: 'POST', form: { body: '消す', schedule_at: jst(now + 7200) } });
+  const sid = (await db.get('SELECT id FROM scheduled_posts')).id;
+  await bob(`/scheduled/${sid}/delete`, { method: 'POST' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM scheduled_posts')).n, 1);
+  await alice(`/scheduled/${sid}/delete`, { method: 'POST' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM scheduled_posts')).n, 0);
+});

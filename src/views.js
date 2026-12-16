@@ -107,6 +107,7 @@ const ICON_PATHS = {
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>',
   poll: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   shogi: '<path d="M12 3l6 3 2 14H4L6 6z"/><path d="M12 9v6M9.5 12h5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   hash: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>',
   pen: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/>',
   eraser: '<path d="M9 20l-4.4-4.4a2 2 0 0 1 0-2.8l8.2-8.2a2 2 0 0 1 2.8 0l4.8 4.8a2 2 0 0 1 0 2.8L11.4 20M9 20h11"/>',
@@ -148,6 +149,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '' }) 
             ${me.is_private || me.pending_requests ? item('/follow-requests', 'follow', `フォローリクエスト${me.pending_requests ? ` (${me.pending_requests})` : ''}`) : ''}
             ${item('/spaces', 'mic', 'スペース')}
             ${item('/channels', 'hash', 'チャンネル')}
+            ${item('/scheduled', 'clock', '予約投稿')}
             ${item('/draw', 'pen', '絵チャ')}
             ${item('/shogi', 'shogi', '将棋')}
             ${item('/bookmarks', 'bookmark', 'ブックマーク')}
@@ -272,11 +274,16 @@ function composeScreen(me, reply = null) {
         <div class="poll-edit-row"><button type="button" class="link" data-poll-add>選択肢を追加</button>
           <label>期間 <select name="poll_hours"><option value="1">1時間</option><option value="24" selected>1日</option><option value="72">3日</option><option value="168">7日</option></select></label></div>
       </div>
+      <div class="sched-edit" data-sched hidden>
+        <label>投稿する日時 (日本時間) <input type="datetime-local" name="schedule_at" disabled></label>
+        <p class="hint">文字と画像だけ予約できます。予約した投稿は、メニューの「予約投稿」で確認・取り消しができます。</p>
+      </div>
       <p class="hint space-note" data-space-note hidden>入力した文字がスペースのタイトルになります。フォロワーに通知されます。</p>
       <div class="compose-tools">
         <label class="attach tool" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
         <label class="attach tool" title="動画を添付 (1分・64MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
         <button type="button" class="tool" title="投票" data-poll-toggle>${icon('poll')}</button>
+        <button type="button" class="tool" title="予約投稿" data-sched-toggle>${icon('clock')}</button>
         <button type="button" class="tool" title="スペース" data-space-toggle>${icon('mic')}</button>
         <span class="grow"></span>
         <span class="hint" data-count>0 / 500</span>

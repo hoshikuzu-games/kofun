@@ -187,6 +187,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   require('./routes/draw')(app, ctx);
   require('./routes/shogi')(app, ctx);
   require('./routes/channels')(app, ctx);
+  require('./routes/scheduled')(app, ctx);
   require('./routes/accounts')(app, ctx);
 
   app.use((req, res) => ctx.notFound(req, res));
@@ -207,6 +208,9 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
     db.run('DELETE FROM media_chunks WHERE (media_id IS NULL AND created_at < unixepoch() - 7200) OR (media_id IS NOT NULL AND media_id NOT IN (SELECT id FROM media))').catch((e) => console.error(e));
   }, 3600_000);
   sweep.unref();
+  // 予約投稿を、30秒ごとに確認して公開する
+  const sched = setInterval(() => require("./scheduled").publishDue(db, pusher).catch((e) => console.error(e)), 30_000);
+  sched.unref();
 
   app.locals.spaces = spaces;
   app.locals.drawing = drawing;

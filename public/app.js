@@ -181,8 +181,23 @@
       if (next) { next.hidden = false; next.focus(); }
       addBtn.hidden = !pollOpts.some((o) => o.hidden);
     });
-    pollBtn.addEventListener('click', () => setPoll(pollBox.hidden));
-    spaceBtn.addEventListener('click', () => setSpace(!form.classList.contains('mode-space')));
+    // 予約投稿: 日時を選ぶ欄を出す。出している間だけ送る (投票・スペースとは同時に使えない)
+    const schedBox = form.querySelector('[data-sched]');
+    const schedBtn = form.querySelector('[data-sched-toggle]');
+    const schedInput = schedBox?.querySelector('input');
+    const setSched = (on) => {
+      if (!schedBox) return;
+      schedBox.hidden = !on; schedInput.disabled = !on;
+      schedBtn.classList.toggle('on', on);
+      submit.textContent = on ? '予約する' : submitLabel;
+      if (on) {
+        setPoll(false); if (form.classList.contains('mode-space')) setSpace(false);
+        if (!schedInput.value) { const d = new Date(Date.now() + 9 * 3600e3 + 3600e3); const p = (n) => String(n).padStart(2, '0'); /* 日本時間の、次の時刻ちょうど */ schedInput.value = `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:00`; }
+      }
+    };
+    pollBtn.addEventListener('click', () => { if (pollBox.hidden) setSched(false); setPoll(pollBox.hidden); });
+    spaceBtn.addEventListener('click', () => { const on = !form.classList.contains('mode-space'); if (on) setSched(false); setSpace(on); });
+    schedBtn?.addEventListener('click', () => setSched(schedBox.hidden));
     setPoll(false);
 
     // 今の内容 (本文と投票)

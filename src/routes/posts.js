@@ -81,6 +81,22 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       flash(res, 'error', options.length < 2 ? '投票の選択肢は 2 つ以上必要です。' : !body ? '投票には質問の文章が必要です。' : '投票と画像は同時に付けられません。');
       return res.redirect(back);
     }
+    // 予約投稿: 時刻を指定されたら、いま投稿せずに予約として預かる
+    if (req.body.schedule_at) {
+      const sch = require('../scheduled');
+      const at = sch.parseJst(req.body.schedule_at);
+      const now = Math.floor(Date.now() / 1000);
+      const fail = (msg) => { flash(res, 'error', msg); return res.redirect(back); };
+      if (replyTo || quoteOf || hasPoll || video) return fail('予約できるのは、文字と画像だけの新しいはにわです (返信・引用・投票・動画は予約できません)。');
+      if (!at || at < now + 30) return fail('予約する日時は、いまより後にしてください。');
+      if (at > now + sch.MAX_DAYS * 86400) return fail(`予約できるのは ${sch.MAX_DAYS} 日先までです。`);
+      if ((await db.get('SELECT COUNT(*) AS n FROM scheduled_posts WHERE user_id = ?', [req.me.id])).n >= sch.MAX_PENDING) return fail(`予約できるのは ${sch.MAX_PENDING} 件までです。`);
+      const stmts = [['INSERT INTO scheduled_posts (user_id, body, publish_at) VALUES (:me, :body, :at)', { me: req.me.id, body, at }]];
+      images.forEach((img, i) => stmts.push(['INSERT INTO scheduled_media (sched_id, position, mime, data) VALUES ((SELECT MAX(id) FROM scheduled_posts WHERE user_id = :me), :i, :mime, :data)', { me: req.me.id, i, mime: img.mime, data: img.data }]));
+      await db.batch(stmts);
+      flash(res, 'ok', `${sch.fmtJst(at)} に投稿するよう予約しました。`);
+      return res.redirect('/scheduled');
+    }
     const VIS = canSee('posts.user_id', { mute: false });
     if (replyTo && !(await db.get(`SELECT 1 FROM posts WHERE id = :id AND repost_of IS NULL AND ${VIS}`, { me: req.me.id, id: replyTo }))) {
       return notFound(req, res, '返信先のはにわ');
