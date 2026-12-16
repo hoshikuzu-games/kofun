@@ -752,3 +752,6 @@ body:has(.channel) a.fab { display: none; }
 
 .mv-menu button { display: block; width: 100%; text-align: left; padding: 11px 12px; border: 0; border-radius: 10px; background: none; color: #fff; font: inherit; font-weight: 600; }
 .mv-menu button:hover { background: rgba(255,255,255,.1); }
+
+.mv-toast { position: absolute; left: 50%; bottom: 90px; transform: translateX(-50%); background: rgba(255,255,255,.95); color: #111; padding: 10px 18px; border-radius: 999px; font-weight: 700; font-size: 14px; z-index: 5; pointer-events: none; animation: mvtoast 2.2s forwards; }
+@keyframes mvtoast { 0%,85% { opacity: 1 } 100% { opacity: 0 } }

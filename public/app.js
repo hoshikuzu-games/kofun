@@ -635,9 +635,10 @@
         menu.hidden = true;
         const file = files.get(cur());
         if (!file) { alert('画像を読み込み中です。少し待ってからもう一度押してください。'); return; }
+        const note = (t) => { const n = document.createElement('div'); n.className = 'mv-toast'; n.textContent = t; el.append(n); setTimeout(() => n.remove(), 2200); };
         try {
-          if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] }); // iPhone: 共有シートの「画像を保存」で、写真に入る
-          else { const u = URL.createObjectURL(file); const d = document.createElement('a'); d.href = u; d.download = file.name; document.body.append(d); d.click(); d.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); } // パソコン: ダウンロード
+          if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); note('保存しました'); } // iPhone: 共有シートの「画像を保存」で、写真に入る
+          else { const u = URL.createObjectURL(file); const d = document.createElement('a'); d.href = u; d.download = file.name; document.body.append(d); d.click(); d.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); note('保存しました'); } // パソコン: ダウンロード
         } catch { /* 共有を取り消した */ }
       }
       else if (k === 'open' || k === 'reply') close(); // リンクは、そのまま移動する
