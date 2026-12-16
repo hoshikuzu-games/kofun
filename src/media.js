@@ -11,6 +11,14 @@ function sniff(buf) {
   return null;
 }
 
+// 動画 (MP4 / MOV / WebM)。中身の先頭で種類を判定する
+const MAX_VIDEO_BYTES = 15 * 1024 * 1024;
+function sniffVideo(buf) {
+  if (buf.length > 12 && buf.subarray(4, 8).toString('latin1') === 'ftyp') return 'video/mp4'; // MP4・iPhoneのMOVもこれで再生できる
+  if (buf.length > 4 && buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return 'video/webm';
+  return null;
+}
+
 function decodeImage(dataUrl) {
   const m = /^data:image\/[a-z+.-]+;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(dataUrl || ''));
   if (!m) return null;
@@ -34,4 +42,4 @@ async function saveMedia(db, userId, { mime, data }) {
   return lastInsertRowid;
 }
 
-module.exports = { MAX_IMAGES, decodeImage, parseImages, saveMedia };
+module.exports = { MAX_IMAGES, MAX_VIDEO_BYTES, sniffVideo, decodeImage, parseImages, saveMedia };

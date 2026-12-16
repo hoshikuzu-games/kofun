@@ -66,6 +66,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // 画像を送る画面だけ大きめのフォームを受け付ける
   app.use(['/posts', '/settings/avatar', '/settings/header'], express.urlencoded({ extended: false, limit: '16mb', parameterLimit: 20 }));
   app.use('/push', express.json({ limit: '10kb' }));
+  app.use('/media/video', express.raw({ type: () => true, limit: '16mb' }));
   app.use('/spaces', express.json({ limit: '64kb' }));
   app.use('/draw', express.json({ limit: '64kb' }));
   app.use('/shogi', express.json({ limit: '8kb' }));
@@ -198,6 +199,8 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // 期限切れセッションの掃除 (1時間ごと)
   const sweep = setInterval(() => {
     db.run('DELETE FROM sessions WHERE expires_at <= unixepoch()').catch((e) => console.error(e));
+    // 送ったまま投稿されなかった動画は、2時間たったら消す
+    db.run("DELETE FROM media WHERE mime LIKE 'video/%' AND created_at < unixepoch() - 7200 AND id NOT IN (SELECT media_id FROM post_media) AND id NOT IN (SELECT avatar_media_id FROM users WHERE avatar_media_id IS NOT NULL)").catch((e) => console.error(e));
   }, 3600_000);
   sweep.unref();
 

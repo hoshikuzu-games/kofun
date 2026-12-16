@@ -1,6 +1,6 @@
 // タイムライン・投稿・返信・いいね・リポスト・ブックマーク・検索・画像
 const feed = require('../feed');
-const { parseImages } = require('../media');
+const { parseImages, MAX_VIDEO_BYTES, sniffVideo } = require('../media');
 const { extractTags } = require('../tags');
 const newyear = require('../newyear');
 const { canSee, isShareable, blockedWith } = require('../visibility');
@@ -63,7 +63,13 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const back = quoteOf ? `/posts/${quoteOf}/quote` : replyTo ? `/compose?reply=${replyTo}` : req.body.from === 'compose' ? '/compose' : '/';
     const { images, error } = parseImages(req.body.images);
     if (error) { flash(res, 'error', error); return res.redirect(back); }
-    if ((!body && !images.length) || [...body].length > 500) {
+    // 添付する動画 (先に /media/video で送ってある。自分が送った、まだどこにも付いていないもの)
+    const videoId = Number.parseInt(req.body.video, 10) || null;
+    const video = videoId && await db.get(`SELECT id FROM media WHERE id = ? AND user_id = ? AND mime LIKE 'video/%'
+      AND NOT EXISTS (SELECT 1 FROM post_media WHERE media_id = media.id)`, [videoId, req.me.id]);
+    if (videoId && !video) { flash(res, 'error', '動画を読み込めませんでした。もう一度選んでください。'); return res.redirect(back); }
+    if (video && images.length) { flash(res, 'error', '動画と画像は同時に付けられません。'); return res.redirect(back); }
+    if ((!body && !images.length && !video) || [...body].length > 500) {
       flash(res, 'error', 'はにわは 500 文字までです (文字か画像のどちらかが必要です)。');
       return res.redirect(back);
     }
@@ -71,7 +77,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const options = [].concat(req.body.poll_opt || []).map((o) => String(o).trim().slice(0, 25)).filter(Boolean).slice(0, 4);
     const hours = [1, 24, 72, 168].includes(Number(req.body.poll_hours)) ? Number(req.body.poll_hours) : 24;
     const hasPoll = options.length > 0 && !replyTo && !quoteOf;
-    if (hasPoll && (options.length < 2 || !body || images.length)) {
+    if (hasPoll && (options.length < 2 || !body || images.length || video)) {
       flash(res, 'error', options.length < 2 ? '投票の選択肢は 2 つ以上必要です。' : !body ? '投票には質問の文章が必要です。' : '投票と画像は同時に付けられません。');
       return res.redirect(back);
     }
@@ -94,6 +100,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       stmts.push(['INSERT INTO media (user_id, mime, data) VALUES (:me, :mime, :data)', { me: a.me, mime: img.mime, data: img.data }]);
       stmts.push([`INSERT INTO post_media (post_id, media_id, position) VALUES (${NEW}, last_insert_rowid(), :i)`, { me: a.me, i }]);
     });
+    if (video) stmts.push([`INSERT INTO post_media (post_id, media_id, position) VALUES (${NEW}, :vid, 0)`, { me: a.me, vid: video.id }]);
     if (hasPoll) {
       stmts.push([`INSERT INTO polls (post_id, ends_at) VALUES (${NEW}, :ends)`, { me: a.me, ends: a.sec + hours * 3600 }]);
       options.forEach((label, i) => stmts.push([`INSERT INTO poll_options (post_id, position, label) VALUES (${NEW}, :i, :label)`, { me: a.me, i, label }]));
@@ -179,7 +186,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       ${v.composer({ quoteOf: id, placeholder: 'コメントを追加' })}
       ${v.quoteEmbed({ quote_of: id, quote_username: post.username, quote_display_name: post.display_name,
         quote_avatar_media_id: post.avatar_media_id, quote_verified: post.verified, quote_body: post.body,
-        quote_created_at: post.created_at, quote_media_id: String(post.media_ids || '').split(',')[0] || null })}`);
+        quote_created_at: post.created_at, quote_media_id: (String(post.media_ids || '').split(',')[0] || '').endsWith('v') ? null : String(post.media_ids || '').split(',')[0] || null })}`);
   });
 
   // この投稿を引用した投稿
@@ -300,14 +307,44 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   });
 
   // ---- 画像 (メンバーだけが見られる) ----
+  // 動画のアップロード: 本文そのものを送ってもらい、IDを返す (投稿するときにこのIDを付ける)
+  app.post('/media/video', async (req, res) => {
+    const data = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!data || !data.length) return res.status(400).json({ ok: false, error: '動画が空です。' });
+    if (data.length > MAX_VIDEO_BYTES) return res.status(413).json({ ok: false, error: `動画は ${MAX_VIDEO_BYTES / 1024 / 1024}MB までです。` });
+    const mime = sniffVideo(data);
+    if (!mime) return res.status(400).json({ ok: false, error: '動画を読み込めませんでした (MP4 / MOV / WebM)。' });
+    const { n } = await db.get("SELECT COUNT(*) AS n FROM media WHERE user_id = ? AND mime LIKE 'video/%' AND created_at > unixepoch() - 3600", [req.me.id]);
+    if (n >= 10) return res.status(429).json({ ok: false, error: '短い時間にたくさん送りすぎです。しばらくしてからにしてください。' });
+    const id = await require('../media').saveMedia(db, req.me.id, { mime, data });
+    res.json({ ok: true, id });
+  });
+
   app.get('/media/:id', async (req, res) => {
     // 鍵アカウントの投稿の画像などは、見られる人だけに返す (アイコンは誰でも)
-    const m = await db.get(`SELECT mime, data FROM media WHERE id = :id AND NOT EXISTS (
+    const m = await db.get(`SELECT mime, CASE WHEN mime LIKE 'video/%' THEN NULL ELSE data END AS data, length(data) AS size FROM media WHERE id = :id
+        AND (mime NOT LIKE 'video/%' OR user_id = :me OR EXISTS (SELECT 1 FROM post_media WHERE media_id = media.id))
+        AND NOT EXISTS (
         SELECT 1 FROM post_media pm JOIN posts p ON p.id = pm.post_id
         WHERE pm.media_id = media.id AND NOT ${canSee('p.user_id', { mute: false })})`,
     { id: Number.parseInt(req.params.id, 10) || 0, me: req.me.id });
     if (!m) return res.status(404).send('Not Found');
     res.set({ 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    if (m.mime.startsWith('video/')) { // Safari などは動画を部分ごとに (Range) 要求する
+      const id = Number.parseInt(req.params.id, 10);
+      res.set('Accept-Ranges', 'bytes');
+      const rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      let start = 0; let end = m.size - 1; let partial = false;
+      if (rg && (rg[1] || rg[2])) {
+        if (rg[1]) { start = Number(rg[1]); if (rg[2]) end = Math.min(Number(rg[2]), end); } else { start = Math.max(0, m.size - Number(rg[2])); }
+        if (start > end || start >= m.size) return res.status(416).set('Content-Range', `bytes */${m.size}`).end();
+        partial = true;
+      }
+      const chunk = await db.get('SELECT substr(data, ?, ?) AS d FROM media WHERE id = ?', [start + 1, end - start + 1, id]);
+      res.status(partial ? 206 : 200).type(m.mime).set('Content-Length', String(end - start + 1));
+      if (partial) res.set('Content-Range', `bytes ${start}-${end}/${m.size}`);
+      return res.send(Buffer.from(chunk.d));
+    }
     res.type(m.mime).send(Buffer.from(m.data));
   });
 };

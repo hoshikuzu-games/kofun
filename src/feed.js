@@ -33,7 +33,7 @@ function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limi
     EXISTS (SELECT 1 FROM likes l WHERE l.post_id = p.id AND l.user_id = :me) AS liked,
     EXISTS (SELECT 1 FROM posts r WHERE r.repost_of = p.id AND r.user_id = :me) AS reposted,
     EXISTS (SELECT 1 FROM bookmarks b WHERE b.post_id = p.id AND b.user_id = :me) AS bookmarked,
-    (SELECT group_concat(media_id) FROM (SELECT media_id FROM post_media WHERE post_id = p.id ORDER BY position)) AS media_ids,
+    (SELECT group_concat(mid) FROM (SELECT pm.media_id || CASE WHEN m.mime LIKE 'video/%' THEN 'v' ELSE '' END AS mid FROM post_media pm JOIN media m ON m.id = pm.media_id WHERE pm.post_id = p.id ORDER BY pm.position)) AS media_ids,
     ${POLL_JSON} AS poll_json
   FROM posts f
   JOIN users fu ON fu.id = f.user_id

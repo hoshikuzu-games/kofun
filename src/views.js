@@ -109,6 +109,7 @@ const ICON_PATHS = {
   eraser: '<path d="M9 20l-4.4-4.4a2 2 0 0 1 0-2.8l8.2-8.2a2 2 0 0 1 2.8 0l4.8 4.8a2 2 0 0 1 0 2.8L11.4 20M9 20h11"/>',
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  video: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-3v10l-6-3z"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
 };
 const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
@@ -206,6 +207,7 @@ function composer({ replyTo, quoteOf, placeholder = randomPrompt() } = {}) {
     <div class="previews" data-previews></div>
     <div class="row">
       <label class="attach" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
+      <label class="attach" title="動画を添付 (15MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
       <span class="hint" data-count>0 / 500</span>
       <button>${replyTo ? '返信' : quoteOf ? '引用' : 'はにわる'}</button>
     </div>
@@ -233,6 +235,7 @@ function replyScreen(me, post) {
       <div class="previews" data-previews></div>
       <div class="compose-tools">
         <label class="attach tool" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
+        <label class="attach tool" title="動画を添付 (15MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
         <span class="grow"></span>
         <span class="hint" data-count>0 / 500</span>
       </div>
@@ -268,6 +271,7 @@ function composeScreen(me, reply = null) {
       <p class="hint space-note" data-space-note hidden>入力した文字がスペースのタイトルになります。フォロワーに通知されます。</p>
       <div class="compose-tools">
         <label class="attach tool" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
+        <label class="attach tool" title="動画を添付 (15MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
         <button type="button" class="tool" title="投票" data-poll-toggle>${icon('poll')}</button>
         <button type="button" class="tool" title="スペース" data-space-toggle>${icon('mic')}</button>
         <span class="grow"></span>
@@ -278,7 +282,10 @@ function composeScreen(me, reply = null) {
 }
 
 function mediaGrid(mediaIds) {
-  const ids = String(mediaIds || '').split(',').filter(Boolean).map(Number);
+  const raw = String(mediaIds || '').split(',').filter(Boolean);
+  const video = raw.find((x) => x.endsWith('v'));
+  if (video) return `<div class="media media-video"><video src="/media/${Number.parseInt(video, 10)}" controls playsinline preload="metadata"></video></div>`;
+  const ids = raw.map(Number);
   if (!ids.length) return '';
   return `<div class="media media-${ids.length}">${ids.map((id) =>
     `<a href="/media/${id}" target="_blank"><img src="/media/${id}" alt="添付画像" loading="lazy"></a>`).join('')}</div>`;

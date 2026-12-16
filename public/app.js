@@ -382,6 +382,7 @@
       for (const file of files) {
         if (previews.children.length >= MAX_IMAGES) { alert(`画像は ${MAX_IMAGES} 枚までです`); break; }
         if (!file.type.startsWith('image/')) continue;
+        if (previews.querySelector('video')) { alert('動画と画像は一緒に付けられません'); break; }
         try {
           const dataUrl = await shrink(file, 1600);
           const item = document.createElement('div');
@@ -397,10 +398,43 @@
       }
     });
 
+    // ---- 動画: 選んだらすぐ送っておき、投稿するときはIDだけ付ける ----
+    const videoInput = form.querySelector('[data-video]');
+    videoInput?.addEventListener('change', () => {
+      const file = videoInput.files[0];
+      videoInput.value = '';
+      if (!file) return;
+      const MAX_VIDEO = 15 * 1024 * 1024;
+      if (!file.type.startsWith('video/')) { alert('動画を選んでください'); return; }
+      if (previews.children.length) { alert('動画は、画像や別の動画と一緒には付けられません'); return; }
+      if (file.size > MAX_VIDEO) { alert(`動画が大きすぎます (${(file.size / 1048576).toFixed(1)}MB)。15MBまでです。短くするか、画質を下げてください。`); return; }
+      const item = document.createElement('div');
+      item.className = 'preview video-preview';
+      item.dataset.uploading = '1';
+      item.innerHTML = '<video muted playsinline preload="metadata"></video><span class="vp-prog">0%</span><input type="hidden" name="video"><button type="button" title="外す">×</button>';
+      const url = URL.createObjectURL(file);
+      item.querySelector('video').src = url;
+      const prog = item.querySelector('.vp-prog');
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/media/video');
+      xhr.setRequestHeader('content-type', file.type || 'video/mp4');
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) prog.textContent = `${Math.round((e.loaded / e.total) * 100)}%`; };
+      xhr.onload = () => {
+        let r = {}; try { r = JSON.parse(xhr.responseText); } catch { /* 応答が読めない */ }
+        if (xhr.status === 200 && r.ok) { item.querySelector('input').value = r.id; delete item.dataset.uploading; prog.remove(); }
+        else { alert(r.error || '動画を送れませんでした'); item.remove(); URL.revokeObjectURL(url); }
+      };
+      xhr.onerror = () => { alert('動画を送れませんでした。通信を確認してください。'); item.remove(); URL.revokeObjectURL(url); };
+      item.querySelector('button').onclick = () => { xhr.abort(); item.remove(); URL.revokeObjectURL(url); };
+      previews.append(item);
+      xhr.send(file);
+    });
+
     if (form.querySelector('[data-poll-toggle]')) initCompose(form, textarea, previews);
     else if (form.dataset.reply) initReplyCompose(form, textarea, previews);
 
     form.addEventListener('submit', (e) => {
+      if (previews?.querySelector('[data-uploading]')) { e.preventDefault(); alert('動画を送っています。少し待ってください。'); return; }
       if (!textarea.value.trim() && !previews?.children.length) { e.preventDefault(); textarea.focus(); return; }
       button.disabled = true; // 二重投稿を防ぐ
       button.textContent = '送信中…';
