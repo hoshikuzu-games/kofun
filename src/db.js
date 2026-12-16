@@ -66,6 +66,28 @@ const SCHEMA = `
     data BLOB NOT NULL,
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
   );
+  -- チャンネル (みんなで話す部屋)
+  CREATE TABLE IF NOT EXISTS channels (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    created_by INTEGER,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE TABLE IF NOT EXISTS channel_messages (
+    id INTEGER PRIMARY KEY,
+    channel_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS idx_channel_messages ON channel_messages(channel_id, id);
+  CREATE TABLE IF NOT EXISTS channel_reads (
+    user_id INTEGER NOT NULL,
+    channel_id INTEGER NOT NULL,
+    last_id INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, channel_id)
+  );
   -- 動画は 2MB ずつに分けて保存する (1回の通信とメモリを小さく保つため)
   CREATE TABLE IF NOT EXISTS media_chunks (
     upload TEXT NOT NULL,

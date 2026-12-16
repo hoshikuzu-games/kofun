@@ -1363,3 +1363,43 @@ test('いいねした人: 一覧だけを返す(長押しのシート用)。見�
   await alice('/u/bob/block', { method: 'POST', form: {} }); forget();
   assert.doesNotMatch((await alice(`/posts/${post.id}/likes?sheet=1`)).text, /@bob/);
 });
+
+test('チャンネル: 作成(管理者のみ)・投稿・履歴・削除・ブロック・未読', async (t) => {
+  const { db, base, admin, alice, bob, forget } = await world(t);
+  const json = (who, path, body) => who(path, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: JSON.stringify(body) });
+  // 初めて開くと「雑談」ができている
+  const list = (await alice('/channels')).text;
+  assert.match(list, /雑談/);
+  const gen = await db.get("SELECT id FROM channels WHERE name = '雑談'");
+  assert.doesNotMatch(list, /チャンネルを作る/); // 管理者でなければ作る欄は出ない
+  assert.equal((await alice('/channels', { method: 'POST', form: { name: 'ずるい' } })).status, 404);
+  assert.equal((await admin('/channels', { method: 'POST', form: { name: '将棋', description: '対局の話' } })).status, 302);
+  assert.equal((await admin('/channels', { method: 'POST', form: { name: '将棋' } })).status, 302); // 重複は作られない
+  assert.equal((await db.get("SELECT COUNT(*) n FROM channels WHERE name = '将棋'")).n, 1);
+  // 投稿: 空・長すぎは不可
+  assert.equal((await json(alice, `/channels/${gen.id}/messages`, { body: '   ' })).status, 400);
+  assert.equal((await json(alice, `/channels/${gen.id}/messages`, { body: 'あ'.repeat(501) })).status, 400);
+  assert.equal((await json(alice, `/channels/${gen.id}/messages`, { body: 'こんにちは @bob' })).status, 200);
+  assert.equal((await json(alice, `/channels/${gen.id}/messages`, { body: 'はやすぎ' })).status, 429); // 連投は止める
+  // 他の人は未読になり、開くと既読になる。履歴に出る
+  forget();
+  assert.match((await bob('/channels')).text, /class="dot">1</);
+  const page = (await bob(`/channels/${gen.id}`)).text;
+  assert.match(page, /こんにちは/); assert.match(page, /data-channel=/);
+  assert.doesNotMatch((await bob('/channels')).text, /class="dot">1</);
+  // ブロックした相手のメッセージは見えない
+  await bob('/u/alice/block', { method: 'POST', form: {} }); forget();
+  assert.doesNotMatch((await bob(`/channels/${gen.id}`)).text, /こんにちは/);
+  await bob('/u/alice/unblock', { method: 'POST', form: {} }); forget();
+  // 削除: 他人のは消せない。本人は消せる
+  const m = await db.get('SELECT id FROM channel_messages LIMIT 1');
+  assert.equal((await bob(`/channels/${gen.id}/messages/${m.id}/delete`, { method: 'POST' })).status, 404);
+  assert.equal((await alice(`/channels/${gen.id}/messages/${m.id}/delete`, { method: 'POST' })).status, 200);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM channel_messages')).n, 0);
+  // チャンネルを消すと、メッセージも消える
+  await json(bob, `/channels/${gen.id}/messages`, { body: 'のこるかな' });
+  assert.equal((await bob(`/channels/${gen.id}/delete`, { method: 'POST' })).status, 404);
+  await admin(`/channels/${gen.id}/delete`, { method: 'POST' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM channel_messages')).n, 0);
+  assert.equal((await bob(`/channels/${gen.id}`)).status, 404);
+});

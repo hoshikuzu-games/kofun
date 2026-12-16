@@ -69,6 +69,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   app.use('/media/video', express.raw({ type: () => true, limit: '3mb' }));
   app.use('/spaces', express.json({ limit: '64kb' }));
   app.use('/draw', express.json({ limit: '64kb' }));
+  app.use('/channels', express.json({ limit: '8kb' }));
   app.use('/shogi', express.json({ limit: '8kb' }));
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
   app.use((req, res, next) => { req.body ??= {}; next(); });
@@ -185,6 +186,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   require('./routes/spaces')(app, ctx);
   require('./routes/draw')(app, ctx);
   require('./routes/shogi')(app, ctx);
+  require('./routes/channels')(app, ctx);
   require('./routes/accounts')(app, ctx);
 
   app.use((req, res) => ctx.notFound(req, res));
