@@ -1048,6 +1048,7 @@
     const b = e.target.closest?.('[data-share]');
     if (!b) return;
     e.preventDefault();
+    b.closest('details')?.removeAttribute('open'); // 開いていたメニューを閉じる
     const url = location.origin + b.dataset.share;
     try {
       if (navigator.share) { await navigator.share({ url }); return; }

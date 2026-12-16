@@ -347,7 +347,7 @@ function pollBlock(p, me) {
 // 編集・固定・削除は、三点リーダーのメニューにまとめる
 function moreMenu(p, me, canDelete) {
   const mine = me && me.id === p.user_id;
-  const items = [];
+  const items = [`<button type="button" class="pop-item pop-share" data-share="/posts/${p.id}">${icon('share')}共有</button>`];
   if (mine && !p.reply_to && !p.repost_of) {
     const pinned = me.pinned_post_id === p.id;
     items.push(`<form method="post" action="/posts/${p.id}/pin" class="inline"><button class="pop-item pop-pin${pinned ? ' on' : ''}">${icon('pin')}${pinned ? '固定を外す' : 'プロフィールに固定'}</button></form>`);
@@ -358,7 +358,6 @@ function moreMenu(p, me, canDelete) {
   if (canDelete) {
     items.push(`<form method="post" action="/posts/${p.id}/delete" class="inline" data-confirm="このはにわを削除しますか？"><button class="pop-item danger pop-delete">${icon('trash')}削除</button></form>`);
   }
-  if (!items.length) return '<span class="act-spacer"></span>';
   return `<details class="repost-wrap more-wrap">
           <summary class="act act-more" title="その他" aria-label="その他">${icon('more')}</summary>
           <div class="repost-pop">${items.join('')}</div>
@@ -400,7 +399,6 @@ function postCard(p, me, { linkThread = true } = {}) {
         <form method="post" action="/posts/${p.id}/bookmark" class="inline" data-toggle="bookmark">
           <button class="act act-bookmark${p.bookmarked ? ' on' : ''}" title="ブックマーク" aria-pressed="${p.bookmarked ? 'true' : 'false'}">${icon('bookmark')}</button>
         </form>
-        <button type="button" class="act act-share" title="共有" aria-label="共有" data-share="/posts/${p.id}">${icon('share')}</button>
         ${moreMenu(p, me, canDelete)}
       </div>
     </div>
