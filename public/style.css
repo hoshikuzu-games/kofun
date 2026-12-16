@@ -720,3 +720,7 @@ body:has(.channel) a.fab { display: none; }
 
 
 .media-video video { transform: translateZ(0); }
+
+/* 画像を押したときの白っぽいハイライトを出さない */
+.media a, .banner a, a[data-zoom], .lightbox { -webkit-tap-highlight-color: transparent; }
+.media a { outline: none; }

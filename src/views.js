@@ -291,7 +291,7 @@ function mediaGrid(mediaIds) {
   const ids = raw.map(Number);
   if (!ids.length) return '';
   return `<div class="media media-${ids.length}">${ids.map((id) =>
-    `<a href="/media/${id}" target="_blank"><img src="/media/${id}" alt="添付画像" loading="lazy"></a>`).join('')}</div>`;
+    `<a href="/media/${id}" data-zoom aria-label="画像を拡大"><img src="/media/${id}" alt="添付画像" loading="lazy"></a>`).join('')}</div>`;
 }
 
 // 引用元の投稿を小さく埋め込む。本文はリンクなしの短い文字だけにする
