@@ -345,7 +345,7 @@ function postCard(p, me, { linkThread = true } = {}) {
       <div class="post-head">
         <a href="/u/${esc(p.username)}" class="name">${esc(p.display_name)}${check(p)}${lockBadge(p)}</a>
         <span class="handle">@${esc(p.username)}</span>
-        <a href="/posts/${p.id}" class="time" title="${formatDate(p.created_at)}">${formatTime(p.created_at)}</a>
+        <a href="/posts/${p.id}" class="time" title="${formatDate(p.created_at)}">${formatTime(p.created_at)}</a>${p.edited_at ? ' <span class="edited" title="編集済み">編集済み</span>' : ''}
       </div>
       ${p.reply_to && p.parent_username ? `<div class="reply-to">↪ <a href="/posts/${p.reply_to}">@${esc(p.parent_username)} への返信</a></div>` : ''}
       ${p.body ? `<div class="body">${renderBody(p.body)}</div>` : ''}
@@ -370,6 +370,7 @@ function postCard(p, me, { linkThread = true } = {}) {
           <button class="act act-bookmark${p.bookmarked ? ' on' : ''}" title="ブックマーク" aria-pressed="${p.bookmarked ? 'true' : 'false'}">${icon('bookmark')}</button>
         </form>
         ${me && me.id === p.user_id && !p.reply_to && !p.repost_of ? `<form method="post" action="/posts/${p.id}/pin" class="inline"><button class="act act-pin${me.pinned_post_id === p.id ? ' on' : ''}" title="${me.pinned_post_id === p.id ? '固定を外す' : 'プロフィールに固定'}" aria-pressed="${me.pinned_post_id === p.id ? 'true' : 'false'}">${icon('pin')}</button></form>` : ''}
+        ${me && me.id === p.user_id && !p.repost_of && Math.floor(Date.now() / 1000) - p.created_at < 3600 ? `<a href="/posts/${p.id}/edit" class="act act-edit" title="編集 (1時間以内)">${icon('pen')}</a>` : ''}
         ${canDelete ? `<form method="post" action="/posts/${p.id}/delete" class="inline" data-confirm="このはにわを削除しますか？"><button class="act act-delete" title="削除">${icon('trash')}</button></form>` : '<span class="act-spacer"></span>'}
       </div>
     </div>

@@ -15,7 +15,7 @@ const POLL_JSON = `(SELECT json_object('ends', pl.ends_at,
 // orderBy を指定すると並び順を差し替えられる (話題の投稿など)
 function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limit = '', orderBy = '', mute = true } = {}) {
   return `
-  SELECT p.id, p.user_id, p.reply_to, p.body, p.created_at,
+  SELECT p.id, p.user_id, p.reply_to, p.body, p.created_at, p.edited_at,
     ${cursor} AS cursor,
     u.username, u.display_name, u.avatar_media_id, u.verified, u.is_private,
     CASE WHEN f.repost_of IS NOT NULL THEN fu.username END AS reposted_by_username,

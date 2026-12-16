@@ -14,7 +14,7 @@ const MS = 'COALESCE(p.created_ms, p.created_at * 1000)';
 
 async function findWinner(db, now) {
   const start = dayStart(now);
-  const like = PHRASES.map(() => 'lower(p.body) LIKE ?').join(' OR ');
+  const like = PHRASES.map(() => 'lower(COALESCE(p.orig_body, p.body)) LIKE ?').join(' OR '); // 編集前の本文で判定する
   return db.get(`SELECT p.id AS post_id, ${MS} AS ms, u.username, u.display_name, u.avatar_media_id, u.verified
     FROM posts p JOIN users u ON u.id = p.user_id
     WHERE u.is_active = 1 AND p.repost_of IS NULL AND p.reply_to IS NULL AND p.quote_of IS NULL
@@ -25,7 +25,7 @@ async function findWinner(db, now) {
 // 今日の順位 (1人1回、その人のいちばん早い投稿)。見えない人 (ブロック・鍵アカウント) は除く
 async function ranking(db, me, now = Math.floor(Date.now() / 1000), limit = 10) {
   const start = dayStart(now);
-  const like = PHRASES.map((_, i) => `lower(p.body) LIKE :ph${i}`).join(' OR ');
+  const like = PHRASES.map((_, i) => `lower(COALESCE(p.orig_body, p.body)) LIKE :ph${i}`).join(' OR ');
   const args = { me, from: start * 1000, to: (start + WINDOW) * 1000, limit };
   PHRASES.forEach((x, i) => { args[`ph${i}`] = `%${x}%`; });
   return db.all(`SELECT * FROM (

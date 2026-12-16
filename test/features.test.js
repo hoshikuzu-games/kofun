@@ -1403,3 +1403,56 @@ test('チャンネル: 作成(管理者のみ)・投稿・履歴・削除・ブ�
   assert.equal((await db.get('SELECT COUNT(*) n FROM channel_messages')).n, 0);
   assert.equal((await bob(`/channels/${gen.id}`)).status, 404);
 });
+
+test('DM: 自分が送ったメッセージに既読・未読が出る', async (t) => {
+  const { alice, bob, forget } = await world(t);
+  await alice('/messages/bob', { method: 'POST', form: { body: 'おーい' } });
+  forget();
+  assert.match((await alice('/messages/bob')).text, /read-mark">未読<\/span>/); // 相手はまだ読んでいない
+  assert.match((await alice('/messages')).text, /read-mark">未読/);
+  assert.doesNotMatch((await bob('/messages/bob'.replace('bob', 'alice'))).text, /read-mark/); // 受け取った側には出ない
+  forget();
+  assert.match((await alice('/messages/bob')).text, /read-mark on">既読<\/span>/); // 相手が開いたので既読
+  assert.match((await alice('/messages')).text, /read-mark on">既読/);
+});
+
+test('編集: 投稿から1時間以内だけ、本人が本文を直せる。タグは付け直し、編集済みが出る', async (t) => {
+  const { db, alice, bob } = await world(t);
+  await alice('/posts', { method: 'POST', form: { body: 'まちがい #ふるい' } });
+  const post = await db.get("SELECT id FROM posts WHERE body LIKE 'まちがい%'");
+  assert.match((await alice('/')).text, new RegExp(`href="/posts/${post.id}/edit" class="act act-edit"`));
+  assert.doesNotMatch((await bob('/')).text, /act-edit/); // 他人には出ない
+  assert.equal((await bob(`/posts/${post.id}/edit`)).status, 404);
+  assert.equal((await bob(`/posts/${post.id}/edit`, { method: 'POST', form: { body: 'のっとり' } })).status, 404);
+  assert.match((await alice(`/posts/${post.id}/edit`)).text, /まちがい/);
+  assert.equal((await alice(`/posts/${post.id}/edit`, { method: 'POST', form: { body: '   ' } })).location, `/posts/${post.id}/edit`); // 空は不可
+  const r = await alice(`/posts/${post.id}/edit`, { method: 'POST', form: { body: 'なおした #あたらしい' } });
+  assert.equal(r.location, `/posts/${post.id}`);
+  const row = await db.get('SELECT body, orig_body, edited_at FROM posts WHERE id = ?', [post.id]);
+  assert.equal(row.body, 'なおした #あたらしい'); assert.equal(row.orig_body, 'まちがい #ふるい'); assert.ok(row.edited_at);
+  assert.deepEqual((await db.all('SELECT tag FROM post_tags WHERE post_id = ?', [post.id])).map((x) => x.tag), ['あたらしい']);
+  assert.match((await bob('/')).text, /編集済み/);
+  // 2回目の編集でも、元の本文は最初のまま
+  await alice(`/posts/${post.id}/edit`, { method: 'POST', form: { body: 'さらになおした' } });
+  assert.equal((await db.get('SELECT orig_body FROM posts WHERE id = ?', [post.id])).orig_body, 'まちがい #ふるい');
+  // 1時間を過ぎると編集できない。ボタンも出ない
+  await db.run('UPDATE posts SET created_at = created_at - 3700 WHERE id = ?', [post.id]);
+  const late = await alice(`/posts/${post.id}/edit`, { method: 'POST', form: { body: 'おそい' } });
+  assert.equal(late.location, `/posts/${post.id}`);
+  assert.equal((await db.get('SELECT body FROM posts WHERE id = ?', [post.id])).body, 'さらになおした');
+  assert.doesNotMatch((await alice('/')).text, /act-edit/);
+});
+
+test('編集: ハッピーニューイヤーの判定は、編集前の本文で行う(あとから書き換えても順位は変わらない)', async (t) => {
+  const { db, alice } = await world(t);
+  const { findWinner, dayStart } = require('../src/newyear');
+  const start = dayStart(Math.floor(Date.now() / 1000));
+  await alice('/posts', { method: 'POST', form: { body: 'ただの投稿' } });
+  const post = await db.get("SELECT id FROM posts WHERE body = 'ただの投稿'");
+  await db.run('UPDATE posts SET created_at = ?, created_ms = ? WHERE id = ?', [start + 1, (start + 1) * 1000, post.id]);
+  assert.equal(await findWinner(db, start + 5), undefined);
+  await db.run("UPDATE posts SET body = 'ハッピーニューイヤー', orig_body = 'ただの投稿', edited_at = unixepoch() WHERE id = ?", [post.id]); // 編集で書き換えた状態
+  assert.equal(await findWinner(db, start + 5), undefined); // 勝てない
+  await db.run("UPDATE posts SET orig_body = 'ハッピーニューイヤー', body = 'ただの投稿' WHERE id = ?", [post.id]); // 最初が正しい投稿は、あとで消しても勝ちのまま
+  assert.equal((await findWinner(db, start + 5)).post_id, post.id);
+});

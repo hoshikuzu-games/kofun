@@ -276,6 +276,43 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     });
   }
 
+  // ---- 編集 (投稿から1時間以内だけ。本文の文字だけ) ----
+  const EDIT_SECONDS = 3600;
+  const editable = async (req) => {
+    const post = await db.get('SELECT * FROM posts WHERE id = ? AND user_id = ? AND repost_of IS NULL', [Number.parseInt(req.params.id, 10) || 0, req.me.id]);
+    return post || null;
+  };
+  app.get('/posts/:id/edit', async (req, res) => {
+    const post = await editable(req);
+    if (!post) return notFound(req, res, 'はにわ');
+    const left = post.created_at + EDIT_SECONDS - Math.floor(Date.now() / 1000);
+    if (left <= 0) { flash(res, 'error', '編集できるのは、投稿から1時間以内です。'); return res.redirect(`/posts/${post.id}`); }
+    render(req, res, 'はにわを編集', `<section class="card narrow"><h1>はにわを編集</h1>
+      <form method="post" action="/posts/${post.id}/edit" class="stack">
+        <textarea name="body" maxlength="500" rows="6" required autofocus>${v.esc(post.body)}</textarea>
+        <p class="hint">投稿から1時間以内だけ編集できます (あと約${Math.max(1, Math.ceil(left / 60))}分)。編集すると「編集済み」と表示されます。画像・動画・投票は変えられません。</p>
+        <div class="row"><a href="/posts/${post.id}">キャンセル</a><button>保存</button></div>
+      </form></section>`);
+  });
+  app.post('/posts/:id/edit', async (req, res) => {
+    const post = await editable(req);
+    if (!post) return notFound(req, res, 'はにわ');
+    const back = `/posts/${post.id}/edit`;
+    if (Math.floor(Date.now() / 1000) - post.created_at >= EDIT_SECONDS) { flash(res, 'error', '編集できるのは、投稿から1時間以内です。'); return res.redirect(`/posts/${post.id}`); }
+    const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
+    const hasMedia = await db.get('SELECT 1 FROM post_media WHERE post_id = ?', [post.id]);
+    if ((!body && !hasMedia) || [...body].length > 500) { flash(res, 'error', 'はにわは 500 文字までです (文字か画像のどちらかが必要です)。'); return res.redirect(back); }
+    if (body === post.body) return res.redirect(`/posts/${post.id}`);
+    const stmts = [
+      ['UPDATE posts SET body = :body, edited_at = unixepoch(), orig_body = COALESCE(orig_body, body) WHERE id = :id', { body, id: post.id }],
+      ['DELETE FROM post_tags WHERE post_id = ?', [post.id]],
+      ...extractTags(body).map((tag) => ['INSERT OR IGNORE INTO post_tags (post_id, tag) VALUES (:id, :tag)', { id: post.id, tag }]),
+    ];
+    await db.batch(stmts);
+    flash(res, 'ok', 'はにわを編集しました。');
+    res.redirect(`/posts/${post.id}`);
+  });
+
   app.post('/posts/:id/pin', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
     const post = await db.get('SELECT id, user_id, reply_to, repost_of FROM posts WHERE id = ?', [id]);

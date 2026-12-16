@@ -217,6 +217,8 @@ const COLUMNS = [
   ['users', 'avatar_media_id', 'INTEGER REFERENCES media(id)'],
   ['posts', 'repost_of', 'INTEGER REFERENCES posts(id)'],
   ['media', 'size', 'INTEGER'], // 分けて保存した動画の全体の大きさ
+  ['posts', 'edited_at', 'INTEGER'], // 最後に編集した時刻
+  ['posts', 'orig_body', 'TEXT'], // 編集される前の本文 (ハッピーニューイヤーの判定に使う)
   ['users', 'pinned_post_id', 'INTEGER'], // プロフィールの固定はにわ
   ['users', 'header_media_id', 'INTEGER REFERENCES media(id)'], // プロフィールのヘッダー画像
   ['users', 'verified', 'INTEGER NOT NULL DEFAULT 0'], // 金のチェックマーク
