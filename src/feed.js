@@ -114,6 +114,7 @@ async function deletePostTree(db, postId) {
     [`DELETE FROM media WHERE id NOT IN (SELECT media_id FROM post_media)
       AND id NOT IN (SELECT avatar_media_id FROM users WHERE avatar_media_id IS NOT NULL)
       AND id NOT IN (SELECT header_media_id FROM users WHERE header_media_id IS NOT NULL)`],
+    ['DELETE FROM media_chunks WHERE media_id IS NOT NULL AND media_id NOT IN (SELECT id FROM media)'],
   ]);
 }
 

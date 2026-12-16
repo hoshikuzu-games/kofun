@@ -1305,39 +1305,47 @@ test('見た目の設定: ライト・ダークを選ぶと html に反映され
   assert.doesNotMatch((await alice('/')).text, /data-theme/);
 });
 
-test('動画: 送る → 投稿に付く → 再生用に部分配信(Range)できる。他人の動画や不正なファイルは付けられない', async (t) => {
+test('動画: 2MBずつ送って1本にまとめ、投稿に付けて、部分配信(Range)で再生できる。不正なものは弾く', async (t) => {
   const { db, base, alice, bob, forget } = await world(t);
-  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(12), Buffer.from('0123456789abcdefghij')]);
-  const up = (who, raw, type = 'video/mp4') => who('/media/video', { method: 'POST', headers: { 'content-type': type }, raw });
-  assert.equal((await up(alice, Buffer.from('not a video at all, just text'))).status, 400);
-  assert.equal((await up(alice, Buffer.alloc(16 * 1024 * 1024 + 1, 1))).status, 413);
-  const ok = await up(alice, mp4); assert.equal(ok.status, 200);
-  const { id } = JSON.parse(ok.text);
-  // まだ投稿されていない動画は、送った本人だけ見られる
+  const { CHUNK } = require('../src/media');
+  const head = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(12)]);
+  const video = Buffer.concat([head, Buffer.from(Array.from({ length: CHUNK * 2 + 5000 - head.length }, (_, i) => i % 251))]); // 3かたまり
+  const uuid = () => require('node:crypto').randomUUID();
+  const send = (who, up, i, buf) => who(`/media/video/${up}/${i}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, raw: buf });
+  const finish = (who, up, n) => who(`/media/video/${up}/finish?n=${n}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, raw: Buffer.alloc(0) });
+  // 動画ではない・大きすぎる・他人の続き
+  assert.equal((await send(alice, uuid(), 0, Buffer.from('これは動画ではありません'))).status, 400);
+  assert.equal((await send(alice, uuid(), 0, Buffer.alloc(CHUNK + 1, 1))).status, 413);
+  assert.equal((await send(alice, 'bad id', 0, head)).status, 400);
+  const up = uuid();
+  assert.equal((await send(alice, up, 1, Buffer.alloc(10))).status, 400); // 最初の部分より先には送れない
+  for (let i = 0; i < 3; i++) assert.equal((await send(alice, up, i, video.subarray(i * CHUNK, (i + 1) * CHUNK))).status, 200);
+  assert.equal((await send(bob, up, 1, Buffer.alloc(10))).status, 403);
+  assert.equal((await finish(alice, up, 4)).status, 400); // 足りない
+  const fin = await finish(alice, up, 3); assert.equal(fin.status, 200);
+  const { id } = JSON.parse(fin.text);
+  // 未投稿の動画は本人だけ。他人は自分の投稿に付けられない
   assert.equal((await alice(`/media/${id}`)).status, 200);
   assert.equal((await bob(`/media/${id}`)).status, 404);
-  // 他人は、その動画を自分の投稿に付けられない
   await bob('/posts', { method: 'POST', form: { body: 'ずるい', video: String(id) } });
   assert.equal((await db.get("SELECT COUNT(*) n FROM posts WHERE body = 'ずるい'")).n, 0);
-  // 本文なしでも、動画だけで投稿できる。画像との同時添付はできない
-  const r = await alice('/posts', { method: 'POST', form: { body: 'うごくはにわ', video: String(id) } });
-  assert.equal(r.status, 302); forget();
-  const home = (await bob('/')).text;
-  assert.match(home, new RegExp(`<video src="/media/${id}" controls playsinline`));
-  assert.equal((await bob(`/media/${id}`)).status, 200);
-  // 同じ動画は2回は付けられない
+  // 動画だけで投稿できる。同じ動画は2回付けられない
+  assert.equal((await alice('/posts', { method: 'POST', form: { body: 'うごくはにわ', video: String(id) } })).status, 302); forget();
+  assert.match((await bob('/')).text, new RegExp(`<video src="/media/${id}" controls playsinline`));
   await alice('/posts', { method: 'POST', form: { body: '二重', video: String(id) } });
   assert.equal((await db.get("SELECT COUNT(*) n FROM posts WHERE body = '二重'")).n, 0);
-  // Range (Safari が必要とする)
-  const rg = await fetch(`${base}/media/${id}`, { headers: { range: 'bytes=0-1', cookie: alice.cookie() } });
-  assert.equal(rg.status, 206);
-  assert.equal(rg.headers.get('content-range'), `bytes 0-1/${mp4.length}`);
-  assert.deepEqual(Buffer.from(await rg.arrayBuffer()), mp4.subarray(0, 2));
-  const tail = await fetch(`${base}/media/${id}`, { headers: { range: 'bytes=40-', cookie: alice.cookie() } });
-  assert.deepEqual(Buffer.from(await tail.arrayBuffer()), mp4.subarray(40));
-  assert.equal((await fetch(`${base}/media/${id}`, { headers: { range: 'bytes=999-', cookie: alice.cookie() } })).status, 416);
-  // 削除すると動画も消える
+  // Range: かたまりの境目をまたいでも正しい
+  const get = async (range) => { const r = await fetch(`${base}/media/${id}`, { headers: { ...(range ? { range } : {}), cookie: bob.cookie() } }); return { r, buf: Buffer.from(await r.arrayBuffer()) }; };
+  const whole = await get(); assert.equal(whole.r.status, 200); assert.ok(whole.buf.equals(video));
+  const mid = await get(`bytes=${CHUNK - 3}-${CHUNK + 4}`);
+  assert.equal(mid.r.status, 206); assert.equal(mid.r.headers.get('content-range'), `bytes ${CHUNK - 3}-${CHUNK + 4}/${video.length}`);
+  assert.ok(mid.buf.equals(video.subarray(CHUNK - 3, CHUNK + 5)));
+  assert.ok((await get('bytes=100-')).buf.equals(video.subarray(100)));
+  assert.ok((await get('bytes=-50')).buf.equals(video.subarray(video.length - 50)));
+  assert.equal((await get(`bytes=${video.length}-`)).r.status, 416);
+  // 削除すると、動画もかたまりも消える
   const post = await db.get("SELECT id FROM posts WHERE body = 'うごくはにわ'");
   await alice(`/posts/${post.id}/delete`, { method: 'POST' });
   assert.equal((await db.get('SELECT COUNT(*) n FROM media WHERE id = ?', [id])).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM media_chunks WHERE upload = ?', [up])).n, 0);
 });

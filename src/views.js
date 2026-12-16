@@ -207,7 +207,7 @@ function composer({ replyTo, quoteOf, placeholder = randomPrompt() } = {}) {
     <div class="previews" data-previews></div>
     <div class="row">
       <label class="attach" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
-      <label class="attach" title="動画を添付 (15MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
+      <label class="attach" title="動画を添付 (1分・64MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
       <span class="hint" data-count>0 / 500</span>
       <button>${replyTo ? '返信' : quoteOf ? '引用' : 'はにわる'}</button>
     </div>
@@ -235,7 +235,7 @@ function replyScreen(me, post) {
       <div class="previews" data-previews></div>
       <div class="compose-tools">
         <label class="attach tool" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
-        <label class="attach tool" title="動画を添付 (15MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
+        <label class="attach tool" title="動画を添付 (1分・64MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
         <span class="grow"></span>
         <span class="hint" data-count>0 / 500</span>
       </div>
@@ -271,7 +271,7 @@ function composeScreen(me, reply = null) {
       <p class="hint space-note" data-space-note hidden>入力した文字がスペースのタイトルになります。フォロワーに通知されます。</p>
       <div class="compose-tools">
         <label class="attach tool" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
-        <label class="attach tool" title="動画を添付 (15MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
+        <label class="attach tool" title="動画を添付 (1分・64MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
         <button type="button" class="tool" title="投票" data-poll-toggle>${icon('poll')}</button>
         <button type="button" class="tool" title="スペース" data-space-toggle>${icon('mic')}</button>
         <span class="grow"></span>

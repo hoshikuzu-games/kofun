@@ -66,6 +66,17 @@ const SCHEMA = `
     data BLOB NOT NULL,
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
   );
+  -- 動画は 2MB ずつに分けて保存する (1回の通信とメモリを小さく保つため)
+  CREATE TABLE IF NOT EXISTS media_chunks (
+    upload TEXT NOT NULL,
+    idx INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    media_id INTEGER,
+    data BLOB NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (upload, idx)
+  );
+  CREATE INDEX IF NOT EXISTS idx_media_chunks_media ON media_chunks(media_id);
   CREATE TABLE IF NOT EXISTS post_media (
     post_id INTEGER NOT NULL REFERENCES posts(id),
     media_id INTEGER NOT NULL REFERENCES media(id),
@@ -183,6 +194,7 @@ const SCHEMA = `
 const COLUMNS = [
   ['users', 'avatar_media_id', 'INTEGER REFERENCES media(id)'],
   ['posts', 'repost_of', 'INTEGER REFERENCES posts(id)'],
+  ['media', 'size', 'INTEGER'], // 分けて保存した動画の全体の大きさ
   ['users', 'pinned_post_id', 'INTEGER'], // プロフィールの固定はにわ
   ['users', 'header_media_id', 'INTEGER REFERENCES media(id)'], // プロフィールのヘッダー画像
   ['users', 'verified', 'INTEGER NOT NULL DEFAULT 0'], // 金のチェックマーク

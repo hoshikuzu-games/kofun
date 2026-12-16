@@ -398,36 +398,55 @@
       }
     });
 
-    // ---- 動画: 選んだらすぐ送っておき、投稿するときはIDだけ付ける ----
+    // ---- 動画: 選んだらすぐ2MBずつ送っておき、投稿するときはIDだけ付ける ----
     const videoInput = form.querySelector('[data-video]');
-    videoInput?.addEventListener('change', () => {
+    videoInput?.addEventListener('change', async () => {
       const file = videoInput.files[0];
       videoInput.value = '';
       if (!file) return;
-      const MAX_VIDEO = 15 * 1024 * 1024;
+      const MAX_VIDEO = 64 * 1024 * 1024; const CHUNK = 2 * 1024 * 1024; const MAX_SEC = 60;
       if (!file.type.startsWith('video/')) { alert('動画を選んでください'); return; }
       if (previews.children.length) { alert('動画は、画像や別の動画と一緒には付けられません'); return; }
-      if (file.size > MAX_VIDEO) { alert(`動画が大きすぎます (${(file.size / 1048576).toFixed(1)}MB)。15MBまでです。短くするか、画質を下げてください。`); return; }
+      if (file.size > MAX_VIDEO) { alert(`動画が大きすぎます (${Math.round(file.size / 1048576)}MB)。64MBまでです。短くするか、画質を下げてください。`); return; }
       const item = document.createElement('div');
       item.className = 'preview video-preview';
       item.dataset.uploading = '1';
-      item.innerHTML = '<video muted playsinline preload="metadata"></video><span class="vp-prog">0%</span><input type="hidden" name="video"><button type="button" title="外す">×</button>';
+      item.innerHTML = '<video muted playsinline preload="metadata"></video><span class="vp-prog">準備中…</span><input type="hidden" name="video"><button type="button" title="外す">×</button>';
       const url = URL.createObjectURL(file);
-      item.querySelector('video').src = url;
+      const video = item.querySelector('video');
       const prog = item.querySelector('.vp-prog');
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/media/video');
-      xhr.setRequestHeader('content-type', file.type || 'video/mp4');
-      xhr.upload.onprogress = (e) => { if (e.lengthComputable) prog.textContent = `${Math.round((e.loaded / e.total) * 100)}%`; };
-      xhr.onload = () => {
-        let r = {}; try { r = JSON.parse(xhr.responseText); } catch { /* 応答が読めない */ }
-        if (xhr.status === 200 && r.ok) { item.querySelector('input').value = r.id; delete item.dataset.uploading; prog.remove(); }
-        else { alert(r.error || '動画を送れませんでした'); item.remove(); URL.revokeObjectURL(url); }
-      };
-      xhr.onerror = () => { alert('動画を送れませんでした。通信を確認してください。'); item.remove(); URL.revokeObjectURL(url); };
-      item.querySelector('button').onclick = () => { xhr.abort(); item.remove(); URL.revokeObjectURL(url); };
+      let cancelled = false;
+      const drop = () => { cancelled = true; item.remove(); URL.revokeObjectURL(url); };
+      item.querySelector('button').onclick = drop;
+      video.src = url;
       previews.append(item);
-      xhr.send(file);
+      // 長さの確認 (読めない形式なら、サーバーの確認に任せる)
+      const dur = await new Promise((ok) => { video.onloadedmetadata = () => ok(video.duration); video.onerror = () => ok(NaN); setTimeout(() => ok(NaN), 4000); });
+      if (dur > MAX_SEC + 1) { alert(`動画が長すぎます (${Math.round(dur)}秒)。1分までです。`); drop(); return; }
+      const upload = crypto.randomUUID();
+      const post = async (path, body) => {
+        for (let attempt = 0; attempt < 3; attempt++) { // 電波が不安定でも、失敗した部分だけやり直す
+          try {
+            const r = await fetch(`/media/video/${upload}/${path}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body });
+            const j = await r.json().catch(() => ({}));
+            if (r.ok && j.ok) return j;
+            if (r.status < 500) throw new Error(j.error || '動画を送れませんでした');
+          } catch (e) { if (attempt === 2 || e.message?.includes('動画')) throw e; }
+          await new Promise((ok) => setTimeout(ok, 800 * (attempt + 1)));
+        }
+        throw new Error('動画を送れませんでした。通信を確認してください。');
+      };
+      try {
+        const n = Math.ceil(file.size / CHUNK);
+        for (let i = 0; i < n; i++) {
+          if (cancelled) return;
+          await post(String(i), file.slice(i * CHUNK, (i + 1) * CHUNK));
+          prog.textContent = `${Math.round(((i + 1) / n) * 100)}%`;
+        }
+        if (cancelled) return;
+        const done = await post(`finish?n=${n}`, '');
+        item.querySelector('input').value = done.id; delete item.dataset.uploading; prog.remove();
+      } catch (e) { if (!cancelled) { alert(e.message || '動画を送れませんでした'); drop(); } }
     });
 
     if (form.querySelector('[data-poll-toggle]')) initCompose(form, textarea, previews);

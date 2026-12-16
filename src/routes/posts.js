@@ -1,6 +1,6 @@
 // タイムライン・投稿・返信・いいね・リポスト・ブックマーク・検索・画像
 const feed = require('../feed');
-const { parseImages, MAX_VIDEO_BYTES, sniffVideo } = require('../media');
+const { parseImages, CHUNK, MAX_VIDEO_BYTES, sniffVideo } = require('../media');
 const { extractTags } = require('../tags');
 const newyear = require('../newyear');
 const { canSee, isShareable, blockedWith } = require('../visibility');
@@ -307,22 +307,51 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   });
 
   // ---- 画像 (メンバーだけが見られる) ----
-  // 動画のアップロード: 本文そのものを送ってもらい、IDを返す (投稿するときにこのIDを付ける)
-  app.post('/media/video', async (req, res) => {
-    const data = Buffer.isBuffer(req.body) ? req.body : null;
-    if (!data || !data.length) return res.status(400).json({ ok: false, error: '動画が空です。' });
-    if (data.length > MAX_VIDEO_BYTES) return res.status(413).json({ ok: false, error: `動画は ${MAX_VIDEO_BYTES / 1024 / 1024}MB までです。` });
-    const mime = sniffVideo(data);
+  // 動画のアップロード: 2MBずつ /media/video/<upload>/<番号> に送り、最後に /finish で1本にまとめる
+  const UPLOAD_RE = /^[a-f0-9-]{36}$/;
+  const MAX_CHUNKS = Math.ceil(MAX_VIDEO_BYTES / CHUNK);
+  app.post('/media/video/:upload/finish', async (req, res) => {
+    const { upload } = req.params; const n = Number.parseInt(req.query.n, 10);
+    if (!UPLOAD_RE.test(upload) || !(n >= 1 && n <= MAX_CHUNKS)) return res.status(400).json({ ok: false, error: '動画の送り方が正しくありません。' });
+    const rows = await db.all('SELECT idx, user_id, length(data) AS len, media_id FROM media_chunks WHERE upload = ? ORDER BY idx', [upload]);
+    if (rows.length !== n || rows.some((r, i) => r.idx !== i || r.user_id !== req.me.id || r.media_id)
+      || rows.slice(0, -1).some((r) => r.len !== CHUNK) || rows[n - 1].len > CHUNK) {
+      return res.status(400).json({ ok: false, error: '動画が最後まで届きませんでした。もう一度送ってください。' });
+    }
+    const size = rows.reduce((t, r) => t + r.len, 0);
+    if (size > MAX_VIDEO_BYTES) return res.status(413).json({ ok: false, error: `動画は ${MAX_VIDEO_BYTES / 1024 / 1024}MB までです。` });
+    const first = await db.get('SELECT substr(data, 1, 16) AS head FROM media_chunks WHERE upload = ? AND idx = 0', [upload]);
+    const mime = sniffVideo(Buffer.from(first.head));
     if (!mime) return res.status(400).json({ ok: false, error: '動画を読み込めませんでした (MP4 / MOV / WebM)。' });
-    const { n } = await db.get("SELECT COUNT(*) AS n FROM media WHERE user_id = ? AND mime LIKE 'video/%' AND created_at > unixepoch() - 3600", [req.me.id]);
-    if (n >= 10) return res.status(429).json({ ok: false, error: '短い時間にたくさん送りすぎです。しばらくしてからにしてください。' });
-    const id = await require('../media').saveMedia(db, req.me.id, { mime, data });
+    const id = await db.transaction(async (tx) => {
+      const { lastInsertRowid } = await tx.run('INSERT INTO media (user_id, mime, data, size) VALUES (?, ?, ?, ?)', [req.me.id, mime, Buffer.alloc(0), size]);
+      await tx.run('UPDATE media_chunks SET media_id = ? WHERE upload = ?', [lastInsertRowid, upload]);
+      return Number(lastInsertRowid);
+    });
     res.json({ ok: true, id });
+  });
+
+  app.post('/media/video/:upload/:idx', async (req, res) => {
+    const { upload } = req.params; const idx = Number.parseInt(req.params.idx, 10);
+    const data = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!UPLOAD_RE.test(upload) || !(idx >= 0 && idx < MAX_CHUNKS) || !data || !data.length) return res.status(400).json({ ok: false, error: '動画の送り方が正しくありません。' });
+    if (data.length > CHUNK) return res.status(413).json({ ok: false, error: '1回に送れる大きさを超えています。' });
+    const head = await db.get('SELECT user_id, media_id FROM media_chunks WHERE upload = ? AND idx = 0', [upload]);
+    if (idx === 0) {
+      if (!sniffVideo(data)) return res.status(400).json({ ok: false, error: '動画を読み込めませんでした (MP4 / MOV / WebM)。' });
+      if (!head) { // 新しい動画を送りはじめるときだけ、送りすぎを調べる
+        const { n } = await db.get('SELECT COUNT(DISTINCT upload) AS n FROM media_chunks WHERE user_id = ? AND created_at > unixepoch() - 3600', [req.me.id]);
+        if (n >= 10) return res.status(429).json({ ok: false, error: '短い時間にたくさん送りすぎです。しばらくしてからにしてください。' });
+      }
+    } else if (!head) return res.status(400).json({ ok: false, error: '動画の最初の部分がまだ届いていません。' });
+    if (head && (head.user_id !== req.me.id || head.media_id)) return res.status(403).json({ ok: false, error: 'この動画には送れません。' });
+    await db.run('INSERT OR REPLACE INTO media_chunks (upload, idx, user_id, data) VALUES (?, ?, ?, ?)', [upload, idx, req.me.id, data]);
+    res.json({ ok: true });
   });
 
   app.get('/media/:id', async (req, res) => {
     // 鍵アカウントの投稿の画像などは、見られる人だけに返す (アイコンは誰でも)
-    const m = await db.get(`SELECT mime, CASE WHEN mime LIKE 'video/%' THEN NULL ELSE data END AS data, length(data) AS size FROM media WHERE id = :id
+    const m = await db.get(`SELECT mime, CASE WHEN mime LIKE 'video/%' THEN NULL ELSE data END AS data, COALESCE(size, length(data)) AS size, size IS NOT NULL AS chunked FROM media WHERE id = :id
         AND (mime NOT LIKE 'video/%' OR user_id = :me OR EXISTS (SELECT 1 FROM post_media WHERE media_id = media.id))
         AND NOT EXISTS (
         SELECT 1 FROM post_media pm JOIN posts p ON p.id = pm.post_id
@@ -340,10 +369,20 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
         if (start > end || start >= m.size) return res.status(416).set('Content-Range', `bytes */${m.size}`).end();
         partial = true;
       }
-      const chunk = await db.get('SELECT substr(data, ?, ?) AS d FROM media WHERE id = ?', [start + 1, end - start + 1, id]);
       res.status(partial ? 206 : 200).type(m.mime).set('Content-Length', String(end - start + 1));
       if (partial) res.set('Content-Range', `bytes ${start}-${end}/${m.size}`);
-      return res.send(Buffer.from(chunk.d));
+      if (!m.chunked) { // 1つにまとめて保存してある古い動画
+        const one = await db.get('SELECT substr(data, ?, ?) AS d FROM media WHERE id = ?', [start + 1, end - start + 1, id]);
+        return res.send(Buffer.from(one.d));
+      }
+      for (let i = Math.floor(start / CHUNK); i <= Math.floor(end / CHUNK); i++) { // 必要なかたまりだけ読んで順に返す
+        const row = await db.get('SELECT data FROM media_chunks WHERE media_id = ? AND idx = ?', [id, i]);
+        if (!row) { res.destroy(); return; }
+        const buf = Buffer.from(row.data);
+        const from = Math.max(start - i * CHUNK, 0); const to = Math.min(end - i * CHUNK + 1, buf.length);
+        if (!res.write(buf.subarray(from, to))) await new Promise((ok) => res.once('drain', ok));
+      }
+      return res.end();
     }
     res.type(m.mime).send(Buffer.from(m.data));
   });
