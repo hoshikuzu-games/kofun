@@ -1229,7 +1229,7 @@ test('固定: 自分のはにわをプロフィールの先頭に固定・解除
   assert.match(page, /固定されたはにわ/);
   assert.ok(page.indexOf('古いはにわ') < page.indexOf('新しいはにわ')); // 古くても先頭
   assert.equal((page.match(/古いはにわ/g) || []).length, 1); // 二重に出ない
-  assert.match((await alice('/')).text, /act-pin on/);
+  assert.match((await alice('/')).text, /pop-pin on/);
   await alice(`/posts/${old.id}/pin`, { method: 'POST' }); forget(); // もう一度で解除
   assert.doesNotMatch((await bob('/u/alice')).text, /固定されたはにわ/);
   await alice(`/posts/${old.id}/pin`, { method: 'POST' });
@@ -1420,8 +1420,8 @@ test('編集: 投稿から1時間以内だけ、本人が本文を直せる。�
   const { db, alice, bob } = await world(t);
   await alice('/posts', { method: 'POST', form: { body: 'まちがい #ふるい' } });
   const post = await db.get("SELECT id FROM posts WHERE body LIKE 'まちがい%'");
-  assert.match((await alice('/')).text, new RegExp(`href="/posts/${post.id}/edit" class="act act-edit"`));
-  assert.doesNotMatch((await bob('/')).text, /act-edit/); // 他人には出ない
+  assert.match((await alice('/')).text, new RegExp(`href="/posts/${post.id}/edit" class="pop-item pop-edit"`));
+  assert.doesNotMatch((await bob('/')).text, /pop-edit/); // 他人には出ない
   assert.equal((await bob(`/posts/${post.id}/edit`)).status, 404);
   assert.equal((await bob(`/posts/${post.id}/edit`, { method: 'POST', form: { body: 'のっとり' } })).status, 404);
   assert.match((await alice(`/posts/${post.id}/edit`)).text, /まちがい/);
@@ -1440,7 +1440,7 @@ test('編集: 投稿から1時間以内だけ、本人が本文を直せる。�
   const late = await alice(`/posts/${post.id}/edit`, { method: 'POST', form: { body: 'おそい' } });
   assert.equal(late.location, `/posts/${post.id}`);
   assert.equal((await db.get('SELECT body FROM posts WHERE id = ?', [post.id])).body, 'さらになおした');
-  assert.doesNotMatch((await alice('/')).text, /act-edit/);
+  assert.doesNotMatch((await alice('/')).text, /pop-edit/);
 });
 
 test('編集: ハッピーニューイヤーの判定は、編集前の本文で行う(あとから書き換えても順位は変わらない)', async (t) => {

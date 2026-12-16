@@ -92,6 +92,7 @@ const ICON_PATHS = {
   block: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  more: '<circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/>',
   pin: '<path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 14v7"/>',
   bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
@@ -334,6 +335,27 @@ function pollBlock(p, me) {
   return `<div class="poll" data-poll="${p.id}">${rows}<p class="hint">${total}票 ・ ${when}</p></div>`;
 }
 
+// 編集・固定・削除は、三点リーダーのメニューにまとめる
+function moreMenu(p, me, canDelete) {
+  const mine = me && me.id === p.user_id;
+  const items = [];
+  if (mine && !p.reply_to && !p.repost_of) {
+    const pinned = me.pinned_post_id === p.id;
+    items.push(`<form method="post" action="/posts/${p.id}/pin" class="inline"><button class="pop-item pop-pin${pinned ? ' on' : ''}">${icon('pin')}${pinned ? '固定を外す' : 'プロフィールに固定'}</button></form>`);
+  }
+  if (mine && !p.repost_of && Math.floor(Date.now() / 1000) - p.created_at < 3600) {
+    items.push(`<a href="/posts/${p.id}/edit" class="pop-item pop-edit">${icon('pen')}編集 <span class="hint">(1時間以内)</span></a>`);
+  }
+  if (canDelete) {
+    items.push(`<form method="post" action="/posts/${p.id}/delete" class="inline" data-confirm="このはにわを削除しますか？"><button class="pop-item danger pop-delete">${icon('trash')}削除</button></form>`);
+  }
+  if (!items.length) return '<span class="act-spacer"></span>';
+  return `<details class="repost-wrap more-wrap">
+          <summary class="act act-more" title="その他" aria-label="その他">${icon('more')}</summary>
+          <div class="repost-pop">${items.join('')}</div>
+        </details>`;
+}
+
 function postCard(p, me, { linkThread = true } = {}) {
   const canDelete = me && (me.id === p.user_id || me.is_admin);
   const num = (x) => `<span class="num">${x || ''}</span>`;
@@ -369,9 +391,7 @@ function postCard(p, me, { linkThread = true } = {}) {
         <form method="post" action="/posts/${p.id}/bookmark" class="inline" data-toggle="bookmark">
           <button class="act act-bookmark${p.bookmarked ? ' on' : ''}" title="ブックマーク" aria-pressed="${p.bookmarked ? 'true' : 'false'}">${icon('bookmark')}</button>
         </form>
-        ${me && me.id === p.user_id && !p.reply_to && !p.repost_of ? `<form method="post" action="/posts/${p.id}/pin" class="inline"><button class="act act-pin${me.pinned_post_id === p.id ? ' on' : ''}" title="${me.pinned_post_id === p.id ? '固定を外す' : 'プロフィールに固定'}" aria-pressed="${me.pinned_post_id === p.id ? 'true' : 'false'}">${icon('pin')}</button></form>` : ''}
-        ${me && me.id === p.user_id && !p.repost_of && Math.floor(Date.now() / 1000) - p.created_at < 3600 ? `<a href="/posts/${p.id}/edit" class="act act-edit" title="編集 (1時間以内)">${icon('pen')}</a>` : ''}
-        ${canDelete ? `<form method="post" action="/posts/${p.id}/delete" class="inline" data-confirm="このはにわを削除しますか？"><button class="act act-delete" title="削除">${icon('trash')}</button></form>` : '<span class="act-spacer"></span>'}
+        ${moreMenu(p, me, canDelete)}
       </div>
     </div>
     </div>
