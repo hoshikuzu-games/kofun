@@ -592,7 +592,7 @@
         <span class="mv-count"></span>
         <div class="mv-menu-wrap">
           <button type="button" class="mv-btn" data-mv="menu" aria-label="その他">${SVG('<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>')}</button>
-          <div class="mv-menu" hidden><a data-mv="save" download>画像を保存</a><a href="/posts/${pid}" data-mv="open">はにわを開く</a></div>
+          <div class="mv-menu" hidden><button type="button" data-mv="save">写真に保存</button><a href="/posts/${pid}" data-mv="open">はにわを開く</a></div>
         </div>
       </div>
       <div class="mv-track">${links.map((l) => `<div class="mv-slide"><img src="${l.href}" alt=""></div>`).join('')}</div>
@@ -608,9 +608,11 @@
       </div>`;
     const track = el.querySelector('.mv-track');
     const count = el.querySelector('.mv-count');
-    const save = el.querySelector('[data-mv=save]');
     const cur = () => Math.max(0, Math.min(links.length - 1, Math.round(track.scrollLeft / (track.clientWidth || 1))));
-    const showIndex = () => { const i = cur(); count.textContent = links.length > 1 ? `${i + 1} / ${links.length}` : ''; save.href = links[i].href; save.download = `kofun-${pid}-${i + 1}`; };
+    const showIndex = () => { const i = cur(); count.textContent = links.length > 1 ? `${i + 1} / ${links.length}` : ''; };
+    // 保存用に、画像を先に読み込んでおく (共有シートは、押した直後でないと開けないため)
+    const files = new Map();
+    links.forEach((l, i) => fetch(l.href).then((r) => r.blob()).then((b) => files.set(i, new File([b], `kofun-${pid}-${i + 1}.${(b.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: b.type }))).catch(() => {}));
     const sync = () => { // 下のボタンの「押した状態」と数字を、元のカードに合わせる
       for (const [k, sel] of [['like', '.act-like'], ['bookmark', '.act-bookmark'], ['repost', '.act-repost']]) {
         const o = q(sel); const p = el.querySelector(`[data-mv=${k}]`);
@@ -629,7 +631,15 @@
       const k = t.dataset.mv;
       if (k === 'close') close();
       else if (k === 'menu') menu.hidden = !menu.hidden;
-      else if (k === 'save') menu.hidden = true;
+      else if (k === 'save') {
+        menu.hidden = true;
+        const file = files.get(cur());
+        if (!file) { alert('画像を読み込み中です。少し待ってからもう一度押してください。'); return; }
+        try {
+          if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] }); // iPhone: 共有シートの「画像を保存」で、写真に入る
+          else { const u = URL.createObjectURL(file); const d = document.createElement('a'); d.href = u; d.download = file.name; document.body.append(d); d.click(); d.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); } // パソコン: ダウンロード
+        } catch { /* 共有を取り消した */ }
+      }
       else if (k === 'open' || k === 'reply') close(); // リンクは、そのまま移動する
       else if (k === 'like' || k === 'bookmark') { q(k === 'like' ? '.act-like' : '.act-bookmark')?.click(); for (const ms of [120, 500, 1200]) setTimeout(sync, ms); }
       else if (k === 'repost') { close(); q('.act-repost')?.click(); }

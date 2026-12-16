@@ -749,3 +749,6 @@ body:has(.channel) a.fab { display: none; }
 .mv-pill.bookmark.on { color: #e8a317; } .mv-pill.bookmark.on svg { fill: currentColor; }
 .mv-reply { display: block; padding: 13px 18px; border-radius: 999px; background: rgba(255,255,255,.1); color: rgba(255,255,255,.55); text-decoration: none; }
 .mv.mv-hide .mv-top, .mv.mv-hide .mv-bottom { visibility: hidden; }
+
+.mv-menu button { display: block; width: 100%; text-align: left; padding: 11px 12px; border: 0; border-radius: 10px; background: none; color: #fff; font: inherit; font-weight: 600; }
+.mv-menu button:hover { background: rgba(255,255,255,.1); }
