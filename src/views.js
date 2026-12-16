@@ -251,7 +251,7 @@ function replyScreen(me, post) {
 }
 
 // 投稿画面 (Twitter のような全画面)。上に キャンセル / 下書き / 投稿、下に 画像・投票・スペースの道具
-function composeScreen(me, reply = null) {
+function composeScreen(me, reply = null, prefill = '') {
   if (reply) return replyScreen(me, reply);
   return `<div class="compose-screen" data-compose-screen>
     <div class="compose-bar">
@@ -264,7 +264,7 @@ function composeScreen(me, reply = null) {
       <input type="hidden" name="from" value="compose">
       <div class="compose-body">
         ${avatar(me, 'small')}
-        <textarea name="body" maxlength="500" placeholder="${randomPrompt()}" data-counter autofocus></textarea>
+        <textarea name="body" maxlength="500" placeholder="${randomPrompt()}" data-counter autofocus>${esc(prefill)}</textarea>
       </div>
       <div class="previews" data-previews></div>
       <div class="poll-edit" data-poll-edit hidden>

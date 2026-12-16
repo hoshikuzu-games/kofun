@@ -223,7 +223,8 @@
     // 自動保存: 閉じても、次に開いたとき続きから書ける。投稿に成功したら消える
     const d0 = load();
     if (d0.cur) {
-      if (!d0.cur.sent || document.querySelector('.flash.error')) apply(d0.cur); // 失敗して戻ってきたときは復元
+      if (textarea.value) { /* 他のアプリから共有された内容があるときは、そちらを優先する */ }
+      else if (!d0.cur.sent || document.querySelector('.flash.error')) apply(d0.cur); // 失敗して戻ってきたときは復元
       else { delete d0.cur; store(d0); }
     }
     let timer;

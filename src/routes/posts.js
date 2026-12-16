@@ -187,7 +187,14 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   // 投稿画面 (ホームとは別のページ)
   app.get('/compose', async (req, res) => {
     const replyId = Number.parseInt(req.query.reply, 10);
-    if (!replyId) return render(req, res, 'はにわ', v.composeScreen(req.me));
+    if (!replyId) {
+      // 他のアプリの「共有」から来たとき (title / text / url) は、その内容を入力欄に入れておく
+      const q = (k) => (typeof req.query[k] === 'string' ? req.query[k].trim() : '');
+      const text = q('text'); const url = q('url'); const title = q('title');
+      const parts = [text || title, url && !text.includes(url) ? url : ''].filter(Boolean);
+      const shared = [...parts.join('\n')].slice(0, 500).join('');
+      return render(req, res, 'はにわ', v.composeScreen(req.me, null, shared));
+    }
     const post = await feed.getPost(db, replyId, req.me.id);
     if (!post) return notFound(req, res, '返信先のはにわ');
     render(req, res, '返信', v.composeScreen(req.me, post));

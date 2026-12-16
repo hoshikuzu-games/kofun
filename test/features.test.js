@@ -1539,3 +1539,17 @@ test('予約投稿: 時刻まで公開されず、時刻になると本人の投
   await alice(`/scheduled/${sid}/delete`, { method: 'POST' });
   assert.equal((await db.get('SELECT COUNT(*) n FROM scheduled_posts')).n, 0);
 });
+
+test('共有を受け取る: 他のアプリから共有された文字とリンクが、投稿画面の入力欄に入る', async (t) => {
+  const { alice, base } = await world(t);
+  const r = await alice('/compose?title=' + encodeURIComponent('動画') + '&text=' + encodeURIComponent('これ見て') + '&url=' + encodeURIComponent('https://youtu.be/abc'));
+  assert.match(r.text, /<textarea[^>]*>これ見て\nhttps:\/\/youtu\.be\/abc<\/textarea>/);
+  // textにURLが入っている共有 (Android) は、URLを重ねない
+  const r2 = await alice('/compose?text=' + encodeURIComponent('見て https://youtu.be/abc') + '&url=' + encodeURIComponent('https://youtu.be/abc'));
+  assert.equal((r2.text.match(/youtu\.be\/abc/g) || []).length, 1);
+  // 悪い文字は無害化される
+  const r3 = await alice('/compose?text=' + encodeURIComponent('</textarea><script>x</script>'));
+  assert.doesNotMatch(r3.text, /<script>x<\/script>/);
+  const m = JSON.parse(await (await fetch(base + '/manifest.webmanifest')).text());
+  assert.equal(m.share_target.action, '/compose');
+});
