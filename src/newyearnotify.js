@@ -1,4 +1,4 @@
-// ハッピーニューイヤーの通知: 0時の5分前から1分ごとに知らせ、0時ちょうどに「時間です！」を送る
+// ハッピーニューイヤーの通知: 0時の5分前と、0時ちょうど(「時間です！」)の2回だけ送る
 const JST = 9 * 3600 * 1000;
 const DAY = 24 * 3600 * 1000;
 const GRACE = 20_000; // 予定の時刻からこれ以上遅れたら送らない(眠っていたサーバーが起きた直後に古い知らせを出さない)
@@ -8,10 +8,8 @@ function dueKey(nowMs) {
   const sod = (nowMs + JST) % DAY; // 日本時間の0時からの経過ミリ秒
   const day = Math.floor((nowMs + JST) / DAY);
   if (sod < GRACE) return { key: `${day}-0`, left: 0 };
-  for (let left = 5; left >= 1; left--) {
-    const at = DAY - left * 60_000; // 23:55, 23:56, ...
-    if (sod >= at && sod < at + GRACE) return { key: `${day}-${left}`, left };
-  }
+  const at = DAY - 5 * 60_000; // 23:55 (5分前だけ)
+  if (sod >= at && sod < at + GRACE) return { key: `${day}-5`, left: 5 };
   return null;
 }
 
