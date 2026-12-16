@@ -1042,4 +1042,12 @@
   const initPage = () => { initComposers(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
     if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); document.querySelector('[data-kbtrick]')?.remove(); } };
   initPage();
+
+  // 戻るボタンで、ログアウト・アカウント削除の前の画面が残って出たときは、ログイン画面に移す
+  addEventListener('pageshow', (e) => {
+    const nav = performance.getEntriesByType?.('navigation')?.[0];
+    if (!e.persisted && nav?.type !== 'back_forward') return;
+    if (!document.querySelector('.tabbar')) return; // ログイン前の画面
+    fetch('/session-check', { cache: 'no-store', credentials: 'same-origin' }).then((r) => { if (r.status === 401) location.replace('/login'); }).catch(() => {});
+  });
 })();

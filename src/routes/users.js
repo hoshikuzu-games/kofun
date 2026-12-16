@@ -409,7 +409,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     }
     await require('../accountdelete').softDelete(db, req.me.id);
     forgetSessions();
-    res.clearCookie('kofun_session');
+    res.clearCookie('kofun_session', { httpOnly: true, sameSite: 'lax' });
     flash(res, 'ok', 'アカウントを削除しました。30日以内なら、ログイン画面の「削除したアカウントを復活」から戻せます。');
     res.redirect('/login');
   });

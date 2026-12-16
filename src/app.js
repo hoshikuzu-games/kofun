@@ -54,6 +54,11 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
     next();
   });
   app.get('/healthz', (req, res) => res.send('ok'));
+  // ログイン中かどうかだけを返す (戻るボタンで古い画面が出たときの確認用)
+  app.get('/session-check', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.status(await lookupSession(parseCookies(req.headers.cookie)[COOKIE]) ? 204 : 401).end();
+  });
   app.use(express.static(path.join(__dirname, '..', 'public'), {
     index: false,
     // 版番号付きの CSS・JS は1年間そのまま使う。画像は1日。sw.js は常に最新を確認する

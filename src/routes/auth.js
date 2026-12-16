@@ -82,7 +82,7 @@ module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, fl
 
   app.post('/logout', async (req, res) => {
     if (req.cookies[COOKIE]) await db.run('DELETE FROM sessions WHERE token = ?', [req.cookies[COOKIE]]);
-    res.clearCookie(COOKIE);
+    res.clearCookie(COOKIE, { httpOnly: true, sameSite: 'lax' });
     res.redirect('/login');
   });
 
