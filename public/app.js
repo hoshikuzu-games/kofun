@@ -521,6 +521,39 @@
     }
   });
 
+  // いいねを長押し (パソコンは右クリック) すると、いいねした人の一覧を下から出す
+  let likeHeld = false;
+  const openLikers = async (postId) => {
+    document.querySelector('.likers')?.remove();
+    const el = document.createElement('div');
+    el.className = 'likers';
+    el.innerHTML = '<div class="likers-panel" role="dialog" aria-label="いいねした人"><div class="likers-head"><b>いいねした人</b><button type="button" class="likers-close" aria-label="閉じる">×</button></div><div class="likers-body"><p class="hint">読み込み中…</p></div></div>';
+    document.body.append(el);
+    const close = () => el.remove();
+    el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('.likers-close') || e.target.closest('a')) close(); });
+    try {
+      const r = await fetch(`/posts/${postId}/likes?sheet=1`);
+      el.querySelector('.likers-body').innerHTML = r.ok ? (await r.text()) : '<p class="hint">読み込めませんでした。</p>';
+    } catch { el.querySelector('.likers-body').innerHTML = '<p class="hint">読み込めませんでした。</p>'; }
+  };
+  const likeId = (btn) => /\/posts\/(\d+)\/like/.exec(btn.closest('form')?.getAttribute('action') || '')?.[1];
+  let holdTimer = null;
+  document.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest?.('.act-like'); if (!btn || e.button > 0) return;
+    const id = likeId(btn); if (!id) return;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => { likeHeld = true; navigator.vibrate?.(15); openLikers(id); }, 450);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) document.addEventListener(ev, () => clearTimeout(holdTimer), true);
+  document.addEventListener('contextmenu', (e) => { // 長押しのメニューや右クリックメニューを出さずに、一覧を開く
+    const btn = e.target.closest?.('.act-like'); if (!btn) return;
+    e.preventDefault(); const id = likeId(btn); if (id && !likeHeld) openLikers(id);
+  });
+  document.addEventListener('click', (e) => { // 長押しのあとの指を離したときの「押した」は、いいねにしない
+    if (likeHeld && e.target.closest?.('.act-like')) { e.preventDefault(); e.stopPropagation(); }
+    likeHeld = false;
+  }, true);
+
   // 投稿カードのどこを押しても (リンク・ボタン以外)、投稿の詳細を開く
   document.addEventListener('click', (e) => {
     const card = e.target.closest?.('article.post[data-href]');

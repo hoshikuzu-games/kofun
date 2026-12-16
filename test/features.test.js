@@ -1349,3 +1349,17 @@ test('動画: 2MBずつ送って1本にまとめ、投稿に付けて、部分�
   assert.equal((await db.get('SELECT COUNT(*) n FROM media WHERE id = ?', [id])).n, 0);
   assert.equal((await db.get('SELECT COUNT(*) n FROM media_chunks WHERE upload = ?', [up])).n, 0);
 });
+
+test('いいねした人: 一覧だけを返す(長押しのシート用)。見えない投稿では出ない', async (t) => {
+  const { db, alice, bob, forget } = await world(t);
+  await alice('/posts', { method: 'POST', form: { body: 'いいねしてね' } });
+  const post = await db.get("SELECT id FROM posts WHERE body = 'いいねしてね'");
+  await bob(`/posts/${post.id}/like`, { method: 'POST', form: {} });
+  const sheet = (await alice(`/posts/${post.id}/likes?sheet=1`)).text;
+  assert.match(sheet, /@bob/);
+  assert.doesNotMatch(sheet, /<html|<h1>/); // ページ全体ではなく一覧だけ
+  assert.equal((await alice('/posts/99999/likes?sheet=1')).status, 404);
+  // ブロックしている人は出ない
+  await alice('/u/bob/block', { method: 'POST', form: {} }); forget();
+  assert.doesNotMatch((await alice(`/posts/${post.id}/likes?sheet=1`)).text, /@bob/);
+});
