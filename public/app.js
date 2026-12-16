@@ -554,6 +554,15 @@
     likeHeld = false;
   }, true);
 
+  // iPhoneのSafariは、動画を全画面にして戻したあと、下の固定バーの位置がずれることがある。
+  // 戻ったときに、ほんの少しスクロールして、位置を計算し直させる
+  const nudge = () => { for (const ms of [50, 300, 900]) setTimeout(() => { window.scrollBy(0, 1); window.scrollBy(0, -1); window.dispatchEvent(new Event('resize')); }, ms); };
+  document.addEventListener('webkitendfullscreen', nudge, true);
+  document.addEventListener('fullscreenchange', nudge, true);
+  document.addEventListener('webkitfullscreenchange', nudge, true);
+  document.addEventListener('pause', (e) => { if (e.target instanceof HTMLVideoElement) nudge(); }, true);
+  document.addEventListener('ended', (e) => { if (e.target instanceof HTMLVideoElement) nudge(); }, true);
+
   // 投稿カードのどこを押しても (リンク・ボタン以外)、投稿の詳細を開く
   document.addEventListener('click', (e) => {
     const card = e.target.closest?.('article.post[data-href]');

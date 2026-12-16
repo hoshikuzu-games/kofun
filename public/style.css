@@ -65,7 +65,7 @@ header {
 
 /* 下のアイコンバー */
 .tabbar {
-  position: fixed; z-index: 20; left: 50%; transform: translateX(-50%);
+  position: fixed; z-index: 20; left: 50%; transform: translate3d(-50%, 0, 0); will-change: transform; /* 専用の層にして、動画があっても位置がずれないようにする */
   bottom: calc(14px + env(safe-area-inset-bottom)); width: min(420px, calc(100% - 28px));
   display: flex; justify-content: space-around; padding: 6px;
   background: color-mix(in srgb, var(--card) 72%, transparent); backdrop-filter: blur(16px) saturate(1.4); -webkit-backdrop-filter: blur(16px) saturate(1.4);
@@ -83,7 +83,7 @@ header {
   border: 2px solid var(--card); box-sizing: content-box;
 }
 .fab {
-  position: fixed; z-index: 21; right: max(18px, calc(50% - 340px)); bottom: calc(86px + env(safe-area-inset-bottom));
+  position: fixed; z-index: 21; transform: translateZ(0); will-change: transform; right: max(18px, calc(50% - 340px)); bottom: calc(86px + env(safe-area-inset-bottom));
   width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   background: var(--accent); color: var(--accent-ink); box-shadow: 0 6px 20px rgba(0, 0, 0, .28);
 }
@@ -717,3 +717,5 @@ body:has(.channel) a.fab { display: none; }
 .read-mark.on { color: var(--accent); }
 .edited { font-size: 12px; color: var(--muted); }
 .act-edit:hover { color: var(--accent); }
+
+.media-video video { transform: translateZ(0); }
