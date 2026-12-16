@@ -574,11 +574,84 @@
     a.click(); // 普通のリンクと同じ扱い (スムーズ移動に乗る)
   });
 
+  // 投稿の画像: 全画面で開く。上に「戻る」と「…」、下に返信・並べる・いいね・ブックマーク・共有と返信欄 (Xの画像表示のような形)
+  const SVG = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const openViewer = (a) => {
+    const card = a.closest('article.post');
+    const pid = card?.id?.replace(/^p/, '');
+    const links = [...(a.closest('.media')?.querySelectorAll('a[data-zoom]') || [])];
+    if (!pid || !links.length) return false;
+    const q = (s) => card.querySelector(s);
+    const icon = (s) => q(`${s} svg`)?.outerHTML || '';
+    const num = (s) => q(`${s} .num`)?.textContent || '';
+    const el = document.createElement('div');
+    el.className = 'mv';
+    el.innerHTML = `
+      <div class="mv-top">
+        <button type="button" class="mv-btn" data-mv="close" aria-label="戻る">${SVG('<path d="M19 12H5M12 5l-7 7 7 7"/>')}</button>
+        <span class="mv-count"></span>
+        <div class="mv-menu-wrap">
+          <button type="button" class="mv-btn" data-mv="menu" aria-label="その他">${SVG('<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>')}</button>
+          <div class="mv-menu" hidden><a data-mv="save" download>画像を保存</a><a href="/posts/${pid}" data-mv="open">はにわを開く</a></div>
+        </div>
+      </div>
+      <div class="mv-track">${links.map((l) => `<div class="mv-slide"><img src="${l.href}" alt=""></div>`).join('')}</div>
+      <div class="mv-bottom">
+        <div class="mv-actions">
+          <a class="mv-pill" href="/compose?reply=${pid}" data-mv="reply">${icon('.act-reply')}<span>${num('.act-reply')}</span></a>
+          <button type="button" class="mv-pill repost" data-mv="repost">${icon('.act-repost')}<span>${num('.act-repost')}</span></button>
+          <button type="button" class="mv-pill like" data-mv="like">${icon('.act-like')}<span>${num('.act-like')}</span></button>
+          <button type="button" class="mv-pill bookmark" data-mv="bookmark">${icon('.act-bookmark')}</button>
+          <button type="button" class="mv-pill" data-mv="share" aria-label="共有">${SVG('<path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>')}</button>
+        </div>
+        <a class="mv-reply" href="/compose?reply=${pid}" data-mv="reply">返信をはにわる</a>
+      </div>`;
+    const track = el.querySelector('.mv-track');
+    const count = el.querySelector('.mv-count');
+    const save = el.querySelector('[data-mv=save]');
+    const cur = () => Math.max(0, Math.min(links.length - 1, Math.round(track.scrollLeft / (track.clientWidth || 1))));
+    const showIndex = () => { const i = cur(); count.textContent = links.length > 1 ? `${i + 1} / ${links.length}` : ''; save.href = links[i].href; save.download = `kofun-${pid}-${i + 1}`; };
+    const sync = () => { // 下のボタンの「押した状態」と数字を、元のカードに合わせる
+      for (const [k, sel] of [['like', '.act-like'], ['bookmark', '.act-bookmark'], ['repost', '.act-repost']]) {
+        const o = q(sel); const p = el.querySelector(`[data-mv=${k}]`);
+        if (!o || !p) continue;
+        p.classList.toggle('on', o.classList.contains('on'));
+        const n = p.querySelector('span'); if (n) n.textContent = o.querySelector('.num')?.textContent || '';
+      }
+    };
+    const close = () => { el.remove(); document.body.style.overflow = ''; document.removeEventListener('keydown', onKey); };
+    const onKey = (ev) => { if (ev.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    el.addEventListener('click', async (ev) => {
+      const t = ev.target.closest('[data-mv]');
+      const menu = el.querySelector('.mv-menu');
+      if (!t) { if (ev.target.closest('.mv-slide')) el.classList.toggle('mv-hide'); menu.hidden = true; return; } // 画像を押すと、上下の表示を出し入れする
+      const k = t.dataset.mv;
+      if (k === 'close') close();
+      else if (k === 'menu') menu.hidden = !menu.hidden;
+      else if (k === 'save') menu.hidden = true;
+      else if (k === 'open' || k === 'reply') close(); // リンクは、そのまま移動する
+      else if (k === 'like' || k === 'bookmark') { q(k === 'like' ? '.act-like' : '.act-bookmark')?.click(); for (const ms of [120, 500, 1200]) setTimeout(sync, ms); }
+      else if (k === 'repost') { close(); q('.act-repost')?.click(); }
+      else if (k === 'share') {
+        const url = `${location.origin}/posts/${pid}`;
+        try { if (navigator.share) await navigator.share({ url }); else { await navigator.clipboard.writeText(url); t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1200); } } catch { /* 取り消し */ }
+      }
+    });
+    track.addEventListener('scroll', showIndex, { passive: true });
+    document.body.append(el);
+    document.body.style.overflow = 'hidden';
+    track.scrollLeft = links.indexOf(a) * track.clientWidth;
+    showIndex(); sync();
+    return true;
+  };
+
   // アイコン・ヘッダー画像: 押すと拡大して表示する (どこかを押す / Esc で閉じる)
   document.addEventListener('click', (e) => {
     const a = e.target.closest?.('a[data-zoom]');
     if (!a) return;
     e.preventDefault(); e.stopPropagation();
+    if (a.dataset.zoom === 'post' && a.closest('article.post') && openViewer(a)) return;
     const box = document.createElement('div');
     box.className = 'lightbox';
     const img = document.createElement('img');

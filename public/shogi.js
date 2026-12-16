@@ -109,14 +109,14 @@
       const h = hands[o];
       const items = ORDER.filter((k) => h[k]).map((k) => {
         const on = enabled && st.you === o && sel && sel.d === k;
-        return `<button type="button" class="sg-hp${on ? ' sel' : ''}${o === 1 ? ' gote' : ''}" data-hp="${k}" ${enabled && st.you === o && st.turn === o ? '' : 'disabled'}><span>${KANJI[k]}</span>${h[k] > 1 ? `<i>${h[k]}</i>` : ''}</button>`;
+        return `<button type="button" class="sg-hp${on ? ' sel' : ''}${o === top ? ' gote' : ''}" data-hp="${k}" ${enabled && st.you === o && st.turn === o ? '' : 'disabled'}><span>${KANJI[k]}</span>${h[k] > 1 ? `<i>${h[k]}</i>` : ''}</button>`;
       });
       el.innerHTML = items.length ? items.join('') : '<span class="hint">持ち駒なし</span>';
     }
   }
 
   function renderBoard(board, last, interactive) {
-    const { flip } = view();
+    const { flip, top } = view(); // 逆さにするのは、画面の上側に座っている人の駒
     const dests = new Map();
     if (interactive && sel && st.legal) {
       for (const m of st.legal) {
@@ -133,7 +133,7 @@
       if (sel && sel.f && sel.f[0] === x && sel.f[1] === y) cls.push('sel');
       if (dests.has(`${x},${y}`)) cls.push('dest');
       if (fx && last && last.t[0] === x && last.t[1] === y) cls.push('fx-drop', ...(fx.cap ? ['fx-cap'] : []), ...(fx.pro ? ['fx-pro'] : []));
-      html += `<button type="button" class="${cls.join(' ')}" data-x="${x}" data-y="${y}" aria-label="${9 - x}${y + 1}">${p ? `<span class="sg-pc${p.o === 1 ? ' gote' : ''}${p.t.startsWith('+') ? ' pro' : ''}">${kanji(p)}</span>` : ''}</button>`;
+      html += `<button type="button" class="${cls.join(' ')}" data-x="${x}" data-y="${y}" aria-label="${9 - x}${y + 1}">${p ? `<span class="sg-pc${p.o === top ? ' gote' : ''}${p.t.startsWith('+') ? ' pro' : ''}">${kanji(p)}</span>` : ''}</button>`;
     }
     $('[data-board]').innerHTML = html;
     $('[data-board]').classList.toggle('in-check', !!(st.check && step == null));
