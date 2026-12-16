@@ -228,6 +228,8 @@ const COLUMNS = [
   ['posts', 'quote_of', 'INTEGER REFERENCES posts(id)'], // 引用元の投稿
   ['users', 'is_private', 'INTEGER NOT NULL DEFAULT 0'], // 鍵アカウント
   ['users', 'group_id', 'INTEGER'], // 同じ人の複数アカウントをまとめる (NULL は自分だけ)
+  ['users', 'deleted_at', 'INTEGER'], // 本人が削除した時刻 (30日以内なら復活できる)
+  ['users', 'purged_at', 'INTEGER'], // 中身を完全に消した時刻
   ['users', 'birth_year', 'INTEGER'], // 生年月日 (年は任意)
   ['users', 'birth_month', 'INTEGER'],
   ['users', 'birth_day', 'INTEGER'],

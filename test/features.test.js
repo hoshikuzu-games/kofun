@@ -1456,3 +1456,51 @@ test('編集: ハッピーニューイヤーの判定は、編集前の本文で
   await db.run("UPDATE posts SET orig_body = 'ハッピーニューイヤー', body = 'ただの投稿' WHERE id = ?", [post.id]); // 最初が正しい投稿は、あとで消しても勝ちのまま
   assert.equal((await findWinner(db, start + 5)).post_id, post.id);
 });
+
+test('アカウント削除: 見えなくなり、30日以内はIDとパスワードで復活、30日たつと完全に消える', async (t) => {
+  const { db, base, alice, bob, id, forget } = await world(t);
+  const accountDelete = require('../src/accountdelete');
+  await alice('/posts', { method: 'POST', form: { body: 'aliceの投稿' } });
+  await bob('/u/alice/follow', { method: 'POST', headers: FETCH, form: { on: '1' } });
+  // パスワードが違えば削除されない
+  await alice('/settings/delete', { method: 'POST', form: { password: 'wrongpass' } });
+  assert.equal((await db.get("SELECT is_active FROM users WHERE username = 'alice'")).is_active, 1);
+
+  const r = await alice('/settings/delete', { method: 'POST', form: { password: 'password1' } });
+  assert.equal(r.status, 302);
+  forget();
+  assert.equal((await alice('/')).status, 302); // ログアウトされている
+  assert.equal((await bob('/u/alice')).status, 404); // 見えない
+  assert.doesNotMatch((await bob('/')).text, /aliceの投稿/);
+
+  // 削除したアカウントでログインしようとすると、復活の案内に飛ぶ
+  const c = client(base);
+  assert.match((await c('/login', { method: 'POST', form: { username: 'alice', password: 'password1' } })).location, /restore/);
+  // パスワードが違うと復活できない
+  const bad = await c('/restore', { method: 'POST', form: { username: 'alice', password: 'nopenope1' } });
+  assert.equal((await db.get("SELECT is_active FROM users WHERE username = 'alice'")).is_active, 0);
+  assert.equal(bad.status, 302);
+  // 正しければ復活して、ログインした状態になる。投稿もフォローも残っている
+  const ok = await c('/restore', { method: 'POST', form: { username: 'alice', password: 'password1' } });
+  assert.equal(ok.location, '/');
+  assert.equal((await c('/')).status, 200);
+  forget();
+  assert.match((await bob('/u/alice')).text, /aliceの投稿/);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM follows WHERE followee_id = ?', [await id('alice')])).n, 1);
+
+  // 30日たったら復活できず、掃除で中身が消える (名前は空く)
+  await c('/settings/delete', { method: 'POST', form: { password: 'password1' } });
+  await db.run("UPDATE users SET deleted_at = unixepoch() - 31 * 86400 WHERE username = 'alice'");
+  const late = await client(base)('/restore', { method: 'POST', form: { username: 'alice', password: 'password1' } });
+  assert.equal(late.location, '/restore');
+  assert.equal((await db.get("SELECT is_active FROM users WHERE username = 'alice'")).is_active, 0);
+  assert.equal(await accountDelete.purgeExpired(db), 1);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM posts WHERE user_id = ?', [await id('deleted_' + (await db.get('SELECT id FROM users WHERE purged_at IS NOT NULL')).id)])).n, 0);
+  assert.equal((await db.get("SELECT COUNT(*) n FROM users WHERE username = 'alice'")).n, 0);
+});
+
+test('アカウント削除: 管理者は削除できない', async (t) => {
+  const { db, admin } = await world(t);
+  await admin('/settings/delete', { method: 'POST', form: { password: 'adminpass' } });
+  assert.equal((await db.get("SELECT is_active FROM users WHERE username = 'admin'")).is_active, 1);
+});

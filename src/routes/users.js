@@ -327,6 +327,14 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         </form>
       </section>
       <section class="card narrow">
+        <h1>アカウントを削除</h1>
+        <form method="post" action="/settings/delete" class="stack" data-confirm="アカウントを削除しますか？ すぐにログアウトされ、プロフィールや投稿が見えなくなります。">
+          <p class="hint">削除すると、プロフィールも投稿も見えなくなります。<b>30日以内</b>なら、ログイン画面の「削除したアカウントを復活」から、アカウントID (@${v.esc(me.username)}) とパスワードで元に戻せます。30日たつと、投稿やメッセージも含めて完全に消えます。</p>
+          ${me.is_admin ? '<p class="hint">管理者のアカウントは削除できません。</p>' : `<label>パスワード<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="danger">アカウントを削除</button>`}
+        </form>
+      </section>
+      <section class="card narrow">
         <h1>見た目</h1>
         <form method="post" action="/settings/theme" class="theme-choice">
           ${[['auto', 'システムに従う'], ['light', 'ライト'], ['dark', 'ダーク']].map(([k, t]) => `<button name="theme" value="${k}" class="secondary${(req.cookies?.kofun_theme || 'auto') === k ? ' on' : ''}">${t}</button>`).join('')}
@@ -392,6 +400,19 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     if (oldMediaId) stmts.push(['DELETE FROM media WHERE id = ?', [oldMediaId]]);
     await db.batch(stmts);
   };
+
+  app.post('/settings/delete', async (req, res) => {
+    if (req.me.is_admin) { flash(res, 'error', '管理者のアカウントは削除できません。'); return res.redirect('/settings'); }
+    if (!auth.verifyPassword(String(req.body.password || ''), req.me.password_hash)) {
+      flash(res, 'error', 'パスワードが違います。');
+      return res.redirect('/settings');
+    }
+    await require('../accountdelete').softDelete(db, req.me.id);
+    forgetSessions();
+    res.clearCookie('kofun_session');
+    flash(res, 'ok', 'アカウントを削除しました。30日以内なら、ログイン画面の「削除したアカウントを復活」から戻せます。');
+    res.redirect('/login');
+  });
 
   app.post('/settings/theme', (req, res) => {
     const theme = ['light', 'dark'].includes(req.body.theme) ? req.body.theme : 'auto';

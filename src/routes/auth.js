@@ -1,4 +1,6 @@
 // ログイン・ログアウト・招待コードでの登録
+const { RESTORE_SECONDS, restore } = (() => { const m = require('../accountdelete'); return { ...m, RESTORE_SECONDS: m.RESTORE_DAYS * 86400 }; })();
+
 module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, flash, render, setSessionCookie, tooMany, recordFailure, clearFailures }) => {
   app.get('/login', (req, res) => {
     if (req.me) return res.redirect('/');
@@ -11,7 +13,48 @@ module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, fl
           <label>パスワード<input name="password" type="password" autocomplete="current-password" required></label>
           <button>ログイン</button>
         </form>
+        <p class="hint"><a href="/restore">削除したアカウントを復活</a> (削除から30日以内)</p>
       </section>`);
+  });
+
+  app.get('/restore', (req, res) => {
+    if (req.me) return res.redirect('/');
+    render(req, res, 'アカウントを復活', `
+      <section class="card narrow">
+        <h1>アカウントを復活</h1>
+        <p class="hint">自分で削除してから30日以内なら、投稿やフォローをそのままに戻せます。30日たつと完全に消えて、戻せません。</p>
+        <form method="post" action="/restore" class="stack">
+          <label>アカウントID (ユーザー名)<input name="username" autocomplete="username" required></label>
+          <label>パスワード<input name="password" type="password" autocomplete="current-password" required></label>
+          <button>復活する</button>
+        </form>
+      </section>`);
+  });
+
+  app.post('/restore', async (req, res) => {
+    const { username = '', password = '' } = req.body;
+    const key = String(username).toLowerCase();
+    if (tooMany(key)) {
+      flash(res, 'error', 'パスワードを続けて間違えたため、15分ほど試せません。');
+      return res.redirect('/restore');
+    }
+    const user = await db.get('SELECT * FROM users WHERE username = ?', [normalizeUsername(username)]);
+    const ok = auth.verifyPassword(String(password), user ? user.password_hash : auth.DUMMY_HASH);
+    if (!user || !ok) {
+      if (user) recordFailure(key);
+      flash(res, 'error', 'アカウントIDまたはパスワードが違います。');
+      return res.redirect('/restore');
+    }
+    if (user.is_active) { flash(res, 'ok', 'このアカウントは削除されていません。ログインしてください。'); return res.redirect('/login'); }
+    if (!user.deleted_at || user.purged_at || user.deleted_at <= Math.floor(Date.now() / 1000) - RESTORE_SECONDS) {
+      flash(res, 'error', 'このアカウントは復活できません (削除から30日たったか、削除されたものではありません)。');
+      return res.redirect('/restore');
+    }
+    clearFailures(key);
+    await restore(db, user.id);
+    await setSessionCookie(res, user.id);
+    flash(res, 'ok', 'アカウントを復活しました。おかえりなさい！');
+    res.redirect('/');
   });
 
   app.post('/login', async (req, res) => {
@@ -23,6 +66,10 @@ module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, fl
     }
     const user = await db.get('SELECT * FROM users WHERE username = ?', [normalizeUsername(username)]);
     const ok = auth.verifyPassword(String(password), user ? user.password_hash : auth.DUMMY_HASH);
+    if (user && ok && !user.is_active && user.deleted_at && !user.purged_at && user.deleted_at > Math.floor(Date.now() / 1000) - RESTORE_SECONDS) {
+      flash(res, 'error', 'このアカウントは削除されています。30日以内なら、下の「削除したアカウントを復活」から戻せます。');
+      return res.redirect('/restore');
+    }
     if (!user || !ok || !user.is_active) {
       if (user) recordFailure(key);
       flash(res, 'error', 'ユーザー名またはパスワードが違います。');

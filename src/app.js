@@ -200,6 +200,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
 
   // 期限切れセッションの掃除 (1時間ごと)
   const sweep = setInterval(() => {
+    require('./accountdelete').purgeExpired(db).catch((e) => console.error(e)); // 削除から30日たったアカウントを消す
     db.run('DELETE FROM sessions WHERE expires_at <= unixepoch()').catch((e) => console.error(e));
     // 送ったまま投稿されなかった動画は、2時間たったら消す
     db.run("DELETE FROM media WHERE mime LIKE 'video/%' AND created_at < unixepoch() - 7200 AND id NOT IN (SELECT media_id FROM post_media) AND id NOT IN (SELECT avatar_media_id FROM users WHERE avatar_media_id IS NOT NULL)").catch((e) => console.error(e));

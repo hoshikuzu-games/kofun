@@ -47,7 +47,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
             <td><a href="/u/${v.esc(u.username)}">${v.esc(u.display_name)}${v.check(u)}</a> <span class="handle">@${v.esc(u.username)}</span>${u.is_admin ? ' <span class="badge">管理者</span>' : ''}${u.same_person > 1 ? ` <span class="badge">同じ人のアカウント ${u.same_person}つ</span>` : ''}${u.is_private ? ' <span class="badge">鍵</span>' : ''}
               <br><span class="hint">${v.formatDate(u.created_at)} 登録</span></td>
             <td>${u.post_count}</td>
-            <td>${u.is_active ? '有効' : '停止中'}</td>
+            <td>${u.is_active ? '有効' : u.purged_at ? '削除済み(完全)' : u.deleted_at ? '本人が削除' : '停止中'}</td>
             <td class="nowrap">
               <form method="post" action="/admin/users/${u.id}/verify" class="inline"><button class="link">${u.verified ? 'チェックを外す' : '金チェックを付ける'}</button></form><br>
               ${u.id !== req.me.id ? `
@@ -82,7 +82,8 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
     if (id === req.me.id) return res.redirect('/admin');
     const user = await db.get('SELECT * FROM users WHERE id = ?', [id]);
     if (!user) return res.status(404).send('Not Found');
-    await db.run('UPDATE users SET is_active = ? WHERE id = ?', [user.is_active ? 0 : 1, id]);
+    if (user.purged_at) { flash(res, 'error', '完全に削除されたアカウントは戻せません。'); return res.redirect('/admin'); }
+    await db.run('UPDATE users SET is_active = ?, deleted_at = NULL WHERE id = ?', [user.is_active ? 0 : 1, id]);
     if (user.is_active) await db.run('DELETE FROM sessions WHERE user_id = ?', [id]); // 停止したら即ログアウト
     flash(res, 'ok', `@${user.username} を${user.is_active ? '利用停止' : '再開'}しました。`);
     res.redirect('/admin');
