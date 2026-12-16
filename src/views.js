@@ -107,6 +107,7 @@ const ICON_PATHS = {
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>',
   poll: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   shogi: '<path d="M12 3l6 3 2 14H4L6 6z"/><path d="M12 9v6M9.5 12h5"/>',
+  share: '<path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   hash: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>',
   pen: '<path d="M4 20l4-1 11-11a2.1 2.1 0 0 0-3-3L5 16z"/><path d="M14 7l3 3"/>',
@@ -399,6 +400,7 @@ function postCard(p, me, { linkThread = true } = {}) {
         <form method="post" action="/posts/${p.id}/bookmark" class="inline" data-toggle="bookmark">
           <button class="act act-bookmark${p.bookmarked ? ' on' : ''}" title="ブックマーク" aria-pressed="${p.bookmarked ? 'true' : 'false'}">${icon('bookmark')}</button>
         </form>
+        <button type="button" class="act act-share" title="共有" aria-label="共有" data-share="/posts/${p.id}">${icon('share')}</button>
         ${moreMenu(p, me, canDelete)}
       </div>
     </div>

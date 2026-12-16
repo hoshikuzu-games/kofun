@@ -1043,6 +1043,20 @@
     if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); document.querySelector('[data-kbtrick]')?.remove(); } };
   initPage();
 
+  // 共有ボタン: 端末の共有シートを開く。使えない環境(パソコンなど)では、リンクをコピーする
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest?.('[data-share]');
+    if (!b) return;
+    e.preventDefault();
+    const url = location.origin + b.dataset.share;
+    try {
+      if (navigator.share) { await navigator.share({ url }); return; }
+      await navigator.clipboard.writeText(url);
+      const n = document.createElement('div'); n.className = 'toast'; n.textContent = 'リンクをコピーしました';
+      document.body.append(n); setTimeout(() => n.remove(), 2000);
+    } catch { /* 共有を取り消した */ }
+  });
+
   // 戻るボタンで、ログアウト・アカウント削除の前の画面が残って出たときは、ログイン画面に移す
   addEventListener('pageshow', (e) => {
     const nav = performance.getEntriesByType?.('navigation')?.[0];
