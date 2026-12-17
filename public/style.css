@@ -1147,3 +1147,9 @@ body:has(.mawashi) a.fab { display: none; }
   .yacht-hint { font-size: 12px; min-height: 2.2em; }
   .yacht > p { margin: 0; }
 }
+/* 麻雀: 鳴いた面子・鳴かれた牌 */
+.mj-melds { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.mj-meld { display: inline-flex; gap: 1px; padding: 1px; background: rgba(0,0,0,.2); border-radius: 4px; }
+.mj.called { opacity: .3; }
+.mj.sm.back { background: repeating-linear-gradient(45deg, #2f7d5b, #2f7d5b 3px, #266a4d 3px, #266a4d 6px); border-color: #1d4f3a; }
+.mj-room > [data-me] .mj-melds { justify-content: flex-start; margin-bottom: 4px; }

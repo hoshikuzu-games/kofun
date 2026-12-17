@@ -1824,13 +1824,50 @@ test('麻雀: 役・点数・シャンテン・東風戦が最後まで進む', 
   assert.equal(m.waits(c('1112345678999m')).length, 9);
   // CPUと人間(自動で打つ)で、最後まで進む。持ち点の合計は変わらない
   const { createMahjong } = require('../src/mahjongrooms');
-  const mj = createMahjong({ delay: () => 0, humanTimeout: 1, ronTimeout: 1, nextTimeout: 1 });
+  const mj = createMahjong({ delay: () => 0, humanTimeout: 1, ronTimeout: 1, nextTimeout: 1, callTimeout: 1 });
   const room = mj.create({ id: 1, username: 'a' }, 'x'); mj.connect(room, { id: 1 }, { write() {}, on() {} });
   assert.equal(mj.act(room, 1, { type: 'start' }), null);
   const t0 = Date.now();
   while (room.status !== 'done' && Date.now() - t0 < 60000) { await new Promise((ok) => setTimeout(ok, 20)); JSON.stringify(mj.view(room, 1)); }
   assert.equal(room.status, 'done');
   assert.equal(room.g.points.reduce((a, b) => a + b, 0) + room.g.sticks * 1000, 100000);
+});
+
+test('麻雀: ポン・チー・大明槓・暗槓ができる', async () => {
+  const { createMahjong } = require('../src/mahjongrooms');
+  const mj = createMahjong({ delay: () => 1e9, humanTimeout: 1e9, ronTimeout: 1e9, nextTimeout: 1e9, callTimeout: 1e9 });
+  const room = mj.create({ id: 1, username: 'a' }, 'x'); assert.equal(mj.join(room, { id: 2, username: 'b' }), null);
+  assert.equal(mj.act(room, 1, { type: 'start' }), null);
+  const h = room.g.h; const junk = [0, 2, 9, 11, 18, 20, 27, 28, 29, 30, 31, 32, 33];
+  const setup = () => { h.hands[2] = junk.slice(); h.hands[3] = junk.slice(); h.melds = [[], [], [], []]; h.rivers = [[], [], [], []]; h.turn = 0; h.phase = 'act'; h.calls = null; h.ron = null; h.tsumoRes = null; h.riichiOpts = []; };
+  const give = (s, tiles, drawn) => { h.hands[s] = tiles.slice(); h.drawn = drawn ?? null; };
+  // ポン: 2番目の人が5萬(4)を2枚持っているところへ、1番目の人が5萬を切る
+  setup(); give(0, [...junk, 4], 4); give(1, [3, 5, 4, 4, 9, 9, 10, 10, 12, 13, 15, 16, 26]); h.drawn = 4;
+  assert.equal(mj.act(room, 1, { type: 'discard', tile: 4 }), null);
+  assert.equal(h.phase, 'call');
+  const cv = mj.view(room, 2).canCall; assert.ok(cv.pon && !cv.kan && cv.chi.length === 1); // 4萬6萬でチー、5萬2枚でポン
+  assert.equal(mj.view(room, 1).canCall, undefined);
+  assert.match(mj.act(room, 2, { type: 'call', kind: 'chi', use: [3, 4] }), /チー/);
+  assert.equal(mj.act(room, 2, { type: 'call', kind: 'pon' }), null);
+  assert.equal(h.phase, 'act'); assert.equal(h.turn, 1); assert.deepEqual(h.melds[1], [{ k: 't', t: 4, open: true }]);
+  assert.equal(h.hands[1].length, 11); assert.equal(mj.view(room, 2).canTsumo, false);
+  assert.equal(mj.act(room, 2, { type: 'discard', tile: 26 }), null); // 鳴いたあとは切るだけ
+  // チー: 4萬6萬を持っている人が、5萬を切られる (1番目の人から見て次の席)
+  h.phase = 'act'; setup(); give(0, [...junk, 4], 4); give(1, [3, 5, 9, 9, 10, 10, 12, 13, 15, 16]);
+  mj.act(room, 1, { type: 'discard', tile: 4 }); assert.equal(h.phase, 'call');
+  assert.equal(mj.act(room, 2, { type: 'call', kind: 'chi', use: [3, 5] }), null);
+  assert.deepEqual(h.melds[1], [{ k: 's', t: 3, open: true }]); assert.equal(h.turn, 1);
+  // 大明槓: 3枚持っている牌を切られると、カンして嶺上牌を引く
+  setup(); const wall0 = h.wall.length; give(0, [...junk, 4], 4); give(1, [4, 4, 4, 9, 9, 10, 10, 12, 13, 15, 16, 26, 25]);
+  mj.act(room, 1, { type: 'discard', tile: 4 }); assert.ok(mj.view(room, 2).canCall.kan);
+  assert.equal(mj.act(room, 2, { type: 'call', kind: 'kan' }), null);
+  assert.equal(h.melds[1][0].k, 'k'); assert.equal(h.kanCount, 1); assert.equal(h.dora.length, 2); assert.ok(h.drawn != null); assert.equal(h.hands[1].length, 11);
+  void wall0;
+  // 暗槓
+  setup(); h.kanCount = 0; h.dora = [h.dead[4]]; give(0, [8, 8, 8, 8, 9, 9, 10, 10, 12, 13, 15, 16, 25, 26], 26); h.kanOpts = [{ t: 8, kind: 'an' }];
+  assert.equal(mj.act(room, 1, { type: 'kan', tile: 8 }), null);
+  assert.deepEqual(h.melds[0], [{ k: 'k', t: 8, open: false }]); assert.equal(h.hands[0].length, 11);
+  assert.equal(mj.act(room, 1, { type: 'kan', tile: 8 }), 'その牌ではカンできません。');
 });
 
 test('ぷよ落とし: 連鎖・おじゃま・CPU対戦が動く', () => {

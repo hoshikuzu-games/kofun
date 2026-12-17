@@ -14,7 +14,14 @@
   const msg = (t, bad) => { const m = $('[data-msg]'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); };
   const send = async (body) => { if (busy) return; busy = true; const r = await api('action', body); busy = false; if (!r.ok) msg(r.error || '操作できません。', true); };
 
-  const river = (rv, dir) => `<div class="mj-river ${dir}">${rv.map((x) => tile(x.t, `sm ${x.r ? 'rch' : ''}`)).join('')}</div>`;
+  const tn = (t) => (t < 27 ? `${t % 9 + 1}${['萬', '筒', '索'][Math.floor(t / 9)]}` : HON[t - 27]);
+  const river = (rv, dir) => `<div class="mj-river ${dir}">${rv.map((x) => tile(x.t, `sm ${x.r ? 'rch' : ''} ${x.called ? 'called' : ''}`)).join('')}</div>`;
+  // 鳴いた面子(順子・刻子・槓子)。暗槓は両端を伏せる
+  const meldHtml = (m) => {
+    const ts = m.k === 's' ? [m.t, m.t + 1, m.t + 2] : Array(m.k === 'k' ? 4 : 3).fill(m.t);
+    return `<span class="mj-meld">${ts.map((t, i) => (m.k === 'k' && !m.open && (i === 0 || i === 3) ? '<span class="mj sm back"></span>' : tile(t, 'sm'))).join('')}</span>`;
+  };
+  const melds = (ms) => (ms && ms.length ? `<div class="mj-melds">${ms.map(meldHtml).join('')}</div>` : '');
   const lab = (s, pos) => {
     const p = st.players[s]; const sd = st.seats && st.seats[s];
     return `<div class="mj-lab ${pos} ${st.turn === s && st.phase === 'act' ? 'turn' : ''}"><b>${esc(p ? p.name : '空席')}</b><span class="mj-wind">${sd ? WIND[sd.wind] : ''}${sd && st.round.dealer === s ? '(親)' : ''}</span><em>${st.points ? st.points[s] : 25000}</em>${sd && sd.riichi ? '<u>リーチ</u>' : ''}</div>`;
@@ -28,10 +35,10 @@
       <span class="hint">残り ${st.wall ?? 0} 枚 ・ 供託 ${st.round.sticks}</span>
       <div class="mj-compass">${[top, left, right, base].map((s, i) => `<i class="${st.turn === s && st.phase === 'act' ? 'on' : ''} c${i}">${sd ? WIND[sd[s].wind] : ''}</i>`).join('')}</div></div>`;
     return `<div class="mj-table">
-      <div class="t-top">${lab(top, 'h')}${sd ? backs(sd[top].count) : ''}${sd ? river(sd[top].river, 'h flip') : ''}</div>
-      <div class="t-left">${lab(left, 'v')}${sd ? river(sd[left].river, 'v') : ''}</div>
+      <div class="t-top">${lab(top, 'h')}${sd ? backs(sd[top].count) : ''}${sd ? melds(sd[top].melds) : ''}${sd ? river(sd[top].river, 'h flip') : ''}</div>
+      <div class="t-left">${lab(left, 'v')}${sd ? melds(sd[left].melds) : ''}${sd ? river(sd[left].river, 'v') : ''}</div>
       ${center}
-      <div class="t-right">${lab(right, 'v')}${sd ? river(sd[right].river, 'v') : ''}</div>
+      <div class="t-right">${lab(right, 'v')}${sd ? melds(sd[right].melds) : ''}${sd ? river(sd[right].river, 'v') : ''}</div>
       <div class="t-bottom">${sd ? river(sd[base].river, 'h') : ''}${lab(base, 'h')}</div>
     </div>`;
   };
@@ -58,6 +65,7 @@
       const ok = (t) => !riichiMode || (st.riichiOpts || []).includes(t);
       const clickable = mine && !st.locked;
       const tl = (t, extra) => tile(t, `${clickable && !ok(t) ? 'dim' : ''} ${sel === t ? 'sel' : ''} ${extra || ''}`, clickable ? `data-t="${t}"` : '');
+      if (st.seats && st.seats[me].melds.length) h += melds(st.seats[me].melds);
       h += `<div class="mj-hand">${st.hand.map((t) => tl(t)).join('')}${st.drawn != null ? `<span class="mj-gap"></span>${tl(st.drawn, 'drawn')}` : ''}</div>`;
     }
     $('[data-me]').innerHTML = h;
@@ -68,8 +76,18 @@
         if (st.locked) m = 'リーチ中です。自動で進みます。';
         else { m = riichiMode ? 'リーチ: 切る牌を選んでください。' : 'あなたの番です。切る牌をタップしてください。'; }
         if (st.canTsumo) c += '<button type="button" data-act="tsumo">ツモ</button> ';
+        for (const o of st.kanOpts || []) c += `<button type="button" class="secondary" data-act="kan" data-kt="${o.tile ?? o.t}">${o.kind === 'an' ? '暗槓' : '加槓'}(${tn(o.t)})</button> `;
         if (!st.locked && (st.riichiOpts || []).length) c += `<button type="button" class="${riichiMode ? '' : 'secondary'}" data-act="riichi">${riichiMode ? 'リーチをやめる' : 'リーチ'}</button>`;
       } else m = `${esc(st.players[st.turn]?.name || '')}の番です。`;
+    } else if (st.phase === 'call') {
+      const cc = st.canCall;
+      if (cc) {
+        m = `${esc(st.players[cc.from]?.name || '')}が ${tn(cc.tile)} を切りました。鳴きますか?`;
+        if (cc.pon) c += '<button type="button" data-act="pon">ポン</button> ';
+        for (const u of cc.chi) c += `<button type="button" data-act="chi" data-use="${u.join(',')}">チー(${tn(u[0])}・${tn(u[1])})</button> `;
+        if (cc.kan) c += '<button type="button" data-act="cankan">カン</button> ';
+        c += '<button type="button" class="secondary" data-act="cpass">見送る</button>';
+      } else m = '鳴きの判断を待っています。';
     } else if (st.phase === 'ron') {
       if (st.canRon) { m = 'ロンできます。'; c = '<button type="button" data-act="ron">ロン</button> <button type="button" class="secondary" data-act="pass">見送る</button>'; } else m = 'ロンの判断を待っています。';
     } else if (st.phase === 'end') m = '';
@@ -87,7 +105,7 @@
       if (r.type === 'draw') h2 = `<h2>流局</h2><p class="hint">聴牌: ${r.tenpai.length ? r.tenpai.map((s) => esc(st.players[s].name)).join('、') : 'なし'}</p>`;
       else h2 = `<h2>${esc(st.players[r.winner].name)} の${r.type === 'tsumo' ? 'ツモ' : 'ロン'}</h2><div>あがり牌 ${tile(r.winTile, 'sm')}</div><ul class="mj-yaku">${r.yaku.map((y) => `<li>${esc(y[0])}<span>${y[1] >= 13 ? '役満' : `${y[1]}翻`}</span></li>`).join('')}</ul><p><b>${r.yakuman ? '役満' : `${r.han}翻 ${r.fu}符`}</b></p>`;
       h2 += `<div class="mj-deltas">${r.deltas.map((d, s) => `<span>${esc(st.players[s].name)} <b class="${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}">${d > 0 ? '+' : ''}${d}</b></span>`).join('')}</div>`;
-      h2 += r.hands.map((hd, s) => !hd ? '' : `<div class="mj-rev"><span class="hint">${esc(st.players[s].name)}</span><div>${hd.map((t) => tile(t, 'sm')).join('')}</div></div>`).join('');
+      h2 += r.hands.map((hd, s) => !hd ? '' : `<div class="mj-rev"><span class="hint">${esc(st.players[s].name)}</span><div>${hd.map((t) => tile(t, 'sm')).join('')}${((r.melds && r.melds[s]) || []).map(meldHtml).join('')}</div></div>`).join('');
       const waiting = me >= 0 && !st.ready.includes(me);
       h2 += waiting ? '<p><button type="button" data-act="next">次の局へ</button></p>' : '<p class="hint">次の局を待っています…</p>';
       R.innerHTML = h2;
@@ -99,6 +117,8 @@
     if (a) {
       const k = a.dataset.act;
       if (k === 'join') { const r = await api('join'); if (!r.ok) msg(r.error, true); return; }
+      if (k === 'pon' || k === 'cankan' || k === 'cpass' || k === 'chi') { await send({ type: 'call', kind: k === 'cankan' ? 'kan' : k === 'cpass' ? 'pass' : k, use: k === 'chi' ? a.dataset.use.split(',').map(Number) : undefined }); return; }
+      if (k === 'kan') { await send({ type: 'kan', tile: Number(a.dataset.kt) }); return; }
       if (k === 'riichi') { riichiMode = !riichiMode; sel = null; render(); return; }
       if (k === 'cancel' && !confirm('部屋をやめますか?')) return;
       if (k === 'leave' && st.status === 'play' && !confirm('席を立つと、CPUが代わりに打ちます。よいですか?')) return;

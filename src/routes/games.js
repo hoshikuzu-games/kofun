@@ -286,7 +286,7 @@ module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht, mawa
     render(req, res, '麻雀', `
       <section class="card narrow">
         <h1>麻雀</h1>
-        <p class="hint">4人打ちの東風戦(4局)です。空いた席はCPUが入るので、ひとりでも遊べます。リーチ・ツモ・ロンができます。鳴き(ポン・チー・カン)と赤ドラ、裏ドラはありません。</p>
+        <p class="hint">4人打ちの東風戦(4局)です。空いた席はCPUが入るので、ひとりでも遊べます。リーチ・ツモ・ロンに加えて、鳴き(ポン・チー・カン)もできます。赤ドラ、裏ドラ、槍槓はありません。</p>
         ${mine ? `<p><a class="button" href="/games/mahjong/${mine.id}">対局に戻る</a></p>` : `
         <form method="post" action="/games/mahjong" class="stack">
           <label>部屋の名前<input name="title" maxlength="30" placeholder="空なら「麻雀」になります"></label>
