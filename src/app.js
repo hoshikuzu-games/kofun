@@ -82,6 +82,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   app.use('/channels', express.json({ limit: '8kb' }));
   app.use('/shogi', express.json({ limit: '8kb' }));
   app.use('/games', express.json({ limit: '8kb' }));
+  app.use('/meet', express.json({ limit: '2kb' }));
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
   app.use((req, res, next) => { req.body ??= {}; next(); });
 
@@ -209,6 +210,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   require('./routes/games')(app, ctx);
   require('./routes/channels')(app, ctx);
   require('./routes/reports')(app, ctx);
+  require('./routes/meet')(app, ctx);
   require('./routes/scheduled')(app, ctx);
   require('./routes/bookmarkfolders')(app, ctx);
   require('./routes/tierlist')(app, ctx);

@@ -5,7 +5,7 @@ const SITE_NAME = process.env.SITE_NAME || 'kofun';
 // CSS・JS の中身から作る版番号。変わったときだけ新しく取りに行き、それ以外はブラウザの保存分を使う (通信ゼロ)
 const ASSET_VERSION = (() => {
   const h = require('node:crypto').createHash('sha1');
-  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'channels.js', 'tierlist.js']) {
+  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'meet.js', 'channels.js', 'tierlist.js']) {
     try { h.update(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', f))); } catch { /* 無ければ無視 */ }
   }
   return h.digest('hex').slice(0, 10);
@@ -107,6 +107,7 @@ const ICON_PATHS = {
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>',
   poll: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   game: '<rect x="3" y="8" width="18" height="10" rx="5"/><path d="M8 11v4M6 13h4"/><circle cx="15.5" cy="12" r=".8"/><circle cx="17.5" cy="14" r=".8"/>',
+  cards: '<rect x="5" y="4" width="12" height="16" rx="2"/><path d="M19 7l2 1-3 11"/><path d="M9 11.5a1.6 1.6 0 0 1 3-.6 1.6 1.6 0 0 1 0 2.2L10.5 15 9 13.4a1.6 1.6 0 0 1 0-1.9z"/>',
   flag: '<path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/>',
   shogi: '<path d="M12 3l6 3 2 14H4L6 6z"/><path d="M12 9v6M9.5 12h5"/>',
   share: '<path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
@@ -159,6 +160,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '' }) 
             ${item('/tierlist', 'tier', 'ティア表')}
             ${item('/shogi', 'shogi', '将棋')}
             ${item('/games', 'game', 'ゲーム')}
+            ${item('/meet', 'cards', 'スワイプ交流')}
             ${item('/bookmarks', 'bookmark', 'ブックマーク')}
             ${item('/members', 'users', 'メンバー')}
             ${item('/settings', 'gear', '設定')}

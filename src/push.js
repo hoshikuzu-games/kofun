@@ -80,10 +80,11 @@ function messageFor(type, actor, { postId, body, url: customUrl } = {}) {
     draw: `${who} さんが絵チャを始めました`,
     shogi: `${who} さんが将棋の対局相手を探しています`,
     report: `${who} さんが通報しました`,
+    match: `${who} さんとマッチしました`,
     follow_request: `${who} さんからフォローリクエスト`,
     follow_accepted: `${who} さんがフォローリクエストを承認しました`,
   }[type];
-  const url = customUrl || (type === 'follow_request' ? '/follow-requests' : type === 'follow' || type === 'follow_accepted' ? `/u/${actor.username}` : type === 'dm' ? `/messages/${actor.username}` : postId ? `/posts/${postId}` : '/notifications');
+  const url = customUrl || (type === 'follow_request' ? '/follow-requests' : type === 'follow' || type === 'follow_accepted' ? `/u/${actor.username}` : type === 'dm' || type === 'match' ? `/messages/${actor.username}` : postId ? `/posts/${postId}` : '/notifications');
   return { title: t, body: snippet(body), url, tag: `${type}-${postId || actor.username}`, from: actor.id };
 }
 

@@ -161,6 +161,15 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS follow_requests_target ON follow_requests(target_id);
 
+  -- スワイプ交流: 参加している人どうしで「いいね」し合うとマッチして、メッセージが送れる
+  CREATE TABLE IF NOT EXISTS swipes (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    target_id INTEGER NOT NULL REFERENCES users(id),
+    liked INTEGER NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (user_id, target_id)
+  );
+  CREATE INDEX IF NOT EXISTS swipes_target ON swipes(target_id, liked);
   CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY,
     sender_id INTEGER NOT NULL REFERENCES users(id),
@@ -265,6 +274,7 @@ const COLUMNS = [
   ['users', 'invite_code', 'TEXT'], // 登録に使った招待コード
   ['posts', 'quote_of', 'INTEGER REFERENCES posts(id)'], // 引用元の投稿
   ['users', 'is_private', 'INTEGER NOT NULL DEFAULT 0'], // 鍵アカウント
+  ['users', 'swipe_on', 'INTEGER NOT NULL DEFAULT 0'], // 1 のとき、スワイプ交流に出る(参加した人だけ)
   ['users', 'group_id', 'INTEGER'], // 同じ人の複数アカウントをまとめる (NULL は自分だけ)
   ['bookmarks', 'folder_id', 'INTEGER'], // ブックマークのフォルダ (NULL = 未分類)
   ['users', 'deleted_at', 'INTEGER'], // 本人が削除した時刻 (30日以内なら復活できる)

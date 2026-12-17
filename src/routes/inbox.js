@@ -13,8 +13,9 @@ module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions, n
     post: 'がはにわを立てました',
     follow_request: 'があなたにフォローリクエストを送りました',
     follow_accepted: 'があなたのフォローリクエストを承認しました',
+    match: 'とマッチしました。メッセージを送ってみましょう',
   };
-  const ICONS = { post: 'bell', like: 'heart', repost: 'repost', quote: 'quote', reply: 'reply', mention: 'at', follow: 'follow', follow_request: 'follow', follow_accepted: 'follow' };
+  const ICONS = { post: 'bell', like: 'heart', repost: 'repost', quote: 'quote', reply: 'reply', mention: 'at', follow: 'follow', follow_request: 'follow', follow_accepted: 'follow', match: 'heart' };
 
   app.get('/notifications', async (req, res) => {
     const before = Number.parseInt(req.query.before, 10) || null;
@@ -33,7 +34,7 @@ module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions, n
     render(req, res, '通知', `<h1>通知</h1>
       <a href="/settings#push" class="card push-hint" data-push-hint hidden>${v.icon('bell')}スマホにも通知を届けるには、ここから設定してください</a>
       ${items.length ? `<ul class="notifications">${items.map((n) => {
-        const href = n.type === 'follow_request' ? '/follow-requests' : n.post_id ? `/posts/${n.post_id}` : `/u/${v.esc(n.username)}`;
+        const href = n.type === 'follow_request' ? '/follow-requests' : n.type === 'match' ? `/messages/${v.esc(n.username)}` : n.post_id ? `/posts/${n.post_id}` : `/u/${v.esc(n.username)}`;
         const snippet = n.post_body ? [...n.post_body].slice(0, 80).join('') : '';
         return `<li class="${n.is_read ? '' : 'unread'}">
           <span class="n-icon n-${v.esc(n.type)}">${ICONS[n.type] ? v.icon(ICONS[n.type]) : ''}</span>
