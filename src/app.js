@@ -9,6 +9,7 @@ const { createGameRooms } = require('./gamerooms');
 const { createMahjong } = require('./mahjongrooms');
 const { createPuyoRooms } = require('./puyorooms');
 const { createYacht } = require('./yachtrooms');
+const { createMawashi } = require('./mawashirooms');
 const { createLimiter, middleware: limitMiddleware } = require('./ratelimit');
 
 // ユーザー名 (ID): どの言語の文字・数字・_ が使える (1〜20文字)
@@ -42,7 +43,7 @@ function safeBack(req, fallback) {
 // プッシュ通知を使わないとき (テストなど) の代わり
 const NO_PUSH = { publicKey: null, toUsers() {}, flush: async () => {} };
 
-function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces(), drawing = createDrawing(), shogi = createShogi(), games = createGameRooms(), mahjong = createMahjong(), puyo = createPuyoRooms(), yacht = createYacht() } = {}) {
+function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces(), drawing = createDrawing(), shogi = createShogi(), games = createGameRooms(), mahjong = createMahjong(), puyo = createPuyoRooms(), yacht = createYacht(), mawashi = createMawashi() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
@@ -146,7 +147,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // 通る他の人まで巻き込んでしまうので、パスワードを間違え続けたアカウントだけを一時的に止める
   const failures = new Map();
   const ctx = {
-    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces, drawing, shogi, games, mahjong, puyo, yacht,
+    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces, drawing, shogi, games, mahjong, puyo, yacht, mawashi,
     flash: (res, type, text) =>
       res.cookie('kofun_flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 60_000 }),
     render: (req, res, title, body, status = 200) =>
@@ -245,6 +246,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   app.locals.mahjong = mahjong;
   app.locals.puyo = puyo;
   app.locals.yacht = yacht;
+  app.locals.mawashi = mawashi;
   app.locals.forgetSessions = forgetSessions;
   return app;
 }

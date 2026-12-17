@@ -2010,3 +2010,29 @@ test('スワイプ交流: 参加した人だけ出て、おたがいにいいね
   await bob('/meet/leave', { method: 'POST', form: {} });
   assert.equal((await bob('/meet/next')).status, 403);
 });
+
+test('回り将棋: 部屋の流れとCPU込みの対局', async (t) => {
+  const { createMawashi, startsFor } = require('../src/mawashirooms');
+  assert.deepEqual(startsFor(2), [0, 16]); assert.deepEqual(startsFor(4), [0, 8, 16, 24]);
+  const m = createMawashi({ delay: () => 1, turnMs: 3 });
+  const a = { id: 1, username: 'a' }; const b = { id: 2, username: 'b' };
+  const r = m.create(a, '回り将棋', 3); assert.equal(r.status, 'wait');
+  assert.equal(m.join(r, a), 'すでに参加しています。'); assert.equal(m.join(r, b), null);
+  assert.equal(m.act(r, 2, { type: 'start' }), 'はじめられません。'); assert.equal(m.act(r, 1, { type: 'start' }), null);
+  assert.equal(r.players.filter((p) => p?.cpu).length, 1); assert.equal(r.status, 'play');
+  assert.equal(m.act(r, 1, { type: 'bogus' }), r.turn === 0 ? '不明な操作です。' : '不明な操作です。');
+  for (let i = 0; i < 400 && r.status === 'play'; i++) await new Promise((ok) => setTimeout(ok, 15));
+  assert.equal(r.status, 'done'); assert.ok(r.winner >= 0 && r.prog[r.winner] === 32);
+});
+
+test('回り将棋: ページと部屋づくり', async (t) => {
+  const { alice, bob } = await world(t);
+  assert.match((await alice('/games/mawashi')).text, /回り将棋/);
+  const made = await alice('/games/mawashi', { method: 'POST', form: { title: 'まわす', size: '2' } }); assert.match(made.location, /^\/games\/mawashi\/r\//);
+  const id = made.location.split('/').pop();
+  assert.match((await bob('/games/mawashi')).text, /まわす/);
+  assert.match((await bob(made.location)).text, /data-join="1"/);
+  assert.equal((await bob(`/games/mawashi/r/${id}/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: '{}' })).status, 200);
+  assert.equal((await alice('/games/mawashi/r/nope')).status, 404);
+  assert.match((await alice('/games')).text, /\/games\/mawashi/);
+});

@@ -1,5 +1,5 @@
 // ゲーム: いろいろなボードゲームを、メンバーやCPUと遊ぶ
-module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht }) => {
+module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht, mawashi }) => {
   // 荒らし対策: ブロックしている(されている)人の部屋には入れない / 観戦の接続のしすぎを止める
   const blockedWith = async (a, b) => !!(await db.get('SELECT 1 FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)', [a, b, b, a]));
   const tooManyConns = (req, res) => { if (app.locals.limiter.hit(`sse:${req.me.id}`, 30, 60_000)) { res.status(429).end(); return true; } return false; };
@@ -23,7 +23,7 @@ module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht }) =>
       <section class="card narrow">
         <h1>ゲーム</h1>
         <p class="hint">メンバーやCPUと遊べるボードゲームです。ほかの人は観戦できます。</p>
-        <p><a class="button secondary" href="/games/puyo">ぷよ落とし(落ちものパズル)</a> <a class="button secondary" href="/games/mahjong">麻雀</a> <a class="button secondary" href="/games/yacht">ヨット(サイコロ)</a></p>
+        <p><a class="button secondary" href="/games/puyo">ぷよ落とし(落ちものパズル)</a> <a class="button secondary" href="/games/mahjong">麻雀</a> <a class="button secondary" href="/games/yacht">ヨット(サイコロ)</a> <a class="button secondary" href="/games/mawashi">回り将棋</a></p>
         <ul class="game-list">${Object.values(games.GAMES).map((g) => `<li><b>${v.esc(g.name)}</b><span class="hint">${v.esc(g.desc)}</span></li>`).join('')}</ul>
         ${mine ? `<p><a class="button" href="/games/r/${mine.id}">対局に戻る</a></p>` : `
         <form method="post" action="/games" class="stack">
@@ -211,6 +211,68 @@ module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht }) =>
     const r = yacht.get(req.params.id);
     if (!r) return res.status(404).json({ ok: false, error: 'この対戦は終了しました。' });
     const error = yacht.act(r, req.me.id, req.body || {}); res.status(error ? 400 : 200).json({ ok: !error, error });
+  });
+
+  // ---- 回り将棋 ----
+  const mcard = (r) => `<a class="space-item" href="/games/mawashi/r/${r.id}"><span class="live shogi-badge">${{ wait: '募集中', play: '対局中', done: '終局' }[r.status]}</span><span class="grow"><b>${v.esc(r.title)}</b><br><span class="hint">${r.players.filter(Boolean).map((p) => v.esc(p.name)).join('・')} (${r.size}人)</span></span></a>`;
+  app.get('/games/mawashi', (req, res) => {
+    const all = mawashi.list(); const mine = mawashi.mineActive(req.me.id);
+    const open = all.filter((r) => r.status === 'wait' && !r.players.some((p) => p?.id === req.me.id));
+    render(req, res, '回り将棋', `
+      <section class="card narrow">
+        <h1>回り将棋</h1>
+        <p class="hint">将棋盤のふちを、ぐるっと1周するすごろくです。歩を5枚ふって、表(歩)が出た数だけ進みます。運だけの、気軽な遊びです。2〜4人で、足りない人数はCPUが入ります。</p>
+        <ul class="hint"><li>全部「と」が出たら、もう一度ふれます。</li><li>自分の陣地でない隅に止まると、次の隅まで飛びます。</li><li>ときどき駒が落ちて(落ち駒)、進めないことも。</li><li>先にひと回りして、自分の陣地にもどった人の勝ちです。(地方や家によってルールは少しちがいます。これは、この遊びでのルールです)</li></ul>
+        ${mine ? `<p><a class="button" href="/games/mawashi/r/${mine.id}">対局に戻る</a></p>` : `<form method="post" action="/games/mawashi" class="stack">
+          <label>部屋の名前<input name="title" maxlength="30" placeholder="空なら「回り将棋」になります"></label>
+          <label>人数<select name="size"><option value="4">4人(足りない分はCPU)</option><option value="3">3人</option><option value="2">2人</option></select></label>
+          <button>部屋をつくる</button></form>`}
+      </section>
+      <section class="card narrow"><h1>募集中</h1>${open.length ? open.map(mcard).join('') : '<p class="empty">募集中の部屋はありません。</p>'}</section>`);
+  });
+  app.post('/games/mawashi', (req, res) => {
+    const mine = mawashi.mineActive(req.me.id);
+    if (mine) return res.redirect(`/games/mawashi/r/${mine.id}`);
+    const r = mawashi.create(req.me, cleanTitle(req.body.title, '回り将棋'), Number(req.body.size) || 4);
+    if (!r) { flash(res, 'error', 'いまは部屋がいっぱいです。あとでもう一度試してください。'); return res.redirect('/games/mawashi'); }
+    res.redirect(`/games/mawashi/r/${r.id}`);
+  });
+  app.get('/games/mawashi/r/:id', (req, res) => {
+    const r = mawashi.get(req.params.id);
+    if (!r) return render(req, res, '回り将棋', '<section class="card narrow"><p class="empty">この対局は終了しました。</p><p><a href="/games/mawashi">回り将棋へ</a></p></section>', 404);
+    const joinable = r.status === 'wait' && !r.players.some((p) => p?.id === req.me.id);
+    render(req, res, '回り将棋', `
+      <section class="mawashi" data-mawashi data-room="${v.esc(r.id)}"${joinable ? ' data-join="1"' : ''}>
+        <div class="mw-head"><b>${v.esc(r.title)}</b><span class="hint" data-status></span></div>
+        <div class="mw-board" data-board></div>
+        <p class="mw-actions"><button type="button" data-toss>駒をふる</button><button type="button" data-start hidden>はじめる</button><button type="button" class="secondary" data-cancel hidden>募集をやめる</button><button type="button" class="secondary" data-leave hidden>抜ける</button><a class="button secondary" href="/games/mawashi">一覧へ</a></p>
+        <p class="hint" data-hint></p>
+        <div class="mw-players" data-players></div>
+        <ul class="mw-log" data-log></ul>
+      </section>
+      <script src="/mawashi.js?v=${v.ASSET_VERSION}" defer></script>`);
+  });
+  app.get('/games/mawashi/r/:id/events', (req, res) => {
+    const r = mawashi.get(req.params.id);
+    if (!r) return res.status(404).end();
+    if (tooManyConns(req, res)) return;
+    req.socket.setTimeout(0);
+    res.set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.flushHeaders();
+    mawashi.connect(r, req.me, res);
+    const beat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* 切れた接続 */ } }, 15_000);
+    res.on('close', () => clearInterval(beat));
+  });
+  app.post('/games/mawashi/r/:id/join', async (req, res) => {
+    const r = mawashi.get(req.params.id);
+    if (!r) return res.status(404).json({ ok: false, error: 'この対局は終了しました。' });
+    if (await blockedWith(req.me.id, r.hostId)) return res.status(400).json({ ok: false, error: 'この部屋には参加できません。' });
+    const error = mawashi.join(r, req.me); res.status(error ? 400 : 200).json({ ok: !error, error });
+  });
+  app.post('/games/mawashi/r/:id/action', (req, res) => {
+    const r = mawashi.get(req.params.id);
+    if (!r) return res.status(404).json({ ok: false, error: 'この対局は終了しました。' });
+    const error = mawashi.act(r, req.me.id, req.body || {}); res.status(error ? 400 : 200).json({ ok: !error, error });
   });
 
   // ---- 麻雀 ----
