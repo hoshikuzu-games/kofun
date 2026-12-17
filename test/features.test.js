@@ -2051,3 +2051,26 @@ test('画像: 番号が使い回されても、別人の画像がキャッシュ
   await db.run('UPDATE media SET created_at = created_at + 5 WHERE id = ?', [id]);
   const b = await get(`/m/${id}`, { 'if-none-match': etag }); assert.equal(b.status, 200); assert.notEqual(b.headers.get('etag'), etag);
 });
+
+test('DM: 画像を送れる。送った2人だけが見られる', async (t) => {
+  const { db, alice, bob, admin } = await world(t);
+  const post = (who, to, fields) => who(`/messages/${to}`, { method: 'POST', form: new URLSearchParams(fields) });
+  // 画像だけ(文字なし)でも送れる
+  const r1 = await post(alice, 'bob', [['body', ''], ['images', PNG]]); assert.equal(r1.location, '/messages/bob');
+  const row = await db.get('SELECT m.id, m.body, mm.media_id FROM messages m JOIN message_media mm ON mm.message_id = m.id');
+  assert.equal(row.body, ''); assert.ok(row.media_id);
+  // 文字も画像もないと送れない
+  await post(alice, 'bob', [['body', '']]); assert.equal((await db.all('SELECT id FROM messages')).length, 1);
+  // 文字つき・複数枚
+  await post(bob, 'alice', [['body', 'こんにちは'], ['images', PNG], ['images', PNG]]);
+  assert.equal((await db.all('SELECT message_id FROM message_media')).length, 3);
+  // 画面に出る(2人の間だけ)
+  assert.match((await bob('/messages/alice')).text, new RegExp(`/m/${row.media_id}`));
+  assert.match((await alice('/messages')).text, /こんにちは/);
+  // 画像は、2人以外には出ない
+  assert.equal((await alice(`/m/${row.media_id}`)).status, 200);
+  assert.equal((await bob(`/m/${row.media_id}`)).status, 200);
+  assert.equal((await admin(`/m/${row.media_id}`)).status, 404);
+  // 変な画像は、はじく
+  await post(alice, 'bob', [['body', 'x'], ['images', 'data:image/png;base64,AAAA']]); assert.equal((await db.all('SELECT id FROM messages')).length, 2);
+});

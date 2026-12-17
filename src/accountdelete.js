@@ -37,6 +37,8 @@ async function purgeUser(db, userId) {
     ['DELETE FROM mutes WHERE muter_id = :id OR muted_id = :id', a],
     ['DELETE FROM post_alerts WHERE user_id = :id OR target_id = :id', a],
     ['DELETE FROM notifications WHERE user_id = :id OR actor_id = :id', a],
+    ['DELETE FROM media WHERE id IN (SELECT mm.media_id FROM message_media mm JOIN messages m ON m.id = mm.message_id WHERE m.sender_id = :id OR m.recipient_id = :id) AND id NOT IN (SELECT media_id FROM post_media)', a],
+    ['DELETE FROM message_media WHERE message_id IN (SELECT id FROM messages WHERE sender_id = :id OR recipient_id = :id)', a],
     ['DELETE FROM messages WHERE sender_id = :id OR recipient_id = :id', a],
     ['DELETE FROM channel_messages WHERE user_id = :id', a],
     ['DELETE FROM channel_reads WHERE user_id = :id', a],

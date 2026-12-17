@@ -430,6 +430,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     // 鍵アカウントの投稿の画像などは、見られる人だけに返す (アイコンは誰でも)
     const m = await db.get(`SELECT mime, CASE WHEN mime LIKE 'video/%' THEN NULL ELSE data END AS data, COALESCE(size, length(data)) AS size, size IS NOT NULL AS chunked FROM media WHERE id = :id
         AND (mime NOT LIKE 'video/%' OR user_id = :me OR EXISTS (SELECT 1 FROM post_media WHERE media_id = media.id))
+        AND NOT EXISTS (SELECT 1 FROM message_media mm JOIN messages ms ON ms.id = mm.message_id WHERE mm.media_id = media.id AND ms.sender_id != :me AND ms.recipient_id != :me)
         AND NOT EXISTS (
         SELECT 1 FROM post_media pm JOIN posts p ON p.id = pm.post_id
         WHERE pm.media_id = media.id AND NOT ${canSee('p.user_id', { mute: false })})`,

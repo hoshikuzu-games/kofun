@@ -179,6 +179,14 @@ const SCHEMA = `
     created_at INTEGER NOT NULL DEFAULT (unixepoch())
   );
   CREATE INDEX IF NOT EXISTS messages_pair ON messages(sender_id, recipient_id, id);
+  -- DMに付けた画像 (送った人と受け取った人だけが見られる)
+  CREATE TABLE IF NOT EXISTS message_media (
+    message_id INTEGER NOT NULL REFERENCES messages(id),
+    media_id INTEGER NOT NULL REFERENCES media(id),
+    position INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (message_id, media_id)
+  );
+  CREATE INDEX IF NOT EXISTS message_media_media ON message_media(media_id);
   CREATE INDEX IF NOT EXISTS messages_recipient ON messages(recipient_id, is_read);
 
   -- サーバーの設定 (プッシュ通知の鍵など。初回起動時に自動で作る)

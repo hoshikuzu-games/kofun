@@ -1,5 +1,6 @@
 // 通知・メッセージ (DM)
 const { messageFor } = require('../push');
+const { parseImages } = require('../media');
 const { canSee, blockedWith, actorVisible } = require('../visibility');
 
 module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions, normalizeUsername }) => {
@@ -72,7 +73,7 @@ module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions, n
         <li class="${c.unread ? 'unread' : ''}"><a href="/messages/${v.esc(c.username)}" class="convo">
           ${v.avatar(c)}<div class="grow"><span class="name">${v.esc(c.display_name)}${v.check(c)}</span> <span class="handle">@${v.esc(c.username)}</span>
           <span class="hint right">${v.formatTime(c.created_at)}</span>
-          <p class="snippet">${c.sender_id === req.me.id ? `<span class="read-mark${c.is_read ? ' on' : ''}">${c.is_read ? '既読' : '未読'}</span> あなた: ` : ''}${v.esc([...c.body].slice(0, 60).join(''))}</p></div>
+          <p class="snippet">${c.sender_id === req.me.id ? `<span class="read-mark${c.is_read ? ' on' : ''}">${c.is_read ? '既読' : '未読'}</span> あなた: ` : ''}${c.body ? v.esc([...c.body].slice(0, 60).join('')) : '(画像)'}</p></div>
           ${c.unread ? `<span class="count">${c.unread}</span>` : ''}</a></li>`).join('')}</ul>`
       : '<p class="empty">まだメッセージはありません。</p>'}`);
   });
@@ -93,6 +94,8 @@ const partner = (req) => db.get(`SELECT * FROM users WHERE username = :name AND 
       [`SELECT COUNT(*) AS n FROM messages m JOIN users x ON x.id = m.sender_id WHERE m.recipient_id = :me AND m.is_read = 0 AND x.is_active = 1 AND NOT ${blockedWith('x.id')}`, { me: req.me.id }],
     ]);
     const msgs = rows.reverse();
+    const mm = msgs.length ? await db.all(`SELECT message_id, media_id FROM message_media WHERE message_id IN (${msgs.map(() => '?').join(',')}) ORDER BY position`, msgs.map((m) => m.id)) : [];
+    const imgs = {}; for (const x of mm) (imgs[x.message_id] = imgs[x.message_id] || []).push(x.media_id);
     forgetSessions(); // 既読にしたので、未読の数を覚え直す
     req.counts.messages = unread;
     render(req, res, `${other.display_name} とのメッセージ`, `
@@ -100,11 +103,12 @@ const partner = (req) => db.get(`SELECT * FROM users WHERE username = :name AND 
       <div class="chat-head">${v.avatarLink(other)}<div><a href="/u/${v.esc(other.username)}" class="name">${v.esc(other.display_name)}${v.check(other)}</a> <span class="handle">@${v.esc(other.username)}</span></div></div>
       <section class="chat" data-chat>
         ${msgs.map((m) => `<div class="msg ${m.sender_id === req.me.id ? 'mine' : ''}">
-          <div class="bubble">${v.renderBody(m.body)}</div><span class="hint">${m.sender_id === req.me.id ? `<span class="read-mark${m.is_read ? ' on' : ''}">${m.is_read ? '既読' : '未読'}</span> ` : ''}${v.formatTime(m.created_at)}</span></div>`).join('') || '<p class="empty">最初のメッセージを送ってみましょう。</p>'}
+          ${m.body ? `<div class="bubble">${v.renderBody(m.body)}</div>` : ''}${imgs[m.id] ? `<div class="dm-media">${v.mediaGrid(imgs[m.id].join(','))}</div>` : ''}<span class="hint">${m.sender_id === req.me.id ? `<span class="read-mark${m.is_read ? ' on' : ''}">${m.is_read ? '既読' : '未読'}</span> ` : ''}${v.formatTime(m.created_at)}</span></div>`).join('') || '<p class="empty">最初のメッセージを送ってみましょう。</p>'}
       </section>
       <form method="post" action="/messages/${v.esc(other.username)}" class="composer chat-form" data-composer>
-        <textarea name="body" maxlength="1000" required rows="2" placeholder="メッセージを入力 (Ctrl+Enter で送信)"></textarea>
-        <div class="row"><span class="hint">相手とあなただけが見られます</span><button>送信</button></div>
+        <div class="previews" data-previews></div>
+        <textarea name="body" maxlength="1000" rows="2" placeholder="メッセージを入力 (Ctrl+Enter で送信)"></textarea>
+        <div class="row"><label class="attach tool" title="画像を送る (4枚まで)">${v.icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label><span class="hint">相手とあなただけが見られます</span><button>送信</button></div>
       </form>`);
   });
 
@@ -112,11 +116,19 @@ const partner = (req) => db.get(`SELECT * FROM users WHERE username = :name AND 
     const other = await partner(req);
     if (!other) return notFound(req, res, '相手');
     const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
-    if (!body || [...body].length > 1000) {
-      flash(res, 'error', 'メッセージは 1〜1000 文字にしてください。');
+    const { images, error } = parseImages(req.body.images);
+    if (error) flash(res, 'error', error);
+    else if ((!body && !images.length) || [...body].length > 1000) {
+      flash(res, 'error', images.length ? 'メッセージは 1000 文字までです。' : 'メッセージは 1〜1000 文字にしてください。');
     } else {
-      await db.run('INSERT INTO messages (sender_id, recipient_id, body) VALUES (?, ?, ?)', [req.me.id, other.id, body]);
-      push.toUsers([other.id], messageFor('dm', req.me, { body }));
+      const a = { me: req.me.id, to: other.id, body };
+      const stmts = [['INSERT INTO messages (sender_id, recipient_id, body) VALUES (:me, :to, :body)', a]];
+      images.forEach((img, i) => {
+        stmts.push(['INSERT INTO media (user_id, mime, data) VALUES (:me, :mime, :data)', { me: a.me, mime: img.mime, data: img.data }]);
+        stmts.push(['INSERT INTO message_media (message_id, media_id, position) VALUES ((SELECT MAX(id) FROM messages WHERE sender_id = :me), last_insert_rowid(), :i)', { me: a.me, i }]);
+      });
+      await db.batch(stmts);
+      push.toUsers([other.id], messageFor('dm', req.me, { body: body || '画像を送りました' }));
     }
     res.redirect(`/messages/${encodeURIComponent(other.username)}`);
   });

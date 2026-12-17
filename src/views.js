@@ -443,5 +443,5 @@ function userList(users, me, empty = 'まだいません。') {
 
 module.exports = {
   ASSET_VERSION, SITE_NAME, esc, renderBody, pollBlock, layout, tabs, composer, composeScreen, postCard, quoteEmbed, icon, postList, userList, followButton,
-  avatar, avatarLink, check, lockBadge, formatTime, formatDate,
+  avatar, avatarLink, check, lockBadge, formatTime, formatDate, mediaGrid,
 };
