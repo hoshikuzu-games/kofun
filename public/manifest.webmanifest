@@ -1,7 +1,10 @@
 {
   "name": "kofun",
   "short_name": "kofun",
+  "id": "/",
   "start_url": "/",
+  "handle_links": "preferred",
+  "launch_handler": { "client_mode": ["navigate-existing", "auto"] },
   "scope": "/",
   "display": "standalone",
   "background_color": "#f6f5f2",
