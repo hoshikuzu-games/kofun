@@ -1553,3 +1553,11 @@ test('共有を受け取る: 他のアプリから共有された文字とリン
   const m = JSON.parse(await (await fetch(base + '/manifest.webmanifest')).text());
   assert.equal(m.share_target.action, '/compose');
 });
+
+test('ティア表: 画面が開け、スクリプトが読み込まれる', async (t) => {
+  const { alice } = await world(t);
+  const r = await alice('/tierlist');
+  assert.equal(r.status, 200);
+  assert.match(r.text, /data-tier/);
+  assert.match(r.text, /\/tierlist\.js\?v=/);
+});

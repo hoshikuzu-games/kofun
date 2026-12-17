@@ -765,3 +765,21 @@ body:has(.channel) a.fab { display: none; }
 .sched-body { margin: 6px 0; white-space: pre-wrap; word-break: break-word; }
 
 .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 999px; font-weight: 700; font-size: 14px; z-index: 60; pointer-events: none; animation: mvtoast 2s forwards; }
+
+/* ティア表 */
+.tier { display: grid; gap: 10px; padding: 8px 4px 90px; }
+.tier-title { font: inherit; font-weight: 700; font-size: 18px; width: 100%; box-sizing: border-box; }
+.tier-rows { display: grid; gap: 4px; }
+.tier-row { display: flex; align-items: stretch; background: var(--card); border: 1px solid var(--border, rgba(128,128,128,.25)); border-radius: 8px; overflow: hidden; min-height: 64px; }
+.tier-label { flex: 0 0 64px; border: 0; border-radius: 0; color: #111; font: inherit; font-weight: 800; font-size: 16px; word-break: break-all; padding: 4px; cursor: pointer; }
+.tier-items, .tier-pool { flex: 1; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 4px; padding: 4px; min-height: 56px; }
+.tier-side { flex: 0 0 26px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 4px 2px; }
+.tier-side button { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid rgba(128,128,128,.5); font-size: 13px; line-height: 1; background: none; color: var(--muted); }
+.tier-item { width: 56px; height: 56px; border-radius: 6px; overflow: hidden; background: #444; color: #fff; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: 700; font-size: 12px; line-height: 1.2; word-break: break-all; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.tier-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tier-item.sel { outline: 3px solid var(--accent, #7a5c3e); outline-offset: 1px; }
+.tier-pool { border: 2px dashed var(--border, rgba(128,128,128,.4)); border-radius: 8px; }
+.tier-pool:empty::before { content: attr(data-empty); color: var(--muted); font-size: 13px; padding: 8px; }
+.tier-row-tools, .tier-add, .tier-out { display: flex; gap: 8px; flex-wrap: wrap; }
+.tier-selbar { position: sticky; bottom: 70px; z-index: 5; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border, rgba(128,128,128,.4)); border-radius: 12px; padding: 8px 10px; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+.tier-selbar span { flex: 1; font-weight: 700; font-size: 14px; }
