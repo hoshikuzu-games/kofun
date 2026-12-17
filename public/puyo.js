@@ -61,6 +61,7 @@
     interval() { return Math.max(300, 900 - this.placed * 4); }
     update(dt, soft) {
       if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.flash = null; }
+      if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) this.msg = null; }
       if (this.state === 'play') {
         const c = this.cur;
         this.fallT += dt;
@@ -84,10 +85,12 @@
       const r = popOnce(this.board, this.chain);
       if (r) {
         this.chain++; this.maxChain = Math.max(this.maxChain, this.chain); this.score += r.score; this.flash = r.cells; this.flashT = 320;
-        this.acc += r.score; const send = Math.floor(this.acc / 70); this.acc -= send * 70;
+        this.acc += r.score; let send = Math.floor(this.acc / 70); this.acc -= send * 70;
+        if (this.zk) { this.zk = false; send += 30; this.score += 2100; this.zkBonus = true; } // 全消しのあとの連鎖に、おじゃま30個と2100点
         if (send > 0 && this.onSend) this.onSend(send);
         gravity(this.board); this.phaseT = 420; this.lastChainScore = r.score; return;
       }
+      if (this.chain > 0 && this.board.every((row, y) => y < 1 || row.every((c) => !c))) { this.zk = true; this.msg = '全消し！'; this.msgT = 1600; } // 盤面が空になった
       if (this.incoming > 0) {
         if (!this.warned) { this.warned = true; this.phaseT = 1100; return; } // 降る数を見せてから、1秒ほどあとに落とす
         this.warned = false; this.dropGarbage();
@@ -197,6 +200,7 @@
       if (!i) { ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(bx - s * 0.1, y0 - s * 0.05, sz + s * 0.2, sz * 2 + s * 0.1); }
       drawBlob(ctx, bx, y0, sz, p[1]); drawBlob(ctx, bx, y0 + sz, sz, p[0]); });
     // おじゃま予告
+    if (g.zk && !g.incoming) { ctx.fillStyle = '#e2552b'; ctx.font = `bold ${s * 0.34}px sans-serif`; ctx.textAlign = 'right'; ctx.fillText('全消しボーナス待ち', cv.width - s * 0.15, s * 0.42); }
     if (g.incoming > 0) { // ぷよぷよと同じ: 上の段にアイコンを並べる(小=1・大=6・岩=30・星=180)
       let rest = g.incoming; const icons = [];
       for (const k of [180, 30, 6, 1]) while (rest >= k && icons.length < 6) { icons.push(k); rest -= k; }
@@ -222,6 +226,7 @@
     }
     if (g.flash) { ctx.fillStyle = 'rgba(255,255,255,.65)'; for (const [x, y] of g.flash) if (y >= 1) ctx.fillRect(x * s + 2, top + (y - 1) * s + 2, s - 4, s - 4); }
     if (g.chain >= 2 && g.flash) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#c92a2a'; ctx.lineWidth = 4; ctx.font = `bold ${s * 0.9}px sans-serif`; ctx.textAlign = 'center'; ctx.strokeText(`${g.chain}連鎖!`, cv.width / 2, top + s * 3); ctx.fillText(`${g.chain}連鎖!`, cv.width / 2, top + s * 3); }
+    if (g.msg) { ctx.save(); ctx.font = `bold ${s * 0.95}px sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = '#7a2d00'; ctx.fillStyle = '#ffd54a'; ctx.strokeText(g.msg, cv.width / 2, top + s * 5); ctx.fillText(g.msg, cv.width / 2, top + s * 5); ctx.restore(); }
   }
 
   function fit() {

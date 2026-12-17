@@ -1970,3 +1970,15 @@ test('ヨット: ボーナスとヒント', () => {
   v = y.view(r, 1); assert.equal(v.tip.hold.length, 5); assert.ok(y.CATS.includes(v.tip.cat));
   assert.equal(y.view(r, 2).tip, null);
 });
+
+test('ぷよ落とし: 全消しのあとの連鎖に、おじゃま30個とボーナス', () => {
+  const { Game } = require('../public/puyo.js');
+  const g = new Game(3); let sent = 0; g.onSend = (n) => { sent += n; };
+  // 盤面を空にして、全消しの状態にする
+  g.board = g.board.map((r) => r.map(() => 0)); g.cur = null; g.chain = 1; g.state = 'pop'; g.phaseT = 0;
+  g.update(1); assert.equal(g.zk, true); assert.equal(g.msg, '全消し！');
+  // 次に4つ消える連鎖を作る
+  g.board = g.board.map((r) => r.map(() => 0)); for (let y = 11; y <= 12; y++) { g.board[y][0] = 1; g.board[y][1] = 1; }
+  g.cur = null; g.chain = 0; g.state = 'pop'; g.phaseT = 0; g.update(1);
+  assert.ok(sent >= 30); assert.equal(g.zk, false);
+});
