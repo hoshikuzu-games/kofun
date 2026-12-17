@@ -5,6 +5,7 @@ const v = require('./views');
 const { createSpaces } = require('./spaces');
 const { createDrawing } = require('./drawing');
 const { createShogi } = require('./shogigames');
+const { createGameRooms } = require('./gamerooms');
 
 // ユーザー名 (ID): どの言語の文字・数字・_ が使える (1〜20文字)
 const USERNAME_RE = /^[\p{L}\p{M}\p{N}_]{1,20}$/u;
@@ -37,7 +38,7 @@ function safeBack(req, fallback) {
 // プッシュ通知を使わないとき (テストなど) の代わり
 const NO_PUSH = { publicKey: null, toUsers() {}, flush: async () => {} };
 
-function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces(), drawing = createDrawing(), shogi = createShogi() } = {}) {
+function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces(), drawing = createDrawing(), shogi = createShogi(), games = createGameRooms() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
@@ -76,6 +77,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   app.use('/draw', express.json({ limit: '64kb' }));
   app.use('/channels', express.json({ limit: '8kb' }));
   app.use('/shogi', express.json({ limit: '8kb' }));
+  app.use('/games', express.json({ limit: '8kb' }));
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
   app.use((req, res, next) => { req.body ??= {}; next(); });
 
@@ -139,7 +141,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // 通る他の人まで巻き込んでしまうので、パスワードを間違え続けたアカウントだけを一時的に止める
   const failures = new Map();
   const ctx = {
-    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces, drawing, shogi,
+    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces, drawing, shogi, games,
     flash: (res, type, text) =>
       res.cookie('kofun_flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 60_000 }),
     render: (req, res, title, body, status = 200) =>
@@ -191,6 +193,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   require('./routes/spaces')(app, ctx);
   require('./routes/draw')(app, ctx);
   require('./routes/shogi')(app, ctx);
+  require('./routes/games')(app, ctx);
   require('./routes/channels')(app, ctx);
   require('./routes/scheduled')(app, ctx);
   require('./routes/bookmarkfolders')(app, ctx);
@@ -222,6 +225,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   app.locals.spaces = spaces;
   app.locals.drawing = drawing;
   app.locals.shogi = shogi;
+  app.locals.games = games;
   app.locals.forgetSessions = forgetSessions;
   return app;
 }

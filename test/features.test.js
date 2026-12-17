@@ -1696,3 +1696,77 @@ test('中将棋: 部屋で指せる・CPUは合法手だけを指す・待った
   assert.equal(r.moves.length, 0); assert.equal(r.g.board[8][3].t, 'P');
   room.act(r, 1, { type: 'resign' });
 });
+
+test('ゲーム: 各ゲームのルールとCPUが合法手だけを指す', () => {
+  const { GAMES } = require('../src/gamerooms');
+  for (const g of Object.values(GAMES)) {
+    let s = g.init(); let n = 0;
+    while (!g.result(s) && n < 400) {
+      const list = g.moves(s); assert.ok(list.length, `${g.id} no moves`);
+      const m = g.cpu(s, n % 2 ? 2 : 1); assert.ok(m, `${g.id} cpu null`);
+      assert.ok(list.some((x) => JSON.stringify(x) === JSON.stringify(m)), `${g.id} illegal cpu move ${JSON.stringify(m)}`);
+      s = g.apply(s, m); n++;
+      if (g.id === 'chess' && n > 40) break; // チェスは長いので途中まで
+    }
+    assert.ok(n > 3, g.id);
+  }
+  // 四目並べ: 重力と縦4つ
+  const c4 = GAMES.connect4; let s = c4.init();
+  for (const x of [0, 1, 0, 1, 0, 1, 0]) s = c4.apply(s, c4.moves(s).find((m) => m.t[0] === x));
+  assert.deepEqual(c4.result(s), { winner: 0, reason: 'four' });
+  // 五目並べ
+  const gm = GAMES.gomoku; s = gm.init();
+  for (const [a, b] of [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1], [3, 0], [3, 1], [4, 0]]) s = gm.apply(s, { t: [a, b] });
+  assert.equal(gm.result(s).winner, 0);
+  // リバーシ: 初手は4通り
+  assert.equal(GAMES.reversi.moves(GAMES.reversi.init()).length, 4);
+  // チェッカー: 初手は7通り、取れるときは取る手だけ
+  assert.equal(GAMES.checkers.moves(GAMES.checkers.init()).length, 7);
+  const ck = GAMES.checkers; s = { board: Array.from({ length: 8 }, () => Array(8).fill(0)), turn: 0 };
+  s.board[5][2] = 1; s.board[4][3] = 2; s.board[7][0] = 1;
+  assert.ok(ck.moves(s).every((m) => m.cap && m.cap.length));
+  // チェス: 初手は20通り、フールズメイト
+  const ch = GAMES.chess; s = ch.init(); assert.equal(ch.moves(s).length, 20);
+  for (const [f, t] of [[[5, 6], [5, 5]], [[4, 1], [4, 3]], [[6, 6], [6, 4]], [[3, 0], [7, 4]]]) s = ch.apply(s, { f, t });
+  assert.deepEqual(ch.result(s), { winner: 1, reason: 'checkmate' });
+});
+
+test('ゲーム: 部屋で対局・参加・投了、CPU戦', async () => {
+  const { createGameRooms } = require('../src/gamerooms');
+  const rooms = createGameRooms({ cpuDelay: () => 1 });
+  const a = { id: 1, username: 'a' }; const b = { id: 2, username: 'b' };
+  const r = rooms.create(a, 'connect4', 'ためし', 'first');
+  assert.equal(r.status, 'wait'); assert.ok(rooms.mineActive(1));
+  assert.equal(rooms.join(r, a), 'すでに参加しています。');
+  assert.equal(rooms.join(r, b), null); assert.equal(r.status, 'play');
+  assert.match(rooms.move(r, 2, { t: [0, 0] }), /番ではありません/);
+  assert.equal(rooms.move(r, 1, { t: [3, 0] }), null);
+  assert.equal(r.state.board[5][3], 1); // 下に落ちる
+  assert.equal(rooms.move(r, 2, { t: [9, 9] }), 'その手は指せません。');
+  assert.ok(rooms.view(r, 2).legal.length === 7 && !rooms.view(r, 1).legal);
+  assert.equal(rooms.act(r, 2, { type: 'resign' }), null);
+  assert.deepEqual(r.result, { winner: 0, reason: 'resign' });
+  // CPU戦
+  const c = rooms.create(b, 'reversi', 'cpu', 'first', 1);
+  assert.equal(c.status, 'play');
+  const mv = rooms.view(c, 2).legal[0]; assert.equal(rooms.move(c, 2, { t: mv.t }), null);
+  await new Promise((ok) => setTimeout(ok, 60));
+  assert.equal(c.count, 2);
+  // チェスのプロモーション(成り先を指定しなければクイーン)
+  const { matchMove, GAMES } = require('../src/gamerooms');
+  const ch = GAMES.chess; const st = ch.init(); st.fen = '8/P7/8/8/8/8/8/k6K w - - 0 1'; st.board = ch.apply({ ...st, fen: st.fen }, { f: [0, 1], t: [0, 0], p: 'q' }).board;
+  assert.equal(matchMove(ch, st, { f: [0, 1], t: [0, 0] }).p, 'q');
+});
+
+test('ゲーム: ページとAPI', async (t) => {
+  const { alice, bob } = await world(t);
+  const hub = await alice('/games'); assert.equal(hub.status, 200); assert.match(hub.text, /チェッカー/);
+  const made = await alice('/games', { method: 'POST', form: { game: 'gomoku', title: '五目', cpu: '0', side: 'first' } }); assert.match(made.location, /^\/games\/r\//);
+  const room = await alice(made.location); assert.equal(room.status, 200); assert.match(room.text, /games\.js/);
+  const id = made.location.split('/').pop();
+  const post = (c, path, body) => c(`/games/r/${id}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: JSON.stringify(body) });
+  assert.equal((await post(bob, 'join', {})).status, 200);
+  assert.equal((await post(alice, 'move', { t: [7, 7] })).status, 200);
+  assert.equal((await post(alice, 'move', { t: [7, 8] })).status, 400);
+  assert.equal((await alice('/games/r/nope')).status, 404);
+});
