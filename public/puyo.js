@@ -188,7 +188,7 @@
     ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(x + s * 0.37, y + s * 0.43, s * 0.055, 0, Math.PI * 2); ctx.arc(x + s * 0.65, y + s * 0.43, s * 0.055, 0, Math.PI * 2); ctx.fill();
   }
   function draw(cv, g) {
-    const ctx = cv.getContext('2d'); const s = cv.width / W; const top = s * 2.4; ctx.clearRect(0, 0, cv.width, cv.height);
+    const ctx = cv.getContext('2d'); const s = cv.width / W; const top = s * 3.2; ctx.clearRect(0, 0, cv.width, cv.height);
     ctx.fillStyle = '#2b2f3a'; ctx.fillRect(0, top, cv.width, cv.height - top);
     ctx.fillStyle = '#eceff4'; ctx.fillRect(0, 0, cv.width, top);
     // つぎのぷよ
@@ -197,18 +197,20 @@
       if (!i) { ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(bx - s * 0.1, y0 - s * 0.05, sz + s * 0.2, sz * 2 + s * 0.1); }
       drawBlob(ctx, bx, y0, sz, p[1]); drawBlob(ctx, bx, y0 + sz, sz, p[0]); });
     // おじゃま予告
-    if (g.incoming > 0) { // おじゃまの数: 小=1個、大=6個、王冠=30個
-      const n = g.incoming; let rest = n; const icons = [];
-      while (rest >= 30 && icons.length < 5) { icons.push(30); rest -= 30; }
-      while (rest >= 6 && icons.length < 7) { icons.push(6); rest -= 6; }
-      while (rest > 0 && icons.length < 8) { icons.push(1); rest--; }
-      let ix = cv.width - s * 0.15;
-      ctx.fillStyle = g.warned ? '#d23' : '#555'; ctx.font = `bold ${s * 0.42}px sans-serif`; ctx.textAlign = 'right'; ctx.fillText(`おじゃま ${n}`, ix, s * 2.25);
-      for (const k of icons.reverse()) {
-        const r = s * (k === 1 ? 0.2 : k === 6 ? 0.32 : 0.4); ix -= r; ctx.fillStyle = g.warned ? '#d23' : '#666';
-        ctx.beginPath(); ctx.arc(ix, s * 1.2, r, 0, Math.PI * 2); ctx.fill();
-        if (k > 1) { ctx.fillStyle = '#fff'; ctx.font = `bold ${r * 0.9}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(k === 6 ? '6' : '30', ix, s * 1.2 + r * 0.32); ctx.textAlign = 'right'; }
-        ix -= r + s * 0.08;
+    if (g.incoming > 0) { // ぷよぷよと同じ: 上の段にアイコンを並べる(小=1・大=6・岩=30・星=180)
+      let rest = g.incoming; const icons = [];
+      for (const k of [180, 30, 6, 1]) while (rest >= k && icons.length < 6) { icons.push(k); rest -= k; }
+      const cy = s * 2.72; let ix = s * 0.45;
+      for (const k of icons) {
+        const r = s * ({ 1: 0.22, 6: 0.34, 30: 0.4, 180: 0.4 }[k]);
+        ctx.save(); ctx.translate(ix, cy);
+        if (k === 180) { ctx.fillStyle = '#f2b600'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.45 : r * 1.05; const an = -Math.PI / 2 + i * Math.PI / 5; ctx.lineTo(Math.cos(an) * rr, Math.sin(an) * rr); } ctx.closePath(); ctx.fill(); }
+        else {
+          ctx.fillStyle = k === 30 ? '#7b8190' : '#a9afbd'; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+          if (k === 30) { ctx.fillStyle = '#5d6370'; ctx.beginPath(); ctx.arc(r * 0.35, r * 0.2, r * 0.3, 0, Math.PI * 2); ctx.arc(-r * 0.4, -r * 0.15, r * 0.2, 0, Math.PI * 2); ctx.fill(); }
+          ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.3, r * 0.28, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore(); ix += r * 2 + s * 0.12;
       }
     }
     ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fillRect(2 * s, top, s, s * 0.04);
@@ -224,9 +226,9 @@
 
   function fit() {
     const box = $('[data-boards]'); const total = box.clientWidth; const two = !!foe;
-    const cell = Math.max(18, Math.min(Math.floor((two ? (total - 10) / 2 : Math.min(total, 340)) / W), Math.floor((window.innerHeight - 370) / (2.4 + H - 1))));
+    const cell = Math.max(18, Math.min(Math.floor((two ? (total - 10) / 2 : Math.min(total, 340)) / W), Math.floor((window.innerHeight - 370) / (3.2 + H - 1))));
     const w = cell * W;
-    for (const cv of root.querySelectorAll('canvas')) { cv.width = w; cv.height = Math.round(w / W * (2.4 + H - 1)); cv.style.width = ''; cv.style.height = ''; }
+    for (const cv of root.querySelectorAll('canvas')) { cv.width = w; cv.height = Math.round(w / W * (3.2 + H - 1)); cv.style.width = ''; cv.style.height = ''; }
   }
   function hud() {
     $('[data-score="me"]').textContent = String(me.score);
