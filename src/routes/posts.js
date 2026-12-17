@@ -306,7 +306,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
 
   // ---- 絵文字リアクション ----
   // 絵文字1つだけ (肌の色・家族・国旗・数字のキーキャップもOK)。ほかの文字は受け付けない
-  const EMOJI_RE = /^(?:\p{Regional_Indicator}{2}|(?:\p{Extended_Pictographic}|[#*0-9]\uFE0F?\u20E3)(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u;
+  const EMOJI_RE = /^(?:\p{Regional_Indicator}{2}|(?:\p{Extended_Pictographic}|[#*0-9]\uFE0F?\u20E3)(?:\uFE0F|\p{Emoji_Modifier})?[\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u;
   const MAX_MINE = 10; const MAX_KINDS = 30;
   const reactionsFor = async (ids, me) => {
     const out = Object.fromEntries(ids.map((i) => [i, []]));

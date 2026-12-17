@@ -55,7 +55,12 @@
     pop.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
     pop.style.top = `${r.bottom + h + 12 > innerHeight && r.top > h + 12 ? r.top - h - 6 : r.bottom + 6}px`;
     pop.addEventListener('click', (e) => { const p = e.target.closest('.rx-pick'); if (p) { const em = p.dataset.e; closePop(); toggle(popId, em); } });
-    pop.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); const em = new FormData(e.target).get('e').trim(); if (em) { closePop(); toggle(popId, em); } });
+    pop.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); const raw = new FormData(e.target).get('e').trim();
+      // 複数入力されたら最初の絵文字だけ使う
+      const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(raw)].map((x) => x.segment) : [raw];
+      const em = seg.find((x) => /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u.test(x)) || '';
+      if (!em) { alert('絵文字を入れてください。'); return; }
+      closePop(); toggle(popId, em); });
   };
   // 長押し: 誰がつけたか
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -93,5 +98,6 @@
     if (pop && !e.target.closest('.rx-pop')) closePop();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePop(); closeWho(); } });
-  addEventListener('scroll', () => { closePop(); closeWho(); }, { passive: true });
+  // キーボードが出ると画面がずれてscrollが飛ぶので、入力中は閉じない
+  addEventListener('scroll', () => { if (pop && pop.contains(document.activeElement)) return; closePop(); closeWho(); }, { passive: true });
 })();
