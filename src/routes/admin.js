@@ -64,6 +64,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
             <td class="nowrap">
               <form method="post" action="/admin/users/${u.id}/verify" class="inline"><button class="link">${u.verified === 1 ? '金チェックを外す' : '金チェックを付ける'}</button></form><br>
               <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="kofun"><button class="link">${u.verified === 2 ? '古墳バッジを外す' : '古墳バッジ(緑)を付ける'}</button></form><br>
+              <form method="post" action="/admin/users/${u.id}/follower-bonus" class="inline"><input type="number" name="n" min="0" max="1000000000" value="${u.follower_bonus || 0}" style="width:7em" aria-label="表示だけ足すフォロワー数"><button class="link">表示を足す</button></form><br>
               ${u.id !== req.me.id ? `
               <form method="post" action="/admin/users/${u.id}/reset-password" class="inline" data-confirm="@${v.esc(u.username)} のパスワードを再設定しますか？"><button class="link">パスワード再設定</button></form><br>
               <form method="post" action="/admin/users/${u.id}/toggle" class="inline"><button class="link ${u.is_active ? 'danger' : ''}">${u.is_active ? '利用停止' : '再開'}</button></form>` : ''}</td>
@@ -100,6 +101,16 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
     await db.run('UPDATE users SET is_active = ?, deleted_at = NULL WHERE id = ?', [user.is_active ? 0 : 1, id]);
     if (user.is_active) await db.run('DELETE FROM sessions WHERE user_id = ?', [id]); // 停止したら即ログアウト
     flash(res, 'ok', `@${user.username} を${user.is_active ? '利用停止' : '再開'}しました。`);
+    res.redirect('/admin');
+  });
+
+  // 冗談用: プロフィールに出るフォロワー数に、数字を足す (実際のフォローは増えない)
+  app.post('/admin/users/:id/follower-bonus', requireAdmin, async (req, res) => {
+    const user = await db.get('SELECT id, username FROM users WHERE id = ?', [Number.parseInt(req.params.id, 10)]);
+    if (!user) return res.status(404).send('Not Found');
+    const n = Math.min(1_000_000_000, Math.max(0, Number.parseInt(req.body?.n, 10) || 0));
+    await db.run('UPDATE users SET follower_bonus = ? WHERE id = ?', [n, user.id]);
+    flash(res, 'ok', `@${user.username} のフォロワー表示に ${n} を足しました。`);
     res.redirect('/admin');
   });
 

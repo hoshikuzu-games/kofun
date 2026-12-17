@@ -198,6 +198,18 @@ test('金のチェックマーク', async (t) => {
   assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 0);
 });
 
+test('管理画面: フォロワー数の表示だけ足せる(実際のフォローは増えない)', async (t) => {
+  const { db, admin, alice, bob, id } = await world(t);
+  await bob(`/u/alice/follow`, { method: 'POST' });
+  const real = (await db.get("SELECT COUNT(*) n FROM follows WHERE followee_id = ?", [await id('alice')])).n;
+  assert.equal((await alice(`/admin/users/${await id('alice')}/follower-bonus`, { method: 'POST', form: { n: '10000' } })).status, 404); // 一般メンバーは使えない
+  await admin(`/admin/users/${await id('alice')}/follower-bonus`, { method: 'POST', form: { n: '10000' } });
+  assert.match((await bob('/u/alice')).text, new RegExp(`<b>${10000 + real}</b> フォロワー`));
+  assert.equal((await db.get("SELECT COUNT(*) n FROM follows WHERE followee_id = ?", [await id('alice')])).n, real);
+  await admin(`/admin/users/${await id('alice')}/follower-bonus`, { method: 'POST', form: { n: '0' } });
+  assert.match((await bob('/u/alice')).text, new RegExp(`<b>${real}</b> フォロワー`));
+});
+
 test('何人でも使える招待コード', async (t) => {
   const { db, base, admin } = await world(t);
   await admin('/admin/invites', { method: 'POST', form: { note: 'みんな用', days: '0', uses: '0' } });

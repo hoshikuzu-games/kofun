@@ -25,7 +25,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
 
   const findUser = (req) => db.get(`SELECT ${USER_COLS},
       (SELECT COUNT(*) FROM follows f JOIN users x ON x.id = f.followee_id WHERE f.follower_id = u.id AND x.is_active = 1) AS following_count,
-      (SELECT COUNT(*) FROM follows f JOIN users x ON x.id = f.follower_id WHERE f.followee_id = u.id AND x.is_active = 1) AS follower_count,
+      (SELECT COUNT(*) FROM follows f JOIN users x ON x.id = f.follower_id WHERE f.followee_id = u.id AND x.is_active = 1) + u.follower_bonus AS follower_count,
       (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND repost_of IS NULL) AS post_count
     FROM users u WHERE u.username = :name AND u.is_active = 1`, { me: req.me.id, name: normalizeUsername(req.params.username) });
 
