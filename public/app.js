@@ -141,7 +141,7 @@
       g.fillStyle = '#fff';
       g.fillRect(0, 0, canvas.width, canvas.height);
       g.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL('image/jpeg', 0.85);
+      return canvas.toDataURL('image/jpeg', 0.78);
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -433,7 +433,7 @@
         if (!file.type.startsWith('image/')) continue;
         if (previews.querySelector('video')) { alert('動画と画像は一緒に付けられません'); break; }
         try {
-          const dataUrl = await shrink(file, 1600);
+          const dataUrl = await shrink(file, 1280);
           const item = document.createElement('div');
           item.className = 'preview';
           item.innerHTML = '<img alt=""><input type="hidden" name="images"><button type="button" title="外す">×</button>';
@@ -448,15 +448,57 @@
     });
 
     // ---- 動画: 選んだらすぐ2MBずつ送っておき、投稿するときはIDだけ付ける ----
+    // 表紙(JPEG)を作る: 動画の少し先の1コマ
+    const grabPoster = (video, dur) => new Promise((ok) => {
+      const done = (v) => { video.onseeked = null; ok(v); };
+      try {
+        video.onseeked = () => {
+          try {
+            const w = video.videoWidth, h = video.videoHeight; if (!w || !h) return done(null);
+            const k = Math.min(1, 640 / Math.max(w, h)); const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+            c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+            c.toBlob((b) => done(b && b.size < 380 * 1024 ? b : null), 'image/jpeg', 0.72);
+          } catch { done(null); }
+        };
+        video.currentTime = Math.min(0.4, (Number.isFinite(dur) ? dur : 1) / 3);
+        setTimeout(() => done(null), 4000);
+      } catch { done(null); }
+    });
+    // 通信量を減らすため、大きい動画は端末の中で 720p・約1.6Mbps に作り直す (動画の長さと同じだけ時間がかかる)。できない端末ではそのまま送る
+    const compressVideo = async (url, dur, onProgress, isCancelled) => {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!window.MediaRecorder || !AC || !HTMLCanvasElement.prototype.captureStream) return null;
+      const mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
+      if (!mime) return null;
+      const v = document.createElement('video'); v.playsInline = true; v.preload = 'auto'; v.src = url;
+      let ac = null;
+      try {
+        await new Promise((ok, ng) => { v.onloadedmetadata = ok; v.onerror = ng; setTimeout(ng, 8000); });
+        const sc = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight));
+        const cw = Math.max(2, Math.round(v.videoWidth * sc / 2) * 2); const ch = Math.max(2, Math.round(v.videoHeight * sc / 2) * 2);
+        const canvas = document.createElement('canvas'); canvas.width = cw; canvas.height = ch; const g = canvas.getContext('2d');
+        ac = new AC(); await ac.resume();
+        const dst = ac.createMediaStreamDestination(); ac.createMediaElementSource(v).connect(dst); // スピーカーにはつながない(音は出ない)
+        const stream = canvas.captureStream(30); dst.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+        const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 1600000, audioBitsPerSecond: 96000 });
+        const parts = []; rec.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+        const stopped = new Promise((ok) => { rec.onstop = ok; });
+        let alive = true; const draw = () => { if (!alive) return; g.drawImage(v, 0, 0, cw, ch); onProgress(v.currentTime / (dur || v.duration || 1)); requestAnimationFrame(draw); };
+        rec.start(1000); await v.play(); draw();
+        await new Promise((ok, ng) => { v.onended = ok; v.onerror = ng; const t = setInterval(() => { if (isCancelled()) { clearInterval(t); ng(new Error('cancel')); } }, 500); setTimeout(() => { clearInterval(t); ng(new Error('timeout')); }, ((dur || 60) * 2 + 15) * 1000); });
+        alive = false; rec.stop(); await stopped;
+        return new Blob(parts, { type: mime.split(';')[0] });
+      } catch { return null; } finally { try { v.pause(); } catch { /* 終わり */ } try { ac && ac.close(); } catch { /* 終わり */ } }
+    };
     const videoInput = form.querySelector('[data-video]');
     videoInput?.addEventListener('change', async () => {
       const file = videoInput.files[0];
       videoInput.value = '';
       if (!file) return;
-      const MAX_VIDEO = 64 * 1024 * 1024; const CHUNK = 2 * 1024 * 1024; const MAX_SEC = 60;
+      const MAX_VIDEO = 24 * 1024 * 1024; const RAW_LIMIT = 400 * 1024 * 1024; const COMPRESS_OVER = 8 * 1024 * 1024; const CHUNK = 2 * 1024 * 1024; const MAX_SEC = 60;
       if (!file.type.startsWith('video/')) { alert('動画を選んでください'); return; }
       if (previews.children.length) { alert('動画は、画像や別の動画と一緒には付けられません'); return; }
-      if (file.size > MAX_VIDEO) { alert(`動画が大きすぎます (${Math.round(file.size / 1048576)}MB)。64MBまでです。短くするか、画質を下げてください。`); return; }
+      if (file.size > RAW_LIMIT) { alert(`動画が大きすぎます (${Math.round(file.size / 1048576)}MB)。短くしてください。`); return; }
       const item = document.createElement('div');
       item.className = 'preview video-preview';
       item.dataset.uploading = '1';
@@ -472,6 +514,15 @@
       // 長さの確認 (読めない形式なら、サーバーの確認に任せる)
       const dur = await new Promise((ok) => { video.onloadedmetadata = () => ok(video.duration); video.onerror = () => ok(NaN); setTimeout(() => ok(NaN), 4000); });
       if (dur > MAX_SEC + 1) { alert(`動画が長すぎます (${Math.round(dur)}秒)。1分までです。`); drop(); return; }
+      const poster = await grabPoster(video, dur);
+      let blob = file;
+      if (file.size > COMPRESS_OVER && !cancelled) {
+        prog.textContent = '小さくしています… 0%';
+        const small = await compressVideo(url, dur, (p) => { prog.textContent = `小さくしています… ${Math.min(99, Math.round(p * 100))}%`; }, () => cancelled);
+        if (small && small.size > 0 && small.size < file.size) blob = small;
+      }
+      if (cancelled) return;
+      if (blob.size > MAX_VIDEO) { alert(`動画が大きすぎます (${Math.round(blob.size / 1048576)}MB)。${MAX_VIDEO / 1048576}MBまでです。短くするか、画質を下げてください。`); drop(); return; }
       const upload = crypto.randomUUID();
       const post = async (path, body) => {
         for (let attempt = 0; attempt < 3; attempt++) { // 電波が不安定でも、失敗した部分だけやり直す
@@ -486,14 +537,15 @@
         throw new Error('動画を送れませんでした。通信を確認してください。');
       };
       try {
-        const n = Math.ceil(file.size / CHUNK);
+        const n = Math.ceil(blob.size / CHUNK);
         for (let i = 0; i < n; i++) {
           if (cancelled) return;
-          await post(String(i), file.slice(i * CHUNK, (i + 1) * CHUNK));
+          await post(String(i), blob.slice(i * CHUNK, (i + 1) * CHUNK));
           prog.textContent = `${Math.round(((i + 1) / n) * 100)}%`;
         }
         if (cancelled) return;
         const done = await post(`finish?n=${n}`, '');
+        if (poster) { try { await fetch(`/m/${done.id}/poster`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: poster }); } catch { /* 表紙がなくても投稿できる */ } }
         item.querySelector('input').value = done.id; delete item.dataset.uploading; prog.remove();
       } catch (e) { if (!cancelled) { alert(e.message || '動画を送れませんでした'); drop(); } }
     });

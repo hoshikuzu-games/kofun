@@ -13,7 +13,9 @@ function sniff(buf) {
 
 // 動画 (MP4 / MOV / WebM)。中身の先頭で種類を判定する
 const CHUNK = 2 * 1024 * 1024; // 動画を送る・保存する1かたまりの大きさ
-const MAX_VIDEO_BYTES = 64 * 1024 * 1024; // 1分ほどの動画が入る大きさ
+// 1本の上限。無料の通信量(月5GB)を守るため小さめにしてある。720pで1分ほどなら 10MB 前後。すでに保存してある大きい動画は、そのまま見られる
+const MAX_VIDEO_BYTES = 24 * 1024 * 1024;
+const MAX_POSTER_BYTES = 400 * 1024;
 const MAX_VIDEO_SECONDS = 60;
 function sniffVideo(buf) {
   if (buf.length > 12 && buf.subarray(4, 8).toString('latin1') === 'ftyp') return 'video/mp4'; // MP4・iPhoneのMOVもこれで再生できる
@@ -44,4 +46,4 @@ async function saveMedia(db, userId, { mime, data }) {
   return lastInsertRowid;
 }
 
-module.exports = { MAX_IMAGES, CHUNK, MAX_VIDEO_BYTES, MAX_VIDEO_SECONDS, sniffVideo, decodeImage, parseImages, saveMedia };
+module.exports = { MAX_IMAGES, CHUNK, MAX_VIDEO_BYTES, MAX_POSTER_BYTES, MAX_VIDEO_SECONDS, sniffVideo, decodeImage, parseImages, saveMedia };

@@ -1,6 +1,6 @@
 // タイムライン・投稿・返信・いいね・リポスト・ブックマーク・検索・画像
 const feed = require('../feed');
-const { parseImages, CHUNK, MAX_VIDEO_BYTES, sniffVideo } = require('../media');
+const { parseImages, CHUNK, MAX_VIDEO_BYTES, MAX_POSTER_BYTES, sniffVideo } = require('../media');
 const { extractTags } = require('../tags');
 const newyear = require('../newyear');
 const { canSee, isShareable, blockedWith } = require('../visibility');
@@ -424,16 +424,36 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     res.json({ ok: true });
   });
 
+  // 見てよい人にだけ返す条件 (鍵アカウントの投稿、DMの画像・動画)。動画は、投稿に付いたもの(か、送った本人)だけ
+  const ACCESS_SQL = `AND (mime NOT LIKE 'video/%' OR user_id = :me OR EXISTS (SELECT 1 FROM post_media WHERE media_id = media.id))
+        AND NOT EXISTS (SELECT 1 FROM message_media mm JOIN messages ms ON ms.id = mm.message_id WHERE mm.media_id = media.id AND ms.sender_id != :me AND ms.recipient_id != :me)
+        AND NOT EXISTS (
+        SELECT 1 FROM post_media pm JOIN posts p ON p.id = pm.post_id
+        WHERE pm.media_id = media.id AND NOT ${canSee('p.user_id', { mute: false })})`;
+  // 動画の表紙 (JPEG)。送った本人が、動画を送り終えたあとに1回だけ付ける
+  app.post('/m/:id/poster', async (req, res) => {
+    const id = Number.parseInt(req.params.id, 10) || 0; const data = Buffer.isBuffer(req.body) ? req.body : null;
+    if (!data || !data.length || data.length > MAX_POSTER_BYTES || data[0] !== 0xff || data[1] !== 0xd8) return res.status(400).json({ ok: false, error: '表紙を読み込めませんでした。' });
+    const r = await db.run("UPDATE media SET poster = ? WHERE id = ? AND user_id = ? AND mime LIKE 'video/%' AND poster IS NULL", [data, id, req.me.id]);
+    res.json({ ok: r.changes > 0 });
+  });
+  const PLACEHOLDER = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect width="16" height="9" fill="#2b2b2b"/><circle cx="8" cy="4.5" r="2" fill="#ffffff" fill-opacity=".85"/><path d="M7.4 3.6v1.8l1.6-.9z" fill="#2b2b2b"/></svg>');
+  app.get('/m/:id/poster', async (req, res) => {
+    const id = Number.parseInt(req.params.id, 10) || 0;
+    const m = await db.get(`SELECT poster FROM media WHERE id = :id AND mime LIKE 'video/%' ${ACCESS_SQL}`, { id, me: req.me.id });
+    if (!m) return res.status(404).send('Not Found');
+    res.set('Content-Security-Policy', "default-src 'none'; sandbox");
+    if (!m.poster) return res.set('Cache-Control', 'private, no-cache').type('image/svg+xml').send(PLACEHOLDER); // 表紙がない(古い)動画は、再生ボタンだけの絵
+    const etag = `"p${id}-${m.poster.byteLength}"`;
+    res.set({ 'Cache-Control': 'private, no-cache', ETag: etag });
+    if (req.headers['if-none-match'] === etag) return res.status(304).end();
+    res.type('image/jpeg').send(Buffer.from(m.poster));
+  });
   // 画像の番号は、消したあとに別の人の画像で使い回されることがある。
   // 古い /media/ は1年キャッシュされて別人の画像が出てしまうので、新しい /m/ では、毎回「変わっていないか」確認する(ETag)
   app.get(['/media/:id', '/m/:id'], async (req, res) => {
     // 鍵アカウントの投稿の画像などは、見られる人だけに返す (アイコンは誰でも)
-    const m = await db.get(`SELECT mime, CASE WHEN mime LIKE 'video/%' THEN NULL ELSE data END AS data, COALESCE(size, length(data)) AS size, size IS NOT NULL AS chunked FROM media WHERE id = :id
-        AND (mime NOT LIKE 'video/%' OR user_id = :me OR EXISTS (SELECT 1 FROM post_media WHERE media_id = media.id))
-        AND NOT EXISTS (SELECT 1 FROM message_media mm JOIN messages ms ON ms.id = mm.message_id WHERE mm.media_id = media.id AND ms.sender_id != :me AND ms.recipient_id != :me)
-        AND NOT EXISTS (
-        SELECT 1 FROM post_media pm JOIN posts p ON p.id = pm.post_id
-        WHERE pm.media_id = media.id AND NOT ${canSee('p.user_id', { mute: false })})`,
+    const m = await db.get(`SELECT mime, CASE WHEN mime LIKE 'video/%' THEN NULL ELSE data END AS data, COALESCE(size, length(data)) AS size, size IS NOT NULL AS chunked FROM media WHERE id = :id ${ACCESS_SQL}`,
     { id: Number.parseInt(req.params.id, 10) || 0, me: req.me.id });
     if (!m) return res.status(404).send('Not Found');
     const meta = await db.get('SELECT user_id, created_at FROM media WHERE id = ?', [Number.parseInt(req.params.id, 10)]);

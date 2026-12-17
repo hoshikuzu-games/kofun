@@ -223,7 +223,7 @@ function composer({ replyTo, quoteOf, placeholder = randomPrompt() } = {}) {
     <div class="previews" data-previews></div>
     <div class="row">
       <label class="attach" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
-      <label class="attach" title="動画を添付 (1分・64MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
+      <label class="attach" title="動画を添付 (1分・24MBまで。大きい動画は自動で小さくします)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
       <span class="hint" data-count>0 文字</span>
       <button>${replyTo ? '返信' : quoteOf ? '引用' : 'はにわる'}</button>
     </div>
@@ -251,7 +251,7 @@ function replyScreen(me, post) {
       <div class="previews" data-previews></div>
       <div class="compose-tools">
         <label class="attach tool" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
-        <label class="attach tool" title="動画を添付 (1分・64MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
+        <label class="attach tool" title="動画を添付 (1分・24MBまで。大きい動画は自動で小さくします)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
         <span class="grow"></span>
         <span class="hint" data-count>0 文字</span>
       </div>
@@ -291,7 +291,7 @@ function composeScreen(me, reply = null, prefill = '') {
       <p class="hint space-note" data-space-note hidden>入力した文字がスペースのタイトルになります。フォロワーに通知されます。</p>
       <div class="compose-tools">
         <label class="attach tool" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
-        <label class="attach tool" title="動画を添付 (1分・64MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
+        <label class="attach tool" title="動画を添付 (1分・24MBまで。大きい動画は自動で小さくします)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
         <button type="button" class="tool" title="投票" data-poll-toggle>${icon('poll')}</button>
         <button type="button" class="tool" title="予約投稿" data-sched-toggle>${icon('clock')}</button>
         <button type="button" class="tool" title="スペース" data-space-toggle>${icon('mic')}</button>
@@ -305,7 +305,7 @@ function composeScreen(me, reply = null, prefill = '') {
 function mediaGrid(mediaIds) {
   const raw = String(mediaIds || '').split(',').filter(Boolean);
   const video = raw.find((x) => x.endsWith('v'));
-  if (video) return `<div class="media media-video"><video src="/m/${Number.parseInt(video, 10)}" controls playsinline preload="metadata"></video></div>`;
+  if (video) return `<div class="media media-video"><video src="/m/${Number.parseInt(video, 10)}" poster="/m/${Number.parseInt(video, 10)}/poster" controls playsinline preload="none"></video></div>`;
   const ids = raw.map(Number);
   if (!ids.length) return '';
   return `<div class="media media-${ids.length}">${ids.map((id) =>

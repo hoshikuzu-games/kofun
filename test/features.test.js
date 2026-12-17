@@ -1331,7 +1331,16 @@ test('動画: 2MBずつ送って1本にまとめ、投稿に付けて、部分�
   assert.equal((await db.get("SELECT COUNT(*) n FROM posts WHERE body = 'ずるい'")).n, 0);
   // 動画だけで投稿できる。同じ動画は2回付けられない
   assert.equal((await alice('/posts', { method: 'POST', form: { body: 'うごくはにわ', video: String(id) } })).status, 302); forget();
-  assert.match((await bob('/')).text, new RegExp(`<video src="/m/${id}" controls playsinline`));
+  assert.match((await bob('/')).text, new RegExp(`<video src="/m/${id}" poster="/m/${id}/poster" controls playsinline preload="none"`)); // 再生ボタンを押すまで動画は読み込まない
+  // 表紙: 表紙がないうちは、再生ボタンだけの絵。本人だけがJPEGを1回付けられる
+  assert.match((await bob(`/m/${id}/poster`)).type, /svg/);
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5]);
+  assert.equal(JSON.parse((await bob(`/m/${id}/poster`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, raw: jpeg })).text).ok, false);
+  assert.equal((await alice(`/m/${id}/poster`, { method: 'POST', headers: { 'content-type': 'text/plain' }, raw: Buffer.from('not a jpeg') })).status, 400);
+  assert.equal(JSON.parse((await alice(`/m/${id}/poster`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, raw: jpeg })).text).ok, true);
+  assert.equal(JSON.parse((await alice(`/m/${id}/poster`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, raw: jpeg })).text).ok, false);
+  { const pr = await fetch(`${base}/m/${id}/poster`, { headers: { cookie: bob.cookie() } }); assert.equal(pr.headers.get('content-type'), 'image/jpeg'); assert.ok(Buffer.from(await pr.arrayBuffer()).equals(jpeg));
+    const again = await fetch(`${base}/m/${id}/poster`, { headers: { cookie: bob.cookie(), 'if-none-match': pr.headers.get('etag') } }); assert.equal(again.status, 304); }
   await alice('/posts', { method: 'POST', form: { body: '二重', video: String(id) } });
   assert.equal((await db.get("SELECT COUNT(*) n FROM posts WHERE body = '二重'")).n, 0);
   // Range: かたまりの境目をまたいでも正しい

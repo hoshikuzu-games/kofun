@@ -78,6 +78,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   app.use(['/posts', '/settings/avatar', '/settings/header', /^\/messages\/[^/]+$/], express.urlencoded({ extended: false, limit: '16mb', parameterLimit: 20 }));
   app.use('/push', express.json({ limit: '10kb' }));
   app.use('/media/video', express.raw({ type: () => true, limit: '3mb' }));
+  app.use(/^\/m\/\d+\/poster$/, express.raw({ type: () => true, limit: '500kb' }));
   app.use('/spaces', express.json({ limit: '64kb' }));
   app.use('/draw', express.json({ limit: '64kb' }));
   app.use('/channels', express.json({ limit: '8kb' }));
