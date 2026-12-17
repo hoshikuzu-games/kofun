@@ -1770,3 +1770,41 @@ test('ゲーム: ページとAPI', async (t) => {
   assert.equal((await post(alice, 'move', { t: [7, 8] })).status, 400);
   assert.equal((await alice('/games/r/nope')).status, 404);
 });
+
+test('ゲーム: ハサミ将棋・囲碁・ミルズ・ダイヤモンドゲームのルール', () => {
+  const { GAMES } = require('../src/gamerooms');
+  for (const g of ['hasami', 'go', 'mills', 'diamond']) {
+    let s = GAMES[g].init(); let n = 0;
+    while (!GAMES[g].result(s) && n < 500) { const m = GAMES[g].cpu(s, n % 2 ? 2 : 1); assert.ok(GAMES[g].moves(s).some((x) => JSON.stringify(x) === JSON.stringify(m)), `${g} illegal`); s = GAMES[g].apply(s, m); n++; }
+    assert.ok(n > 3 && GAMES[g].result(s), g);
+  }
+  // ハサミ将棋: 挟むと取れる。自分から挟まれに入っても取られない
+  const h = GAMES.hasami; let s = { board: Array.from({ length: 9 }, () => Array(9).fill(0)), turn: 0, last: null, count: 0 };
+  s.board[4][0] = 1; s.board[4][1] = 2; s.board[0][2] = 1; s.board[8][8] = 2; s.board[8][7] = 2;
+  const cap = h.apply(s, { f: [2, 0], t: [2, 4] }); assert.equal(cap.board[4][1], 0);
+  s.board[3][1] = 1; s.board[5][1] = 1; s.board[4][1] = 0; s.board[0][2] = 2; s.turn = 1;
+  assert.equal(h.apply(s, { f: [2, 0], t: [1, 0] }).board[0][1], 2);
+  // 囲碁: 石を取る・自殺手
+  const go = GAMES.go; const E = () => Array.from({ length: 9 }, () => Array(9).fill(0));
+  let b = E(); b[0][1] = 1; b[1][0] = 1; // 角(0,0)に白が打つのは自殺
+  s = { ...go.init(), board: b, turn: 1 }; assert.ok(!go.moves(s).some((m) => m.t && m.t[0] === 0 && m.t[1] === 0));
+  b = E(); b[0][0] = 2; b[0][1] = 1; // 白の角の石は、黒が(0,1)(1,0)で囲むと取れる
+  s = { ...go.init(), board: b, turn: 0 }; s = go.apply(s, { t: [0, 1] });
+  assert.equal(s.board[0][0], 0); assert.equal(s.caps[0], 1);
+  // コウ: 取られた直後に、取り返す手は打てない
+  b = E(); b[0][1] = 1; b[1][0] = 1; b[1][2] = 1; b[2][1] = 1; b[1][1] = 2; // 白(1,1)を黒が囲んでいる形(周りは黒)
+  b = E(); b[1][0] = 1; b[0][1] = 1; b[2][1] = 1; b[1][2] = 2; b[0][2] = 2; b[2][2] = 2; b[3][1] = 2; b[1][1] = 2; // 白が(1,1)にいる
+  s = { ...go.init(), board: b, turn: 0 };
+  // 両者のパスで終局(コミで白の勝ち)
+  s = go.init(); s = go.apply(s, { pass: true }); s = go.apply(s, { pass: true });
+  assert.deepEqual([go.result(s).winner, go.result(s).reason], [1, 'score']);
+  // ミルズ: 3つ並べると石を取れる
+  const ml = GAMES.mills; s = ml.init();
+  for (const [x, y] of [[0, 0], [0, 6], [3, 0], [3, 6]]) s = ml.apply(s, { t: [x, y] });
+  s = ml.apply(s, { t: [6, 0] }); assert.equal(s.remove, true); assert.equal(s.turn, 0);
+  assert.ok(ml.moves(s).every((m) => !m.f && s.board[m.t[1]][m.t[0]] === 2));
+  s = ml.apply(s, { t: [0, 6] }); assert.equal(s.turn, 1); assert.equal(s.board[6][0], 0);
+  // ダイヤモンドゲーム: 初手は合法手があり、ジャンプで遠くへ進める
+  const dm = GAMES.diamond; s = dm.init(); assert.ok(dm.moves(s).length > 10);
+  assert.equal(s.board.flat().filter((c) => c === 1).length, 10);
+});

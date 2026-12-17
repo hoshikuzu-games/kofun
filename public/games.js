@@ -13,11 +13,15 @@
   }).then((r) => r.json()).catch(() => ({ ok: false, error: '通信に失敗しました。' }));
   const msg = (t, bad) => { const m = $('[data-msg]'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); };
   const same = (a, b) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
-  const flipped = () => st.you === 1 && (st.game === 'chess' || st.game === 'checkers');
+  const flipped = () => st.you === 1 && (st.game === 'chess' || st.game === 'checkers' || st.game === 'diamond');
 
   const piece = (c) => {
     switch (st.game) {
       case 'reversi': return c ? `<i class="gp disc d${c}"></i>` : '';
+      case 'hasami': return c ? `<i class="gp hs d${c}">歩</i>` : '';
+      case 'mills': return c > 0 ? `<i class="gp stone d${c}"></i>` : '';
+      case 'diamond': return `<i class="gp dm ${c > 0 ? `d${c}` : ''}"></i>`;
+      case 'go':
       case 'gomoku': return c ? `<i class="gp stone d${c}"></i>` : '';
       case 'connect4': return `<i class="gp hole ${c ? `d${c}` : ''}"></i>`;
       case 'checkers': return c ? `<i class="gp chk d${c === 3 ? 1 : c === 4 ? 2 : c}">${c > 2 ? '<b>K</b>' : ''}</i>` : '';
@@ -26,6 +30,7 @@
     }
   };
   const bg = (x, y) => (st.game === 'checkers' || st.game === 'chess' ? ((x + y) % 2 ? 'dk' : 'lt') : '');
+  const FLIP = (x, y) => (flipped() ? [st.cols - 1 - x, st.rows - 1 - y] : [x, y]);
 
   const targets = () => {
     if (!st.legal) return [];
@@ -38,12 +43,24 @@
     const tg = targets(); const froms = st.legal && st.legal.some((m) => m.f) ? st.legal.map((m) => m.f) : [];
     const last = st.state.last;
     let h = '';
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    if (st.game === 'diamond') {
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+        const c = st.state.board[y][x]; if (c < 0) continue;
+        const [dx, dy] = FLIP(x, y);
+        const cls = ['gc'];
+        if (tg.some((t) => t[0] === x && t[1] === y)) cls.push('hint');
+        if (sel && same(sel, [x, y])) cls.push('sel');
+        if (froms.some((f) => same(f, [x, y])) && !sel) cls.push('can');
+        if (last && (same(last.t, [x, y]) || same(last.f, [x, y]))) cls.push('last');
+        h += `<button type="button" class="${cls.join(' ')}" data-x="${x}" data-y="${y}" style="left:${4.5 + dx / (cols - 1) * 91}%;top:${3.5 + dy / (rows - 1) * 93}%" aria-label="${x}-${y}">${piece(c)}</button>`;
+      }
+    } else for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const x = flipped() ? cols - 1 - i : i; const y = flipped() ? rows - 1 - j : j;
       const c = st.state.board[y][x];
+      if (st.game === 'mills' && c < 0) { h += '<span class="gc nul"></span>'; continue; }
       const cls = ['gc', bg(x, y)];
       const isT = st.byColumn ? tg.some((t) => t[0] === x) : tg.some((t) => t[0] === x && t[1] === y);
-      if (isT && !st.byColumn) cls.push('hint');
+      if (isT && !st.byColumn && st.game !== 'go') cls.push('hint');
       if (st.byColumn && isT) cls.push('col');
       if (sel && same(sel, [x, y])) cls.push('sel');
       if (froms.some((f) => same(f, [x, y])) && !sel) cls.push('can');
@@ -55,8 +72,10 @@
     const top = st.you === 1 ? 0 : 1; const bot = 1 - top;
     const pl = (o) => {
       const p = st.players[o];
-      const mark = st.game === 'chess' ? (o ? '黒' : '白') : st.game === 'checkers' ? (o ? '白' : '黒') : (st.game === 'reversi' || st.game === 'gomoku') ? (o ? '白' : '黒') : (o ? '黄' : '赤');
-      return `<b>${esc(p ? p.name : '募集中')}</b><span class="hint">${mark}${st.status === 'play' && st.turn === o ? ' ・ 手番' : ''}</span>`;
+      const MARK = { chess: ['白', '黒'], checkers: ['黒', '白'], reversi: ['黒', '白'], gomoku: ['黒', '白'], go: ['黒', '白'], mills: ['黒', '白'], hasami: ['先手', '後手'], diamond: ['赤', '青'], connect4: ['赤', '黄'] };
+      const mark = (MARK[st.game] || ['先手', '後手'])[o];
+      const ex = st.game === 'go' ? `<span class="sg-clock">取った石 ${st.state.caps[o]}</span>` : st.game === 'mills' ? `<span class="sg-clock">手持ち ${st.state.hand[o]}</span>` : '';
+      return `<b>${esc(p ? p.name : '募集中')}</b><span class="hint">${mark}${st.status === 'play' && st.turn === o ? ' ・ 手番' : ''}</span>${ex}`;
     };
     const t = $('[data-pl=top]'); const bt = $('[data-pl=bottom]');
     t.innerHTML = pl(top); bt.innerHTML = pl(bot);
@@ -70,11 +89,12 @@
     if (st.status === 'wait') m = st.you >= 0 ? 'あいてを待っています…' : '参加すると、対局がはじまります。';
     else if (st.status === 'play') {
       if (st.you < 0) m = `${esc(st.players[st.turn]?.name || '')}の番です(観戦中)`;
-      else if (st.turn === st.you) m = st.state.check ? 'あなたの番です。チェック！' : 'あなたの番です。';
+      else if (st.turn === st.you) m = st.state.check ? 'あなたの番です。チェック！' : st.state.remove ? 'ミルです。取る相手の石を選んでください。' : st.game === 'go' && st.state.passes === 1 ? 'あいてがパスしました。あなたの番です。' : 'あなたの番です。';
       else m = 'あいての番です…';
     } else if (st.result) {
       const w = st.result.winner;
       m = w == null ? `引き分け(${st.result.text})` : `${st.players[w]?.name || ''} の勝ち(${st.result.text})`;
+      if (st.result.score) m += ` 黒${st.result.score[0]} 対 白${st.result.score[1]}(コミ6.5)`;
       if (st.you >= 0 && w != null) bad = st.you !== w;
     }
     msg(m.replace(/&amp;/g, '&'), bad);

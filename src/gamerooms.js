@@ -2,11 +2,11 @@
 const crypto = require('node:crypto');
 
 const GAMES = {};
-for (const id of ['reversi', 'gomoku', 'connect4', 'checkers', 'chess']) { const g = require(`./games/${id}`); GAMES[g.id] = g; }
+for (const id of ['reversi', 'gomoku', 'connect4', 'checkers', 'chess', 'hasami', 'go', 'mills', 'diamond']) { const g = require(`./games/${id}`); GAMES[g.id] = g; }
 const CPU_LEVELS = { 1: 'よわい', 2: 'ふつう', 3: 'つよい' };
 const MAX_ROOMS = 100;
 const CPU_ID = -1;
-const REASONS = { five: '5つ並びました', four: '4つ並びました', full: '盤がいっぱいになりました', nomove: '動かせるコマがなくなりました', checkmate: 'チェックメイト', stalemate: 'ステイルメイト', insufficient: '勝負がつきません', draw: '引き分け', repetition: '同じ形が3回', end: '石の数で決着', count: '石の数', resign: '投了' };
+const REASONS = { five: '5つ並びました', four: '4つ並びました', full: '盤がいっぱいになりました', nomove: '動かせるコマがなくなりました', checkmate: 'チェックメイト', stalemate: 'ステイルメイト', insufficient: '勝負がつきません', draw: '引き分け', repetition: '同じ形が3回', end: '石の数で決着', count: '石の数', score: '陣地の数で決着', few: '石が2つになりました', capture: '駒を取りつくしました', goal: '全部ゴールに入りました', resign: '投了' };
 
 const same = (a, b) => (!a && !b) || (a && b && a[0] === b[0] && a[1] === b[1]);
 
