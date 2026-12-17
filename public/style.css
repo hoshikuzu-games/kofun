@@ -1308,3 +1308,13 @@ html.skin-fade, html.skin-fade body, html.skin-fade .card, html.skin-fade header
 /* kofun 版の「古墳」(いいね)は緑 */
 :root:not([data-skin]) { --like: #2f9e5e; }
 :root:not([data-skin]) .mv-pill.like.on { color: #2f9e5e; }
+
+/* 起動画面: 古墳が現れ、入口の穴へ向かって近づき、穴の向こうにホームが広がる */
+#splash { position: fixed; inset: 0; z-index: 100000; background: transparent; animation: sp-out 2.1s linear forwards; touch-action: none; }
+#splash svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#splash .sp-g { transform-origin: 50px 79px; animation: sp-zoom 2.1s linear forwards; }
+#splash .sp-shape { animation: sp-pop 2.1s linear forwards; transform-origin: 50px 60px; }
+@keyframes sp-pop { 0% { opacity: 0; transform: scale(.82); animation-timing-function: cubic-bezier(.2,.9,.3,1.2); } 26% { opacity: 1; transform: scale(1); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes sp-zoom { 0%, 46% { transform: scale(1); animation-timing-function: cubic-bezier(.6,0,.9,.4); } 100% { transform: scale(90); } }
+@keyframes sp-out { 0%, 94% { opacity: 1; visibility: visible; pointer-events: auto; } 100% { opacity: 0; visibility: hidden; pointer-events: none; } }
+@media (prefers-reduced-motion: reduce) { #splash { display: none; } }

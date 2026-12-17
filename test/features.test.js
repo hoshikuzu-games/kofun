@@ -2223,3 +2223,10 @@ test('隠しスキン Helsinki: 10回タップで切り替わる・設定から�
   await alice('/settings/skin', { method: 'POST', form: { skin: 'kofun' } });
   assert.doesNotMatch((await alice('/')).text, /data-skin/);
 });
+
+test('起動画面: ホームを開いた最初の1回だけ出る (古墳の穴をくぐる)', async (t) => {
+  const { alice } = await world(t);
+  assert.match((await alice('/')).text, /<div id="splash"/);
+  assert.doesNotMatch((await alice('/')).text, /id="splash"/); // 続けて開いても、もう出ない
+  assert.doesNotMatch((await alice('/search')).text, /id="splash"/);
+});

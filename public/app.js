@@ -1183,3 +1183,6 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     setTimeout(() => location.reload(), 1300); // 文言も入れ替わった画面にする
   });
 })();
+
+// 起動画面は、終わったら取り除く (CSSだけでも見えなくなる)
+{ const sp = document.getElementById('splash'); if (sp) setTimeout(() => sp.remove(), 2600); }

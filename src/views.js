@@ -154,7 +154,18 @@ function accountSwitcher(me) {
   </div>`;
 }
 
-function layout({ title, me, body, flash, counts = {}, path = '', theme = '', skin = '' }) {
+// 起動画面: 古墳 (Helsinki スキンでは大聖堂) が出てきて、その入口の穴をくぐって、ホームへ進む
+function splash(hel) {
+  const door = 'M43 86V76a7 7 0 0 1 14 0V86Z';
+  const shape = hel
+    ? `<g fill="#fff"><path d="M38 58V44a12 12 0 0 1 24 0v14zM49.2 28h1.6v5h-1.6zM22 58v-8a4.5 4.5 0 0 1 9 0v8zM69 58v-8a4.5 4.5 0 0 1 9 0v8zM18 58h64v28H18z"/></g><g fill="#9db8e0"><path d="M26 62h4v20h-4zM34 62h4v20h-4zM62 62h4v20h-4zM70 62h4v20h-4z"/></g>`
+    : `<g fill="#2f5e3e" stroke="#c49a6c" stroke-width="2.4" stroke-linejoin="round"><circle cx="50" cy="34" r="17"/><path d="M36 47h28l24 39H12z"/></g><g fill="#2f5e3e"><circle cx="50" cy="34" r="16"/><path d="M36.6 46h26.8l23.2 39H13.4z"/></g>`;
+  return `<div id="splash" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" focusable="false">
+<defs><mask id="sp-hole" maskUnits="userSpaceOnUse" x="-200" y="-200" width="500" height="500"><rect x="-200" y="-200" width="500" height="500" fill="#fff"/><path d="${door}" fill="#000"/></mask></defs>
+<g class="sp-g" mask="url(#sp-hole)"><rect x="-200" y="-200" width="500" height="500" fill="${hel ? '#003580' : '#7a5c3e'}"/><g class="sp-shape">${shape}</g></g></svg></div>`;
+}
+
+function layout({ title, me, body, flash, counts = {}, path = '', theme = '', skin = '', splash: showSplash = false }) {
   const hel = skin === 'helsinki';
   const SITE = hel ? 'Helsinki' : SITE_NAME;
   const logo = `<a class="logo" href="/">${hel ? `<svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${HEL_GLYPH}</svg>` : ''}${esc(SITE)}</a>`;
@@ -217,6 +228,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
 ${me ? `<script src="/space.js?v=${ASSET_VERSION}" defer></script>` : ''}
 </head>
 <body class="${me ? 'signed-in' : ''}">
+${showSplash ? splash(hel) : ''}
 ${header}
 <main>
 ${flash ? `<p class="flash ${esc(flash.type)}">${esc(flash.text)}</p>` : ''}

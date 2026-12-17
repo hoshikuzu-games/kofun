@@ -151,8 +151,12 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
     db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces, drawing, shogi, games, mahjong, puyo, yacht, mawashi,
     flash: (res, type, text) =>
       res.cookie('kofun_flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 60_000 }),
-    render: (req, res, title, body, status = 200) =>
-      res.status(status).type('html').send(v.layout({ title, me: req.me, body, flash: req.flash, counts: req.counts, path: req.path, theme: req.cookies?.kofun_theme, skin: Number(req.me?.helsinki) === 2 ? 'helsinki' : '' })),
+    render: (req, res, title, body, status = 200) => {
+      // 起動画面は、開いたとき(30分ぶりのホーム)に1回だけ
+      const splash = !!req.me && req.method === 'GET' && req.path === '/' && !req.cookies?.kofun_splash;
+      if (splash) res.cookie('kofun_splash', '1', { sameSite: 'lax', maxAge: 30 * 60 * 1000, secure: secureCookies });
+      return res.status(status).type('html').send(v.layout({ title, me: req.me, body, flash: req.flash, counts: req.counts, path: req.path, theme: req.cookies?.kofun_theme, skin: Number(req.me?.helsinki) === 2 ? 'helsinki' : '', splash }));
+    },
     notFound: (req, res, what = 'ページ') =>
       ctx.render(req, res, '見つかりません', `<p class="empty">${what}が見つかりません。</p>`, 404),
     requireAdmin: (req, res, next) => (req.me?.is_admin ? next() : res.status(404).send('Not Found')),
