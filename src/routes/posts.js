@@ -239,7 +239,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
           EXISTS (SELECT 1 FROM follows WHERE follower_id = :me AND followee_id = u.id) AS following,
           EXISTS (SELECT 1 FROM follow_requests WHERE requester_id = :me AND target_id = u.id) AS requested
         FROM users u WHERE u.is_active = 1 AND u.id IN (${sql}) AND NOT ${blockedWith('u.id')} ORDER BY u.username`, { me: req.me.id, id });
-      if (req.query.sheet) return res.type('html').send(v.userList(users, req.me)); // 長押しで開くシート用 (一覧だけ)
+      if (req.query.sheet) return res.type('html').send(Number(req.me.helsinki) === 2 ? require('../skin').helsinkiText(v.userList(users, req.me)) : v.userList(users, req.me)); // 長押しで開くシート用 (一覧だけ)
       render(req, res, title, `<p><a href="/posts/${id}">← はにわに戻る</a></p><h1>${title}</h1>${v.userList(users, req.me)}`);
     });
   }

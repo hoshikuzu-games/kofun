@@ -198,7 +198,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
       </nav>
       ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}</a>`}`
     : `<header><span class="header-spacer"></span>${logo}<span class="header-spacer"></span></header>`;
-  return `<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}${hel ? ' data-skin="helsinki"' : ''}>
 <head>
 <meta charset="utf-8">
@@ -224,6 +224,7 @@ ${body}
 </main>
 </body>
 </html>`;
+  return hel ? require('./skin').helsinkiText(html) : html;
 }
 
 function tabs(items, active) {

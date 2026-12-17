@@ -180,7 +180,7 @@
     }, 'image/png');
   });
   $('[data-post]').addEventListener('click', async () => {
-    const caption = prompt('はにわに添えるひとこと (空でもOK)', '');
+    const caption = prompt(skinText('はにわに添えるひとこと (空でもOK)'), '');
     if (caption === null) return;
     const c = flat();
     let data = c.toDataURL('image/png');

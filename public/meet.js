@@ -6,7 +6,7 @@
   let queue = []; let loading = false; let ended = false; let busy = false; const seen = new Set();
 
   const card = (u) => { const el = document.createElement('div'); el.className = 'meet-card'; el.dataset.id = u.id;
-    el.innerHTML = `<img class="meet-pic" src="${esc(u.avatar)}" alt="" draggable="false"><div class="meet-info"><b>${esc(u.name)}</b><span class="hint">@${esc(u.username)} ・ はにわ ${u.posts}件</span><p>${u.bio ? esc(u.bio) : '<span class="hint">自己紹介はまだありません</span>'}</p><a href="/u/${esc(u.username)}" class="meet-prof">プロフィールを見る</a></div><span class="meet-stamp yes">いいね</span><span class="meet-stamp no">パス</span>`;
+    el.innerHTML = `<img class="meet-pic" src="${esc(u.avatar)}" alt="" draggable="false"><div class="meet-info"><b>${esc(u.name)}</b><span class="hint">@${esc(u.username)} ・ ${skinText('はにわ')} ${u.posts}件</span><p>${u.bio ? esc(u.bio) : '<span class="hint">自己紹介はまだありません</span>'}</p><a href="/u/${esc(u.username)}" class="meet-prof">プロフィールを見る</a></div><span class="meet-stamp yes">いいね</span><span class="meet-stamp no">パス</span>`;
     return el; };
 
   async function load() {

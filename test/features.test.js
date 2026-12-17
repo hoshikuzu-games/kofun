@@ -2213,6 +2213,12 @@ test('隠しスキン Helsinki: 解放するまで切り替えられない・解
   await alice('/settings/skin', { method: 'POST', form: { skin: 'helsinki' } });
   const page = (await alice('/')).text;
   assert.match(page, /data-skin="helsinki"/); assert.match(page, /logo-mark[^]*Helsinki<\/a>/); assert.match(page, /<title>[^<]*Helsinki/); assert.doesNotMatch(page, /<title>[^<]*kofun/);
+  // 画面の言葉は言い換えるが、人が書いた投稿は書き換えない
+  await alice('/posts', { method: 'POST', form: { body: 'はにわと古墳とkofun' } });
+  const home = (await alice('/')).text;
+  assert.match(home, /<div class="body">はにわと古墳とkofun<\/div>/);
+  assert.doesNotMatch(home.replace(/<div class="body">[^]*?<\/div>/g, '').replace(/<script[^]*?<\/script>/g, ''), /はにわ/);
+  assert.match(home, /aria-label="Helsinkiを立てる"/);
   await alice('/settings/skin', { method: 'POST', form: { skin: 'kofun' } });
   assert.doesNotMatch((await alice('/')).text, /data-skin/);
 });

@@ -1,3 +1,5 @@
+// Helsinki スキンのときは、画面に出す「はにわ」を Helsinki と言い換える (人が書いた文章には使わない)
+window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ? s.replace(/はにわる/g, 'Helsinkiする').replace(/はにわ/g, 'Helsinki').replace(/古墳/g, 'ヘルシンキ').replace(/kofun/g, 'Helsinki') : s);
 // ピンチ・ダブルタップの拡大を止める (iPhone Safari は viewport の指定だけでは拡大できてしまう)
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault()));
 // ゲームなどのリアルタイム接続: アプリを閉じたり別タブに行ったりして戻ったとき、つなぎ直して最新の状態をもらう
@@ -587,7 +589,7 @@
     const num = button.querySelector('.num');
     if (kind === 'repost') { // 表示する数 = リポスト + 引用
       const label = button.parentElement.querySelector('.lbl');
-      if (label) label.textContent = on ? '並べるのを取り消す' : 'はにわを並べる';
+      if (label) label.textContent = skinText(on ? '並べるのを取り消す' : 'はにわを並べる');
       if (num && count !== undefined) { const n = count + (Number(button.dataset.quotes) || 0); num.textContent = n > 0 ? n : ''; }
       return;
     }
@@ -699,7 +701,7 @@
         <span class="mv-count"></span>
         <div class="mv-menu-wrap">
           <button type="button" class="mv-btn" data-mv="menu" aria-label="その他">${SVG('<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>')}</button>
-          <div class="mv-menu" hidden><button type="button" data-mv="save">写真に保存</button><a href="/posts/${pid}" data-mv="open">はにわを開く</a></div>
+          <div class="mv-menu" hidden><button type="button" data-mv="save">写真に保存</button><a href="/posts/${pid}" data-mv="open">${skinText('はにわを開く')}</a></div>
         </div>
       </div>
       <div class="mv-track">${links.map((l) => `<div class="mv-slide"><img src="${l.href}" alt=""></div>`).join('')}</div>
@@ -711,7 +713,7 @@
           <button type="button" class="mv-pill bookmark" data-mv="bookmark">${icon('.act-bookmark')}</button>
           <button type="button" class="mv-pill" data-mv="share" aria-label="共有">${SVG('<path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>')}</button>
         </div>
-        <a class="mv-reply" href="/compose?reply=${pid}" data-mv="reply">返信をはにわる</a>
+        <a class="mv-reply" href="/compose?reply=${pid}" data-mv="reply">${skinText('返信をはにわる')}</a>
       </div>`;
     const track = el.querySelector('.mv-track');
     const count = el.querySelector('.mv-count');
@@ -913,7 +915,7 @@
     const refresh = async () => {
       onBtn.hidden = offBtn.hidden = testBtn.hidden = true;
       if (isIOS && !standalone) {
-        status.textContent = 'iPhone では、ホーム画面に追加した kofun アプリから設定できます。';
+        status.textContent = skinText('iPhone では、ホーム画面に追加した kofun アプリから設定できます。');
         iosHelp.hidden = false;
         return;
       }
