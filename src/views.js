@@ -219,12 +219,12 @@ function composer({ replyTo, quoteOf, placeholder = randomPrompt() } = {}) {
   return `<form method="post" action="/posts" class="composer" data-composer>
     ${quoteOf ? `<input type="hidden" name="quote_of" value="${Number(quoteOf)}">` : ''}
     ${replyTo ? `<input type="hidden" name="reply_to" value="${Number(replyTo)}">` : ''}
-    <textarea name="body" maxlength="500" placeholder="${esc(placeholder)}" rows="3" data-counter></textarea>
+    <textarea name="body" placeholder="${esc(placeholder)}" rows="3" data-counter></textarea>
     <div class="previews" data-previews></div>
     <div class="row">
       <label class="attach" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
       <label class="attach" title="動画を添付 (1分・64MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
-      <span class="hint" data-count>0 / 500</span>
+      <span class="hint" data-count>0 文字</span>
       <button>${replyTo ? '返信' : quoteOf ? '引用' : 'はにわる'}</button>
     </div>
   </form>`;
@@ -246,14 +246,14 @@ function replyScreen(me, post) {
         <p>${esc(snippet) || '(画像)'}</p><p class="hint">@${esc(post.username)} さんに返信</p></div></div>
       <div class="compose-body">
         ${avatar(me, 'small')}
-        <textarea name="body" maxlength="500" placeholder="返信をはにわる" data-counter autofocus></textarea>
+        <textarea name="body" placeholder="返信をはにわる" data-counter autofocus></textarea>
       </div>
       <div class="previews" data-previews></div>
       <div class="compose-tools">
         <label class="attach tool" title="画像を添付 (4枚まで)">${icon('image')}<input type="file" accept="image/*" multiple data-images hidden></label>
         <label class="attach tool" title="動画を添付 (1分・64MBまで)">${icon('video')}<input type="file" accept="video/mp4,video/quicktime,video/webm,video/*" data-video hidden></label>
         <span class="grow"></span>
-        <span class="hint" data-count>0 / 500</span>
+        <span class="hint" data-count>0 文字</span>
       </div>
     </form>
   </div>`;
@@ -273,7 +273,7 @@ function composeScreen(me, reply = null, prefill = '') {
       <input type="hidden" name="from" value="compose">
       <div class="compose-body">
         ${avatar(me, 'small')}
-        <textarea name="body" maxlength="500" placeholder="${randomPrompt()}" data-counter autofocus>${esc(prefill)}</textarea>
+        <textarea name="body" placeholder="${randomPrompt()}" data-counter autofocus>${esc(prefill)}</textarea>
       </div>
       <div class="previews" data-previews></div>
       <div class="poll-edit" data-poll-edit hidden>
@@ -296,7 +296,7 @@ function composeScreen(me, reply = null, prefill = '') {
         <button type="button" class="tool" title="予約投稿" data-sched-toggle>${icon('clock')}</button>
         <button type="button" class="tool" title="スペース" data-space-toggle>${icon('mic')}</button>
         <span class="grow"></span>
-        <span class="hint" data-count>0 / 500</span>
+        <span class="hint" data-count>0 文字</span>
       </div>
     </form>
   </div>`;

@@ -171,7 +171,7 @@
       submit.textContent = on ? 'スペース開始' : submitLabel;
       if (on) submit.setAttribute('formaction', '/spaces'); else submit.removeAttribute('formaction');
       textarea.placeholder = on ? 'スペースのタイトル' : promptText;
-      textarea.maxLength = on ? 60 : 500;
+      if (on) textarea.maxLength = 60; else textarea.removeAttribute('maxlength');
       textarea.focus();
     };
     const showOpts = (n) => pollOpts.forEach((o, i) => { o.hidden = i >= Math.max(2, n); });
@@ -332,8 +332,8 @@
     const update = () => {
       if (!count) return;
       const n = [...textarea.value].length;
-      count.textContent = `${n} / 500`;
-      count.classList.toggle('over', n > 500);
+      count.textContent = `${n} 文字`;
+      count.classList.toggle('over', n > 20000);
     };
     textarea.addEventListener('input', update);
     update();

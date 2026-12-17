@@ -69,8 +69,8 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       AND NOT EXISTS (SELECT 1 FROM post_media WHERE media_id = media.id)`, [videoId, req.me.id]);
     if (videoId && !video) { flash(res, 'error', '動画を読み込めませんでした。もう一度選んでください。'); return res.redirect(back); }
     if (video && images.length) { flash(res, 'error', '動画と画像は同時に付けられません。'); return res.redirect(back); }
-    if ((!body && !images.length && !video) || [...body].length > 500) {
-      flash(res, 'error', 'はにわは 500 文字までです (文字か画像のどちらかが必要です)。');
+    if ((!body && !images.length && !video) || [...body].length > 20000) {
+      flash(res, 'error', 'はにわが長すぎます (2万文字まで) (文字か画像のどちらかが必要です)。');
       return res.redirect(back);
     }
     // 荒らし対策: 同じ文章を続けて投稿することはできない
@@ -197,7 +197,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       const q = (k) => (typeof req.query[k] === 'string' ? req.query[k].trim() : '');
       const text = q('text'); const url = q('url'); const title = q('title');
       const parts = [text || title, url && !text.includes(url) ? url : ''].filter(Boolean);
-      const shared = [...parts.join('\n')].slice(0, 500).join('');
+      const shared = [...parts.join('\n')].slice(0, 20000).join('');
       return render(req, res, 'はにわ', v.composeScreen(req.me, null, shared));
     }
     const post = await feed.getPost(db, replyId, req.me.id);
@@ -317,7 +317,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     if (left <= 0) { flash(res, 'error', '編集できるのは、投稿から1時間以内です。'); return res.redirect(`/posts/${post.id}`); }
     render(req, res, 'はにわを編集', `<section class="card narrow"><h1>はにわを編集</h1>
       <form method="post" action="/posts/${post.id}/edit" class="stack">
-        <textarea name="body" maxlength="500" rows="6" required autofocus>${v.esc(post.body)}</textarea>
+        <textarea name="body" rows="6" required autofocus>${v.esc(post.body)}</textarea>
         <p class="hint">投稿から1時間以内だけ編集できます (あと約${Math.max(1, Math.ceil(left / 60))}分)。編集すると「編集済み」と表示されます。画像・動画・投票は変えられません。</p>
         <div class="row"><a href="/posts/${post.id}">キャンセル</a><button>保存</button></div>
       </form></section>`);
@@ -329,7 +329,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     if (Math.floor(Date.now() / 1000) - post.created_at >= EDIT_SECONDS) { flash(res, 'error', '編集できるのは、投稿から1時間以内です。'); return res.redirect(`/posts/${post.id}`); }
     const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
     const hasMedia = await db.get('SELECT 1 FROM post_media WHERE post_id = ?', [post.id]);
-    if ((!body && !hasMedia) || [...body].length > 500) { flash(res, 'error', 'はにわは 500 文字までです (文字か画像のどちらかが必要です)。'); return res.redirect(back); }
+    if ((!body && !hasMedia) || [...body].length > 20000) { flash(res, 'error', 'はにわが長すぎます (2万文字まで) (文字か画像のどちらかが必要です)。'); return res.redirect(back); }
     if (body === post.body) return res.redirect(`/posts/${post.id}`);
     const stmts = [
       ['UPDATE posts SET body = :body, edited_at = unixepoch(), orig_body = COALESCE(orig_body, body) WHERE id = :id', { body, id: post.id }],
