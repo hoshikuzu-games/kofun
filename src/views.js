@@ -50,7 +50,8 @@ function formatTime(unix) {
 // user には username, display_name, avatar_media_id が入っている想定
 // 数の表記: 9,999 まではそのまま(桁区切り)。1万からは「1万」「1.2万」、1億からは「1.2億」
 function compactCount(n) {
-  n = Math.max(0, Math.floor(Number(n) || 0));
+  n = Math.trunc(Number(n) || 0);
+  if (n < 0) return `-${compactCount(-n)}`; // 管理画面で負の数を足したときだけ、マイナスになる
   const unit = (div, u) => { const x = Math.floor((n / div) * 10) / 10; return `${Number.isInteger(x) ? x : x.toFixed(1)}${u}`; };
   if (n >= 100000000) return unit(100000000, '億');
   if (n >= 10000) return unit(10000, '万');
