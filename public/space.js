@@ -17,6 +17,7 @@
     micoff: SVG('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>'),
     hand: SVG('<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v6.5c0 4.2-2.4 7.5-6.2 7.5-2.8 0-4-1.4-5.8-4.4l-1.3-2.1a1.5 1.5 0 0 1 2.5-1.6L8 13"/>'),
     kofun: '<svg class="verified kofun" viewBox="0 0 24 24" role="img" aria-label="古墳"><title>古墳</title><circle cx="12" cy="12" r="11" fill="#2f9e5e"/><path fill="#fff" d="M12 5.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2zM10 12l-3.2 6.6h10.4L14 12z"/></svg>',
+    kofunHel: '<svg class="verified hel" viewBox="0 0 24 24" aria-label="Helsinki"><circle cx="12" cy="12" r="11" fill="#003580"/><g fill="#fff" transform="translate(12 12.3) scale(.62) translate(-12 -11.5)"><path d="M12 3.2c-2 0-3.3 1.5-3.3 3.3v1.3h6.6V6.5c0-1.8-1.3-3.3-3.3-3.3zM11.4 1.4h1.2V3h-1.2zM4.6 8.6a1.4 1.4 0 0 1 2.8 0v.6H4.6zM16.6 8.6a1.4 1.4 0 0 1 2.8 0v.6h-2.8zM3.4 10h17.2v1H3.4zM4.6 11.6h14.8V19H4.6zM2.6 19.6h18.8v1.6H2.6z"/></g></svg>',
     blue: '<svg class="verified blue" viewBox="0 0 24 24" aria-label="認証済み"><path fill="#1d9bf0" d="M12 1.5l2.4 1.9 3-.3 1.1 2.8 2.8 1.1-.3 3 1.9 2.4-1.9 2.4.3 3-2.8 1.1-1.1 2.8-3-.3L12 22.5l-2.4-1.9-3 .3-1.1-2.8-2.8-1.1.3-3L1.1 12 3 9.6l-.3-3 2.8-1.1 1.1-2.8 3 .3z"/><path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7.5 12.3l3 3 6-6.3"/></svg>',
     check: '<svg class="verified" viewBox="0 0 24 24" aria-label="認証済み"><path fill="#E2A700" d="M12 1.5l2.4 1.9 3-.3 1.1 2.8 2.8 1.1-.3 3 1.9 2.4-1.9 2.4.3 3-2.8 1.1-1.1 2.8-3-.3L12 22.5l-2.4-1.9-3 .3-1.1-2.8-2.8-1.1.3-3L1.1 12 3 9.6l-.3-3 2.8-1.1 1.1-2.8 3 .3z"/><path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7.5 12.3l3 3 6-6.3"/></svg>',
   };
@@ -81,7 +82,7 @@
     ].join('') : '';
     return `<div class="person" data-uid="${m.id}">
       <a href="/u/${esc(m.username)}"><img class="avatar ${isSpk ? 'big' : 'small'}" src="${m.avatar ? `/m/${Number(m.avatar)}` : '/default-avatar.png'}" alt=""></a>
-      <div class="pname">${esc(m.name)}${m.verified === 2 ? ICON.kofun : m.verified === 3 ? ICON.blue : m.verified ? ICON.check : ''}${m.role === 'host' ? ' <span class="badge">ホスト</span>' : ''}
+      <div class="pname">${esc(m.name)}${m.verified === 2 ? ICON.kofun + ICON.kofunHel : m.verified === 3 ? ICON.blue : m.verified ? ICON.check : ''}${m.role === 'host' ? ' <span class="badge">ホスト</span>' : ''}
         ${isSpk ? (m.muted ? `<span class="mic off" title="ミュート">${ICON.micoff}</span>` : `<span class="mic" title="話し中">${ICON.mic}</span>`) : ''}${m.hand ? `<span class="mic hand" title="手を挙げています">${ICON.hand}</span>` : ''}</div>
       ${buttons ? `<div class="pbtn">${buttons}</div>` : ''}</div>`;
   };

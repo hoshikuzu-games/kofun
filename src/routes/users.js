@@ -342,6 +342,13 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         </form>
         <p class="hint">「システムに従う」は、端末のライト・ダークの設定に合わせて自動で切り替わります。この設定は、この端末だけに保存されます。</p>
       </section>
+      ${me.helsinki ? `<section class="card narrow">
+        <h1>スキン</h1>
+        <form method="post" action="/settings/skin" class="theme-choice">
+          ${[['kofun', 'kofun'], ['helsinki', 'Helsinki']].map(([k, t]) => `<button name="skin" value="${k}" class="secondary${(Number(me.helsinki) === 2 ? 'helsinki' : 'kofun') === k ? ' on' : ''}">${t}</button>`).join('')}
+        </form>
+        <p class="hint">Helsinki を解放しました。ロゴ・色・バッジ・初期アイコンが Helsinki になります。このアカウントに保存され、どの端末でも同じです。</p>
+      </section>` : ''}
       <section class="card narrow">
         <h1>ヘッダー画像</h1>
         <form method="post" action="/settings/header" class="stack" data-header-form>
@@ -419,6 +426,17 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     const theme = ['light', 'dark'].includes(req.body.theme) ? req.body.theme : 'auto';
     if (theme === 'auto') res.clearCookie('kofun_theme', { sameSite: 'lax' });
     else res.cookie('kofun_theme', theme, { sameSite: 'lax', maxAge: 365 * 24 * 3600 * 1000 });
+    res.redirect('/settings');
+  });
+
+  // 隠し要素: ロゴを10回タップすると Helsinki スキンが解放される (解放だけ。切り替えは設定から)
+  app.post('/settings/helsinki/unlock', async (req, res) => {
+    const fresh = (await db.run('UPDATE users SET helsinki = 1 WHERE id = ? AND helsinki = 0', [req.me.id])).changes > 0;
+    res.set('Cache-Control', 'no-store').json({ ok: true, fresh });
+  });
+  app.post('/settings/skin', async (req, res) => {
+    if (!req.me.helsinki) return res.redirect('/settings');
+    await db.run('UPDATE users SET helsinki = ? WHERE id = ?', [req.body?.skin === 'helsinki' ? 2 : 1, req.me.id]);
     res.redirect('/settings');
   });
 

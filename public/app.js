@@ -1158,3 +1158,18 @@
     fetch('/session-check', { cache: 'no-store', credentials: 'same-origin' }).then((r) => { if (r.status === 401) location.replace('/login'); }).catch(() => {});
   });
 })();
+
+// 隠し要素: ロゴを10回つづけてタップすると、Helsinki スキンが解放される
+(() => {
+  let taps = 0; let last = 0; let busy = false;
+  document.addEventListener('click', async (e) => {
+    const logo = e.target.closest('.logo'); if (!logo) return;
+    const now = Date.now(); taps = now - last < 900 ? taps + 1 : 1; last = now;
+    if (taps > 1) e.preventDefault(); // 2回目からは移動しない (最初の1回だけ「ホーム」へ)
+    if (taps < 10 || busy) return;
+    taps = 0; busy = true;
+    const j = await fetch('/settings/helsinki/unlock', { method: 'POST', credentials: 'same-origin' }).then((r) => r.json()).catch(() => null);
+    busy = false;
+    if (j && j.ok) { alert(j.fresh ? 'Helsinki を解放しました。設定の「スキン」から切り替えられます。' : 'Helsinki は解放済みです。設定の「スキン」から切り替えられます。'); }
+  });
+})();

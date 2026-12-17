@@ -1281,3 +1281,16 @@ body:has(.mawashi) a.fab { display: none; }
 .rx-who li a:hover { background: var(--bg); } .rx-who small { color: var(--muted, #888); } .rx-who .avatar { width: 28px; height: 28px; flex: none; border-radius: 50%; }
 
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+
+/* ---- 隠しスキン Helsinki (html[data-skin="helsinki"]) ---- */
+.verified.hel { display: none; }
+.logo-mark { width: 1.05em; height: 1.05em; vertical-align: -0.14em; margin-right: 6px; color: var(--accent); }
+:root[data-skin="helsinki"] .verified.kofun { display: none; }
+:root[data-skin="helsinki"] .verified.hel { display: inline-block; }
+:root[data-skin="helsinki"] img[src="/default-avatar.png"] { content: url(/default-avatar-helsinki.svg); }
+:root[data-skin="helsinki"] { --bg: #f2f6fb; --line: #dbe3ee; --accent: #003580; --accent-ink: #fff; }
+:root[data-skin="helsinki"][data-theme="dark"] { --bg: #0f1722; --card: #162030; --text: #e6edf6; --muted: #93a4ba; --line: #24344a; --accent: #6ea8ff; --accent-ink: #0f1722; }
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="helsinki"]:not([data-theme="light"]) { --bg: #0f1722; --card: #162030; --text: #e6edf6; --muted: #93a4ba; --line: #24344a; --accent: #6ea8ff; --accent-ink: #0f1722; }
+}
+:root[data-skin="helsinki"] .rx-chip.on { background: #e3eefc; border-color: #2a6bd1; color: #123f86; }

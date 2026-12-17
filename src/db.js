@@ -302,6 +302,7 @@ const COLUMNS = [
   ['posts', 'quote_of', 'INTEGER REFERENCES posts(id)'], // 引用元の投稿
   ['users', 'is_private', 'INTEGER NOT NULL DEFAULT 0'], // 鍵アカウント
   ['users', 'swipe_on', 'INTEGER NOT NULL DEFAULT 0'], // 1 のとき、スワイプ交流に出る(参加した人だけ)
+  ['users', 'helsinki', 'INTEGER NOT NULL DEFAULT 0'], // 隠しスキン Helsinki: 0=未解放 1=解放済み 2=使用中
   ['users', 'group_id', 'INTEGER'], // 同じ人の複数アカウントをまとめる (NULL は自分だけ)
   ['bookmarks', 'folder_id', 'INTEGER'], // ブックマークのフォルダ (NULL = 未分類)
   ['users', 'deleted_at', 'INTEGER'], // 本人が削除した時刻 (30日以内なら復活できる)

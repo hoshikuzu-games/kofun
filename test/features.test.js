@@ -2198,3 +2198,21 @@ test('DM: 画像を送れる。送った2人だけが見られる', async (t) =>
   // 変な画像は、はじく
   await post(alice, 'bob', [['body', 'x'], ['images', 'data:image/png;base64,AAAA']]); assert.equal((await db.all('SELECT id FROM messages')).length, 2);
 });
+
+test('隠しスキン Helsinki: 解放するまで切り替えられない・解放後は設定で切り替えでき、ロゴと色が変わる', async (t) => {
+  const { db, alice } = await world(t);
+  assert.doesNotMatch((await alice('/settings')).text, /action="\/settings\/skin"/);
+  await alice('/settings/skin', { method: 'POST', form: { skin: 'helsinki' } }); // 未解放では効かない
+  assert.equal((await db.get("SELECT helsinki FROM users WHERE username = 'alice'")).helsinki, 0);
+  assert.match((await alice('/')).text, /class="logo" href="\/">kofun</);
+  const j = JSON.parse((await alice('/settings/helsinki/unlock', { method: 'POST' })).text);
+  assert.deepEqual([j.ok, j.fresh], [true, true]);
+  assert.equal(JSON.parse((await alice('/settings/helsinki/unlock', { method: 'POST' })).text).fresh, false);
+  assert.match((await alice('/settings')).text, /action="\/settings\/skin"/);
+  assert.doesNotMatch((await alice('/')).text, /data-skin/); // 解放しただけでは変わらない
+  await alice('/settings/skin', { method: 'POST', form: { skin: 'helsinki' } });
+  const page = (await alice('/')).text;
+  assert.match(page, /data-skin="helsinki"/); assert.match(page, /logo-mark[^]*Helsinki<\/a>/); assert.match(page, /<title>[^<]*Helsinki/); assert.doesNotMatch(page, /<title>[^<]*kofun/);
+  await alice('/settings/skin', { method: 'POST', form: { skin: 'kofun' } });
+  assert.doesNotMatch((await alice('/')).text, /data-skin/);
+});

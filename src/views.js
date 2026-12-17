@@ -59,9 +59,12 @@ function compactCount(n) {
 }
 // 金のチェックマーク (verified な人だけ)
 // users.verified: 0=なし 1=金のチェック 2=緑の古墳バッジ 3=青のチェック
+// Helsinki スキン: 大聖堂のシルエット (中央のドームと4つの小さなドーム、白い本体)
+const HEL_GLYPH = '<path d="M12 3.2c-2 0-3.3 1.5-3.3 3.3v1.3h6.6V6.5c0-1.8-1.3-3.3-3.3-3.3zM11.4 1.4h1.2V3h-1.2zM4.6 8.6a1.4 1.4 0 0 1 2.8 0v.6H4.6zM16.6 8.6a1.4 1.4 0 0 1 2.8 0v.6h-2.8zM3.4 10h17.2v1H3.4zM4.6 11.6h14.8V19H4.6zM2.6 19.6h18.8v1.6H2.6z"/>';
+const HEL_BADGE = `<svg class="verified hel" viewBox="0 0 24 24" role="img" aria-label="Helsinki"><title>Helsinki</title><circle cx="12" cy="12" r="11" fill="#003580"/><g fill="#fff" transform="translate(12 12.3) scale(.62) translate(-12 -11.5)">${HEL_GLYPH}</g></svg>`;
 function check(user) {
   if (!user?.verified) return '';
-  if (Number(user.verified) === 2) return `<svg class="verified kofun" viewBox="0 0 24 24" role="img" aria-label="古墳"><title>古墳</title><circle cx="12" cy="12" r="11" fill="#2f9e5e"/><path fill="#fff" d="M12 5.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2zM10 12l-3.2 6.6h10.4L14 12z"/></svg>`;
+  if (Number(user.verified) === 2) return `<svg class="verified kofun" viewBox="0 0 24 24" role="img" aria-label="古墳"><title>古墳</title><circle cx="12" cy="12" r="11" fill="#2f9e5e"/><path fill="#fff" d="M12 5.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2zM10 12l-3.2 6.6h10.4L14 12z"/></svg>${HEL_BADGE}`;
   const blue = Number(user.verified) === 3;
   return `<svg class="verified${blue ? ' blue' : ''}" viewBox="0 0 24 24" role="img" aria-label="認証済み"><title>認証済み</title>
     <path fill="${blue ? '#1d9bf0' : '#E2A700'}" d="M12 1.5l2.4 1.9 3-.3 1.1 2.8 2.8 1.1-.3 3 1.9 2.4-1.9 2.4.3 3-2.8 1.1-1.1 2.8-3-.3L12 22.5l-2.4-1.9-3 .3-1.1-2.8-2.8-1.1.3-3L1.1 12 3 9.6l-.3-3 2.8-1.1 1.1-2.8 3 .3z"/>
@@ -151,7 +154,10 @@ function accountSwitcher(me) {
   </div>`;
 }
 
-function layout({ title, me, body, flash, counts = {}, path = '', theme = '' }) {
+function layout({ title, me, body, flash, counts = {}, path = '', theme = '', skin = '' }) {
+  const hel = skin === 'helsinki';
+  const SITE = hel ? 'Helsinki' : SITE_NAME;
+  const logo = `<a class="logo" href="/">${hel ? `<svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${HEL_GLYPH}</svg>` : ''}${esc(SITE)}</a>`;
   const on = (prefix) => (prefix === '/' ? path === '/' : path.startsWith(prefix)) ? ' active' : '';
   const tab = (href, name, label, n = 0) =>
     `<a href="${href}" class="tab${on(href)}" aria-label="${label}">${icon(name)}${n > 0 ? `<span class="dot">${n > 99 ? '99+' : n}</span>` : ''}</a>`;
@@ -181,7 +187,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '' }) 
             <form method="post" action="/logout"><button class="link">${icon('logout')}ログアウト</button></form>
           </div>
         </details>
-        <a class="logo" href="/">${esc(SITE_NAME)}</a>
+        ${logo}
         <span class="header-spacer"></span>
       </header>
       <nav class="tabbar" aria-label="メインメニュー">
@@ -191,21 +197,21 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '' }) 
         ${tab('/messages', 'chat', 'メッセージ', counts.messages)}
       </nav>
       ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}</a>`}`
-    : `<header><span class="header-spacer"></span><a class="logo" href="/">${esc(SITE_NAME)}</a><span class="header-spacer"></span></header>`;
+    : `<header><span class="header-spacer"></span>${logo}<span class="header-spacer"></span></header>`;
   return `<!DOCTYPE html>
-<html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}>
+<html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}${hel ? ' data-skin="helsinki"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<title>${esc(title ? `${title} - ${SITE_NAME}` : SITE_NAME)}</title>
+<title>${esc(title ? `${title} - ${SITE}` : SITE)}</title>
 <link rel="stylesheet" href="/style.css?v=${ASSET_VERSION}">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon-192.png">
-<meta name="theme-color" content="#7a5c3e">
+<meta name="theme-color" content="${hel ? '#003580' : '#7a5c3e'}">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="kofun">
+<meta name="apple-mobile-web-app-title" content="${esc(SITE)}">
 <script src="/app.js?v=${ASSET_VERSION}" defer></script>
 <script src="/reactions.js?v=${ASSET_VERSION}" defer></script>
 ${me ? `<script src="/space.js?v=${ASSET_VERSION}" defer></script>` : ''}
@@ -457,6 +463,6 @@ function userList(users, me, empty = 'まだいません。') {
 }
 
 module.exports = {
-  ASSET_VERSION, SITE_NAME, esc, renderBody, pollBlock, layout, tabs, composer, composeScreen, postCard, quoteEmbed, icon, postList, userList, followButton,
+  ASSET_VERSION, SITE_NAME, HEL_GLYPH, esc, renderBody, pollBlock, layout, tabs, composer, composeScreen, postCard, quoteEmbed, icon, postList, userList, followButton,
   avatar, avatarLink, check, compactCount, lockBadge, formatTime, formatDate, mediaGrid,
 };
