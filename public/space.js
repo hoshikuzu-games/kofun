@@ -30,6 +30,7 @@
     <button type="button" class="space-mini-leave" data-mini="leave">退出</button>`;
   document.documentElement.appendChild(mini);
 
+  let notice = ''; // 状態が更新されても残しておく知らせ (リクエストが断られた、など)
   let es = null;
   let ice = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
   let state = null;
@@ -72,7 +73,7 @@
     const mine = m.id === me.id;
     const isSpk = m.role === 'host' || m.role === 'speaker';
     const buttons = host && !mine ? [
-      m.role === 'listener' ? `<button type="button" data-act="promote" data-target="${m.id}">スピーカーにする</button>` : '',
+      m.role === 'listener' && !m.hand ? (m.invited ? '<span class="hint">招待中</span>' : `<button type="button" class="secondary" data-act="invite" data-target="${m.id}">スピーカーに招待</button>`) : '',
       m.role === 'speaker' ? `<button type="button" class="secondary" data-act="demote" data-target="${m.id}">リスナーに戻す</button>` : '',
       `<button type="button" class="secondary danger" data-act="kick" data-target="${m.id}">退出させる</button>`,
     ].join('') : '';
@@ -90,7 +91,8 @@
     document.documentElement.classList.toggle('has-space-mini', !mini.hidden);
     if (mini.hidden) return;
     mini.querySelector('.space-mini-title').href = `/spaces/${SID}`;
-    mini.querySelector('.space-mini-name').textContent = state.title;
+    const nreq = me.role === 'host' ? state.members.filter((m) => m.role === 'listener' && m.hand).length : 0;
+    mini.querySelector('.space-mini-name').textContent = state.title + (nreq ? ` (リクエスト ${nreq})` : '');
     const isSpk = me.role === 'host' || me.role === 'speaker';
     const mic = mini.querySelector('[data-mini=mic]');
     mic.hidden = !isSpk;
@@ -124,7 +126,20 @@
     mic.classList.toggle('secondary', me.muted);
     const hand = $('[data-hand]');
     hand.hidden = isSpk;
-    hand.innerHTML = `${ICON.hand}${me.hand ? '手を下ろす' : '手を挙げる'}`;
+    hand.innerHTML = `${ICON.hand}${me.hand ? 'リクエストを取り消す' : 'スピーカーをリクエスト'}`;
+    hand.classList.toggle('on', !!me.hand);
+    if (me.hand) notice = '';
+    if (!isSpk) status(me.hand ? 'リクエスト中です。ホストが許可すると、話せるようになります。' : notice);
+    else if (notice) { status(notice); notice = ''; }
+    // 画面上部: 参加人数・ホストへのスピーカーリクエスト一覧・招待
+    $('[data-meta]').textContent = `${state.members.length}人が参加中`;
+    $('[data-invite]').hidden = !(me.invited && me.role === 'listener');
+    const reqs = state.members.filter((m) => m.role === 'listener' && m.hand).sort((a, b) => a.reqAt - b.reqAt);
+    const box = $('[data-requests]');
+    box.hidden = !(host && reqs.length);
+    box.innerHTML = host && reqs.length ? `<h2>スピーカーリクエスト (${reqs.length})</h2>${reqs.map((m) => `<div class="req" data-uid="${m.id}">
+      <img class="avatar small" src="${m.avatar ? `/media/${Number(m.avatar)}` : '/default-avatar.png'}" alt=""><span class="grow">${esc(m.name)}</span>
+      <button type="button" data-act="promote" data-target="${m.id}">許可</button><button type="button" class="secondary" data-act="deny" data-target="${m.id}">断る</button></div>`).join('')}` : '';
     $('[data-selfdemote]').hidden = !(me.role === 'speaker');
     $('[data-end]').hidden = !host;
   }
@@ -267,6 +282,7 @@
       reconcile();
     });
     es.addEventListener('signal', (e) => { const { from, data } = JSON.parse(e.data); handleSignal(from, data).catch(() => {}); });
+    es.addEventListener('denied', () => { notice = '今回は、スピーカーのリクエストは受け入れられませんでした。'; status(notice); });
     es.addEventListener('ended', () => finish('このスペースは終了しました。'));
     es.addEventListener('kicked', () => finish('ホストにより退出しました。'));
     es.addEventListener('replaced', () => finish('別のタブでこのスペースを開いています。'));
@@ -292,6 +308,8 @@
     if (!t.closest('[data-space]') || !SID) return;
     if (t.closest('[data-mic]') && meState()) return api('action', { type: 'mute', muted: !meState().muted });
     if (t.closest('[data-hand]') && meState()) return api('action', { type: meState().hand ? 'lower' : 'raise' });
+    if (t.closest('[data-invite-yes]')) { const r = await api('action', { type: 'accept_invite' }); if (!r.ok) status('スピーカーが満員です。'); return; }
+    if (t.closest('[data-invite-no]')) return api('action', { type: 'decline_invite' });
     if (t.closest('[data-selfdemote]')) return api('action', { type: 'selfdemote' });
     if (t.closest('[data-leave]')) { await api('action', { type: 'leave' }); finish('退出しました。'); return; }
     if (t.closest('[data-end]')) { if (confirm('スペースを終了しますか？')) api('action', { type: 'end' }); return; }

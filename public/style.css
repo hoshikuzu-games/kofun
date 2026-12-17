@@ -806,3 +806,15 @@ body:has(.channel) a.fab { display: none; }
 .space-mini .space-mini-mic.muted { background: transparent; color: var(--muted); border: 1px solid var(--border, rgba(128,128,128,.5)); }
 .space-mini .space-mini-leave { background: transparent; color: var(--danger, #c0392b); border: 1px solid currentColor; }
 .has-space-mini .fab { bottom: calc(150px + env(safe-area-inset-bottom)); }
+
+/* スペース (Twitterのスペースに寄せた見た目) */
+.space-head { display: flex; align-items: center; gap: 8px; }
+.space-head .tool { border: 0; background: none; color: var(--muted); padding: 6px; }
+.space-head .icon { width: 22px; height: 22px; }
+.space-requests, .space-invite { border: 1px solid var(--border, rgba(128,128,128,.35)); border-radius: 14px; padding: 8px 12px; margin: 10px 0; background: var(--card); }
+.space-requests h2 { margin: 6px 0; }
+.space-invite p { margin: 6px 0; }
+.req { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.req button { padding: 5px 12px; font-size: 13px; }
+.space-bar [data-hand].on { background: var(--accent); color: var(--accent-ink); }
+body:has([data-space]) .fab { display: none; }

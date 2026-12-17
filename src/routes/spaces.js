@@ -57,17 +57,25 @@ module.exports = (app, { db, v, flash, render, notFound, spaces, push }) => {
     if (!s) return render(req, res, 'スペース', '<section class="card narrow"><p class="empty">このスペースは終了しました。</p><p><a href="/spaces">スペース一覧へ</a></p></section>', 404);
     render(req, res, s.title, `
       <section class="card space" data-space="${v.esc(s.id)}" data-me="${req.me.id}">
+        <div class="space-head"><span class="live">LIVE</span><span class="hint" data-meta></span>
+          <span class="grow"></span>
+          <button type="button" class="tool" data-share="/spaces/${v.esc(s.id)}" title="共有" aria-label="共有">${v.icon('share')}</button></div>
         <h1>${v.esc(s.title)}</h1>
         <div data-join>
-          <p class="hint">参加すると、みんなの声が聞こえます。話すには、手を挙げてホストに許可してもらいます。</p>
+          <p class="hint">参加すると、みんなの声が聞こえます。話したいときは「スピーカーをリクエスト」を押して、ホストに許可してもらいます。</p>
           <button data-join-btn>参加して聴く</button>
         </div>
         <div data-room hidden>
+          <div class="space-invite" data-invite hidden>
+            <p><b>ホストがあなたをスピーカーに招待しました</b></p>
+            <div class="space-bar"><button type="button" data-invite-yes>スピーカーになる</button><button type="button" class="secondary" data-invite-no>断る</button></div>
+          </div>
+          <div class="space-requests" data-requests hidden></div>
           <h2>スピーカー</h2><div class="people" data-speakers></div>
           <h2>リスナー</h2><div class="people" data-listeners></div>
           <div class="space-bar">
             <button type="button" data-mic hidden></button>
-            <button type="button" class="secondary" data-hand hidden>${v.icon('hand')}手を挙げる</button>
+            <button type="button" class="secondary" data-hand hidden>${v.icon('hand')}スピーカーをリクエスト</button>
             <button type="button" class="secondary" data-selfdemote hidden>聞くだけに戻る</button>
             <button type="button" class="secondary" data-leave>退出</button>
             <button type="button" class="secondary danger" data-end hidden>スペースを終了</button>

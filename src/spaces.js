@@ -1,7 +1,7 @@
 // スペース (音声ルーム) の状態。ライブ中だけの情報なので、DB ではなくメモリに持つ。
 // 音声そのものはサーバーを通らず、ブラウザ同士 (WebRTC) でやり取りする。ここは参加者の管理と接続の取り次ぎだけ。
 const MAX_MEMBERS = 30;
-const MAX_SPEAKERS = 8;
+const MAX_SPEAKERS = 10;
 const LISTENER_GRACE_MS = 20_000; // 通信が切れてもこの間に戻れば参加したまま
 const HOST_GRACE_MS = 120_000;
 
@@ -13,10 +13,10 @@ function createSpaces({ graceMs = LISTENER_GRACE_MS, hostGraceMs = HOST_GRACE_MS
   const isSpeaker = (m) => m.role === 'host' || m.role === 'speaker';
 
   const publicState = (s) => ({
-    id: s.id, title: s.title, hostId: s.hostId,
+    id: s.id, title: s.title, hostId: s.hostId, startedAt: s.startedAt, maxSpeakers: MAX_SPEAKERS,
     members: [...s.members.values()].map((m) => ({
       id: m.id, username: m.username, name: m.display_name, avatar: m.avatar_media_id, verified: !!m.verified,
-      role: m.role, hand: m.hand, muted: m.muted,
+      role: m.role, hand: m.hand, reqAt: m.reqAt || 0, invited: !!m.invited, muted: m.muted,
     })),
   });
 
@@ -93,15 +93,29 @@ function createSpaces({ graceMs = LISTENER_GRACE_MS, hostGraceMs = HOST_GRACE_MS
       const host = me === s.hostId;
       const t = s.members.get(Number(target));
       switch (type) {
-        case 'raise': if (m.role === 'listener') m.hand = true; break;
+        case 'raise': if (m.role === 'listener' && !m.hand) { m.hand = true; m.reqAt = Date.now(); } break; // スピーカーのリクエスト
         case 'lower': m.hand = false; break;
+        case 'deny': // ホストがリクエストを断る
+          if (!host || !t) return 'forbidden';
+          if (t.hand) { t.hand = false; for (const c of t.clients) send(c, 'denied', {}); }
+          break;
+        case 'invite': // ホストが、リスナーをスピーカーに招待する (本人が受けると話せる)
+          if (!host || !t) return 'forbidden';
+          if (t.role === 'listener') t.invited = true;
+          break;
+        case 'accept_invite':
+          if (m.role !== 'listener' || !m.invited) break;
+          if ([...s.members.values()].filter(isSpeaker).length >= MAX_SPEAKERS) return 'speakers_full';
+          m.role = 'speaker'; m.invited = false; m.hand = false; m.muted = true;
+          break;
+        case 'decline_invite': m.invited = false; break;
         case 'mute': if (isSpeaker(m)) m.muted = !!muted; break;
         case 'selfdemote': if (m.role === 'speaker') { m.role = 'listener'; m.muted = true; } break;
         case 'promote':
           if (!host || !t) return 'forbidden';
           if (t.role === 'listener') {
             if ([...s.members.values()].filter(isSpeaker).length >= MAX_SPEAKERS) return 'speakers_full';
-            t.role = 'speaker'; t.hand = false; t.muted = true; // 話し始めは、ミュートから
+            t.role = 'speaker'; t.hand = false; t.invited = false; t.muted = true; // 話し始めは、ミュートから
           }
           break;
         case 'demote':

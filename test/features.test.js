@@ -1596,3 +1596,36 @@ test('ブックマークのフォルダ: 作る・入れる・絞り込む・名
   assert.equal((await db.get('SELECT COUNT(*) n FROM bookmark_folders')).n, 0);
   assert.equal((await db.get('SELECT COUNT(*) n FROM bookmarks WHERE folder_id IS NULL')).n, 2);
 });
+
+test('スペース: スピーカーのリクエストを断る・ホストの招待を受ける/断る', async (t) => {
+  const { base, alice, bob, id } = await world(t);
+  const post = (who, path, body) => who(path, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: JSON.stringify(body) });
+  const sid = (await alice('/spaces', { method: 'POST', form: { title: 'req' } })).location.split('/')[2];
+  const A = openEvents(base, alice, sid);
+  const B = openEvents(base, bob, sid);
+  await B.until(() => B.last('state')?.members.length === 2);
+  const bobId = await id('bob');
+  const bobOf = (X) => X.last('state').members.find((m) => m.username === 'bob');
+  // リクエスト → ホストが断る (本人に伝わり、手が下がる。本人は断れない)
+  await post(bob, `/spaces/${sid}/action`, { type: 'raise' });
+  await A.until(() => bobOf(A)?.hand);
+  assert.ok(bobOf(A).reqAt > 0);
+  assert.equal((await post(bob, `/spaces/${sid}/action`, { type: 'deny', target: bobId })).status, 400);
+  await post(alice, `/spaces/${sid}/action`, { type: 'deny', target: bobId });
+  await B.until(() => B.last('denied') && !bobOf(B).hand);
+  // 招待 → 本人が受けるとスピーカー (ミュートから)。招待されていない人は自分でなれない
+  await post(bob, `/spaces/${sid}/action`, { type: 'accept_invite' });
+  assert.equal(bobOf(B).role, 'listener');
+  await post(alice, `/spaces/${sid}/action`, { type: 'invite', target: bobId });
+  await B.until(() => bobOf(B).invited);
+  await post(bob, `/spaces/${sid}/action`, { type: 'decline_invite' });
+  await B.until(() => !bobOf(B).invited);
+  await post(alice, `/spaces/${sid}/action`, { type: 'invite', target: bobId });
+  await B.until(() => bobOf(B).invited);
+  await post(bob, `/spaces/${sid}/action`, { type: 'accept_invite' });
+  await B.until(() => bobOf(B).role === 'speaker');
+  assert.equal(bobOf(B).muted, true);
+  assert.equal(bobOf(B).invited, false);
+  await post(alice, `/spaces/${sid}/action`, { type: 'end' });
+  await Promise.all([A.close(), B.close()]);
+});
