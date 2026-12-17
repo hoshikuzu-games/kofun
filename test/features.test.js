@@ -920,7 +920,7 @@ test('鍵アカウント: 公開に戻すと、待っているリクエストは
 });
 
 test('アカウントは5つまで作れて、パスワードなしで切り替えられる', async (t) => {
-  const { db, base, alice } = await world(t);
+  const { db, base, alice, admin } = await world(t);
   const count = async () => (await db.get("SELECT COUNT(*) n FROM users WHERE COALESCE(group_id, id) = (SELECT COALESCE(group_id, id) FROM users WHERE username = 'alice')")).n;
   assert.equal(await count(), 1);
   assert.doesNotMatch((await alice('/')).text, /accounts\/switch/); // まだ他のアカウントはない
@@ -929,6 +929,9 @@ test('アカウントは5つまで作れて、パスワードなしで切り替�
   // 追加すると、そのアカウントに切り替わる
   let r = await alice('/accounts', { method: 'POST', form: { username: 'alice_sub', display_name: 'サブ', password: 'password1' } });
   assert.equal(r.location, '/u/alice_sub');
+  { const page = (await admin('/admin')).text; // 管理画面には、サブの作成元(1つ目のアカウント)が出る。1つ目自身には出ない
+    assert.match(page, /作成元: <a href="\/u\/alice">@alice<\/a>/);
+    assert.equal((page.match(/作成元:/g) || []).length, 1); }
   assert.match((await alice('/')).text, /@alice_sub/);
   await alice('/posts', { method: 'POST', form: { body: 'サブの投稿' } });
   assert.equal((await db.get("SELECT u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.body = 'サブの投稿'")).username, 'alice_sub');
