@@ -154,15 +154,16 @@ function accountSwitcher(me) {
   </div>`;
 }
 
-// 起動画面: 古墳 (Helsinki スキンでは大聖堂) が出てきて、その入口の穴をくぐって、ホームへ進む
+// 起動画面: 茶色(Helsinki は青)の画面の真ん中に、小さな古墳(Helsinki は大聖堂)が現れる。
+// そのかたち全体が窓になって大きく広がり、中にホームが見えて、そのまま画面いっぱいに進む
 function splash(hel) {
-  const door = 'M43 86V76a7 7 0 0 1 14 0V86Z';
-  const shape = hel
-    ? `<g fill="#fff"><path d="M38 58V44a12 12 0 0 1 24 0v14zM49.2 28h1.6v5h-1.6zM22 58v-8a4.5 4.5 0 0 1 9 0v8zM69 58v-8a4.5 4.5 0 0 1 9 0v8zM18 58h64v28H18z"/></g><g fill="#9db8e0"><path d="M26 62h4v20h-4zM34 62h4v20h-4zM62 62h4v20h-4zM70 62h4v20h-4z"/></g>`
-    : `<g fill="#2f5e3e" stroke="#c49a6c" stroke-width="2.4" stroke-linejoin="round"><circle cx="50" cy="34" r="17"/><path d="M36 47h28l24 39H12z"/></g><g fill="#2f5e3e"><circle cx="50" cy="34" r="16"/><path d="M36.6 46h26.8l23.2 39H13.4z"/></g>`;
+  const outline = hel
+    ? 'M18 86V58H22V50a4.5 4.5 0 0 1 9 0V58H38V44a12 12 0 0 1 24 0V58H69V50a4.5 4.5 0 0 1 9 0V58H82V86Z'
+    : 'M12 86 37.5 45.52A17 17 0 1 1 62.5 45.52L88 86Z';
+  const oy = hel ? 72 : 62; // ここへ向かって近づく
+  const c = hel ? { bg: '#003580', fill: '#ffffff', line: '#9db8e0' } : { bg: '#7a5c3e', fill: '#2f5e3e', line: '#c49a6c' };
   return `<div id="splash" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" focusable="false">
-<defs><mask id="sp-hole" maskUnits="userSpaceOnUse" x="-200" y="-200" width="500" height="500"><rect x="-200" y="-200" width="500" height="500" fill="#fff"/><path d="${door}" fill="#000"/></mask></defs>
-<g class="sp-g" mask="url(#sp-hole)"><rect x="-200" y="-200" width="500" height="500" fill="${hel ? '#003580' : '#7a5c3e'}"/><g class="sp-shape">${shape}</g></g></svg></div>`;
+<g class="sp-g" style="transform-origin:50px ${oy}px"><path d="M-400-400H500V500H-400Z${outline}" fill="${c.bg}" fill-rule="evenodd"/><path class="sp-fill" d="${outline}" fill="${c.fill}"/><path d="${outline}" fill="none" stroke="${c.line}" stroke-width="2.4" stroke-linejoin="round"/></g></svg></div>`;
 }
 
 function layout({ title, me, body, flash, counts = {}, path = '', theme = '', skin = '', splash: showSplash = false }) {
