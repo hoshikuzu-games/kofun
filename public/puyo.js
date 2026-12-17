@@ -218,18 +218,76 @@
     over = true; cancelAnimationFrame(raf);
     if (!foe) localStorage.setItem('kofun:puyo:best', String(Math.max(best(), me.score)));
     const t = foe ? (win ? '勝ち！' : '負け') : 'ゲームオーバー';
+    stopHold(); $('[data-count]').hidden = true;
     $('[data-over-title]').textContent = t;
     $('[data-over-sub]').textContent = foe ? `あなたのスコア ${me.score} ・ 最大 ${me.maxChain}連鎖` : `スコア ${me.score} ・ 最大 ${me.maxChain}連鎖 ・ ベスト ${Math.max(best(), me.score)}`;
     $('[data-over]').hidden = false;
   }
   function loop(ts) {
     const dt = Math.min(50, ts - (last || ts)); last = ts;
+    if (online) return onlineLoop(dt);
     if (me.state !== 'over' && (!foe || foe.state !== 'over')) {
       me.update(dt, keys.down); if (foe) { const soft = cpu.update(dt); foe.update(dt, soft); }
       if (me.state === 'over') finish(false); else if (foe && foe.state === 'over') finish(true);
     } else if (!over) finish(foe ? foe.state === 'over' && me.state !== 'over' : false);
     draw($('[data-cv="me"]'), me); if (foe) draw($('[data-cv="foe"]'), foe); hud();
     if (!over) raf = requestAnimationFrame(loop);
+  }
+  // ---- オンライン対戦: それぞれの端末で遊び、盤面だけを送りあう ----
+  const ROOM = root.dataset.room || null;
+  let online = null; let es = null; let lastSent = ''; let sendT = 0; let seq = 0; let rseq = -1;
+  const post = (path, body) => fetch(`/games/puyo/r/${ROOM}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), keepalive: true }).then((r) => r.json()).catch(() => ({ ok: false }));
+  const remote = () => ({ board: newBoard(), cur: null, queue: [[1, 1], [1, 1]], incoming: 0, chain: 0, flash: null, score: 0, state: 'play', maxChain: 0, ghost: () => null });
+  function applySnap(m) {
+    if (m.n <= rseq) return; rseq = m.n;
+    const f = foe; if (!f) return;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) f.board[y][x] = Number(m.b[y * W + x]) || 0;
+    f.cur = m.c ? { x: m.c[0], y: m.c[1], rot: m.c[2], a: m.c[3], b: m.c[4] } : null;
+    f.queue = m.q || f.queue; f.score = m.s || 0; f.incoming = m.i || 0; f.chain = m.ch || 0;
+  }
+  function sendSnap(force) {
+    const t = Date.now(); if (!force && t - sendT < 90) return; sendT = t;
+    const c = me.cur;
+    const snap = { t: 'snap', n: ++seq, b: me.board.map((r) => r.join('')).join(''), c: c ? [c.x, c.y, c.rot, c.a, c.b] : null, q: me.queue.slice(0, 2), s: me.score, i: me.incoming, ch: me.chain };
+    const key = JSON.stringify({ ...snap, n: 0 }); if (!force && key === lastSent) return; lastSent = key; post('msg', snap);
+  }
+  function onlineLoop(dt) {
+    const o = online; const left = o.startAt - Date.now();
+    const cnt = $('[data-count]');
+    if (left > 0) { cnt.hidden = false; cnt.textContent = String(Math.ceil(left / 1000)); } else { cnt.hidden = true; if (me.state !== 'over') me.update(dt, keys.down); }
+    if (me.state === 'over' && !o.sentOver) { o.sentOver = true; post('msg', { t: 'over' }); }
+    if (left <= 0) sendSnap(false);
+    draw($('[data-cv="me"]'), me); draw($('[data-cv="foe"]'), foe); hud();
+    if (!over) raf = requestAnimationFrame(loop);
+  }
+  function startOnline(st) {
+    if (online) return; mode = 'online'; over = false;
+    $('[data-wait]').hidden = true; $('[data-menu]').hidden = true; $('[data-play]').hidden = false; $('[data-over]').hidden = true;
+    const skew = st.serverNow - Date.now();
+    online = { startAt: st.startAt - skew, sentOver: false };
+    me = new Game(st.seed); foe = remote(); cpu = null;
+    me.onSend = (n) => { const o2 = Math.min(me.incoming, n); me.incoming -= o2; if (n - o2 > 0) post('msg', { t: 'g', n: n - o2 }); };
+    const other = st.players[1 - st.you]; $('[data-foe-name]').textContent = other ? other.name : '相手';
+    root.classList.add('versus'); $('[data-foe-box]').hidden = false; $('[data-best-box]').hidden = true; fit(); last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+  }
+  function connectRoom() {
+    es = new EventSource(`/games/puyo/r/${ROOM}/events`);
+    es.addEventListener('state', (e) => {
+      const st = JSON.parse(e.data);
+      if (st.status === 'wait') { $('[data-wait]').hidden = false; $('[data-cancel]').hidden = st.you !== 0; if (st.you !== 0) $('[data-wait-title]').textContent = '参加しています…'; return; }
+      if (st.status === 'play') startOnline(st);
+      if (st.status === 'done' && !over) {
+        if (!online) { $('[data-wait]').hidden = true; $('[data-menu]').hidden = false; return; }
+        const win = st.result.winner === st.you; finish(win);
+        if (st.result.reason === 'leave') $('[data-over-sub]').textContent = '相手が離れました。';
+        if (st.result.reason === 'resign') $('[data-over-sub]').textContent = win ? '相手が降参しました。' : '降参しました。';
+        es.close();
+      }
+    });
+    es.addEventListener('msg', (e) => { const m = JSON.parse(e.data); if (!online) return; if (m.t === 'snap') applySnap(m); else if (m.t === 'g' && me) me.incoming += m.n; });
+    es.addEventListener('gone', () => { es.close(); location.href = '/games/puyo'; });
+    // 入口から来た人は、参加の手続きもする
+    if (root.dataset.join === '1') post('join', {});
   }
   function start(m) {
     mode = m; over = false; $('[data-over]').hidden = true; $('[data-menu]').hidden = true; $('[data-play]').hidden = false;
@@ -257,8 +315,12 @@
   window.addEventListener('keyup', (e) => { if (e.key === 'ArrowDown') keys.down = false; });
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-start]'); if (b) start(Number(b.dataset.start));
+    if (e.target.closest('[data-again]')) { if (ROOM) location.href = '/games/puyo'; else start(0); return; }
+    if (e.target.closest('[data-cancel]')) { post('action', { type: 'cancel' }).then(() => { location.href = '/games/puyo'; }); return; }
+    if (ROOM && e.target.closest('[data-menu-open]')) { if (over || confirm('降参して、対戦をやめますか?')) { (over ? Promise.resolve() : post('action', { type: 'resign' })).then(() => { location.href = '/games/puyo'; }); } return; }
     if (e.target.closest('[data-menu-open]')) { stopHold(); cancelAnimationFrame(raf); over = true; $('[data-over]').hidden = true; $('[data-play]').hidden = true; $('[data-menu]').hidden = false; me = null; }
   });
   window.addEventListener('resize', () => { if (me) fit(); });
   $('[data-best-menu]').textContent = String(best());
+  if (ROOM) connectRoom();
 })();

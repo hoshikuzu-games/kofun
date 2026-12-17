@@ -1,5 +1,5 @@
 // ゲーム: いろいろなボードゲームを、メンバーやCPUと遊ぶ
-module.exports = (app, { db, v, flash, render, games, mahjong }) => {
+module.exports = (app, { db, v, flash, render, games, mahjong, puyo }) => {
   // 荒らし対策: ブロックしている(されている)人の部屋には入れない / 観戦の接続のしすぎを止める
   const blockedWith = async (a, b) => !!(await db.get('SELECT 1 FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)', [a, b, b, a]));
   const tooManyConns = (req, res) => { if (app.locals.limiter.hit(`sse:${req.me.id}`, 30, 60_000)) { res.status(429).end(); return true; } return false; };
@@ -50,15 +50,23 @@ module.exports = (app, { db, v, flash, render, games, mahjong }) => {
     res.redirect(`/games/r/${r.id}`);
   });
 
-  app.get('/games/puyo', (req, res) => {
+  const puyoPage = (req, res, room) => {
     const arrow = (d) => `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
     const L = arrow('<path d="M15 5l-7 7 7 7"/>'); const R = arrow('<path d="M9 5l7 7-7 7"/>'); const D = arrow('<path d="M5 9l7 7 7-7"/>');
     const RO = arrow('<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v5h-5"/>'); const RL = arrow('<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/>');
+    const open = puyo.list().filter((r) => r.status === 'wait' && !r.players.some((p) => p?.id === req.me.id));
+    const mine = puyo.mineActive(req.me.id);
+    const online = room ? '' : `
+          <h2>メンバーとオンライン対戦</h2>
+          ${mine ? `<p><a class="button" href="/games/puyo/r/${mine.id}">対戦に戻る</a></p>` : `<form method="post" action="/games/puyo/rooms" class="stack">
+            <label>部屋の名前<input name="title" maxlength="30" placeholder="空なら「ぷよ落とし」になります"></label>
+            <button>対戦相手を募集する</button></form>`}
+          ${open.length ? open.map((r) => `<a class="space-item" href="/games/puyo/r/${r.id}"><span class="live shogi-badge">募集中</span><span class="grow"><b>${v.esc(r.title)}</b><br><span class="hint">${v.esc(r.players[0].name)}</span></span></a>`).join('') : '<p class="hint">募集中の部屋はありません。</p>'}`;
     render(req, res, 'ぷよ落とし', `
-      <section class="puyo" data-puyo>
-        <div data-menu class="card narrow">
+      <section class="puyo" data-puyo${room ? ` data-room="${v.esc(room.id)}"${room.status === 'wait' && !room.players.some((p) => p?.id === req.me.id) ? ' data-join="1"' : ''}` : ''}>
+        <div data-menu class="card narrow"${room ? ' hidden' : ''}>
           <h1>ぷよ落とし</h1>
-          <p class="hint">同じ色を4つつなげると消える、落ちものパズルです。連鎖するほど高得点で、CPUと対戦すると、連鎖でおじゃまを送れます。(この端末の中で動きます)</p>
+          <p class="hint">同じ色を4つつなげると消える、落ちものパズルです。連鎖するほど高得点で、対戦では連鎖でおじゃまを送れます。</p>
           <p class="hint">ベストスコア: <b data-best-menu>0</b></p>
           <div class="stack">
             <button type="button" data-start="0">ひとりで遊ぶ</button>
@@ -66,11 +74,13 @@ module.exports = (app, { db, v, flash, render, games, mahjong }) => {
             <button type="button" class="secondary" data-start="2">CPUと対戦(ふつう)</button>
             <button type="button" class="secondary" data-start="3">CPUと対戦(つよい)</button>
           </div>
+          ${online}
           <p class="hint">そうさ: 左右・回転・下のボタン。キーボードは、矢印キーと Z / X。</p>
           <p><a href="/games">ゲームの一覧へ</a></p>
         </div>
+        <div data-wait class="card narrow" hidden><h1 data-wait-title>相手を待っています…</h1><p class="hint">メンバーが参加すると、すぐにはじまります。</p><p><button type="button" class="secondary" data-cancel>募集をやめる</button></p></div>
         <div data-play hidden>
-          <div class="puyo-hud"><span>スコア <b data-score="me">0</b></span><span data-best-box>ベスト <b data-best>0</b></span><span data-foe-box hidden>CPU <b data-score="foe">0</b></span><button type="button" class="secondary" data-menu-open>やめる</button></div>
+          <div class="puyo-hud"><span>スコア <b data-score="me">0</b></span><span data-best-box>ベスト <b data-best>0</b></span><span data-foe-box hidden><span data-foe-name>CPU</span> <b data-score="foe">0</b></span><button type="button" class="secondary" data-menu-open>やめる</button></div>
           <div class="puyo-boards" data-boards><canvas data-cv="me"></canvas><canvas data-cv="foe"></canvas></div>
           <div class="puyo-pad">
             <button type="button" data-ctl="left" aria-label="左">${L}</button>
@@ -79,10 +89,51 @@ module.exports = (app, { db, v, flash, render, games, mahjong }) => {
             <button type="button" data-ctl="rot" aria-label="右に回転">${RO}</button>
             <button type="button" data-ctl="right" aria-label="右">${R}</button>
           </div>
-          <div class="puyo-over" data-over hidden><div><h2 data-over-title></h2><p data-over-sub></p><button type="button" data-start="0">ひとりでもう一度</button> <button type="button" class="secondary" data-menu-open>メニューへ</button></div></div>
+          <div class="puyo-count" data-count hidden></div>
+          <div class="puyo-over" data-over hidden><div><h2 data-over-title></h2><p data-over-sub></p><button type="button" data-again>${room ? '対戦の一覧へ' : 'ひとりでもう一度'}</button> <button type="button" class="secondary" data-menu-open>メニューへ</button></div></div>
         </div>
       </section>
       <script src="/puyo.js?v=${v.ASSET_VERSION}" defer></script>`);
+  };
+  app.get('/games/puyo', (req, res) => puyoPage(req, res, null));
+  app.post('/games/puyo/rooms', (req, res) => {
+    const mine = puyo.mineActive(req.me.id);
+    if (mine) return res.redirect(`/games/puyo/r/${mine.id}`);
+    const r = puyo.create(req.me, cleanTitle(req.body.title, 'ぷよ落とし'));
+    if (!r) { flash(res, 'error', 'いまは部屋がいっぱいです。あとでもう一度試してください。'); return res.redirect('/games/puyo'); }
+    res.redirect(`/games/puyo/r/${r.id}`);
+  });
+  app.get('/games/puyo/r/:id', (req, res) => {
+    const r = puyo.get(req.params.id);
+    if (!r) return render(req, res, 'ぷよ落とし', '<section class="card narrow"><p class="empty">この対戦は終了しました。</p><p><a href="/games/puyo">ぷよ落としへ</a></p></section>', 404);
+    puyoPage(req, res, r);
+  });
+  app.get('/games/puyo/r/:id/events', (req, res) => {
+    const r = puyo.get(req.params.id);
+    if (!r) return res.status(404).end();
+    if (tooManyConns(req, res)) return;
+    req.socket.setTimeout(0);
+    res.set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.flushHeaders();
+    puyo.connect(r, req.me, res);
+    const beat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* 切れた接続 */ } }, 15_000);
+    res.on('close', () => clearInterval(beat));
+  });
+  app.post('/games/puyo/r/:id/join', async (req, res) => {
+    const r = puyo.get(req.params.id);
+    if (!r) return res.status(404).json({ ok: false, error: 'この対戦は終了しました。' });
+    if (await blockedWith(req.me.id, r.hostId)) return res.status(400).json({ ok: false, error: 'この部屋には参加できません。' });
+    const error = puyo.join(r, req.me); res.status(error ? 400 : 200).json({ ok: !error, error });
+  });
+  app.post('/games/puyo/r/:id/msg', (req, res) => {
+    const r = puyo.get(req.params.id);
+    if (!r) return res.status(404).json({ ok: false });
+    const error = puyo.relay(r, req.me.id, req.body || {}); res.status(error ? 400 : 200).json({ ok: !error, error });
+  });
+  app.post('/games/puyo/r/:id/action', (req, res) => {
+    const r = puyo.get(req.params.id);
+    if (!r) return res.status(404).json({ ok: false, error: 'この対戦は終了しました。' });
+    const error = puyo.act(r, req.me.id, req.body || {}); res.status(error ? 400 : 200).json({ ok: !error, error });
   });
 
   // ---- 麻雀 ----

@@ -1874,3 +1874,36 @@ test('荒らし対策: 連続操作の制限・同じ文章の連投・通報・
   const j = await bob(`/games/r/${rid}/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: '{}' });
   assert.equal(j.status, 400); assert.match(j.text, /参加できません/);
 });
+
+test('ぷよ落とし: オンライン対戦の部屋・盤面の中継・降参', async (t) => {
+  const { createPuyoRooms } = require('../src/puyorooms');
+  const pr = createPuyoRooms({ graceMs: 20 });
+  const a = { id: 1, username: 'a' }; const b = { id: 2, username: 'b' };
+  const r = pr.create(a, 'ぷよ'); assert.equal(r.status, 'wait');
+  const got = []; const mk = (uid) => ({ write: (x) => { if (uid === 2) got.push(x); }, on() {} });
+  pr.connect(r, a, mk(1)); pr.connect(r, b, mk(2));
+  assert.equal(pr.join(r, a), 'すでに参加しています。');
+  assert.equal(pr.join(r, b), null); assert.equal(r.status, 'play'); assert.ok(r.seed > 0 && r.startAt > Date.now());
+  assert.equal(pr.relay(r, 1, { t: 'snap', n: 1, b: '0'.repeat(78) }), null);
+  assert.ok(got.some((x) => x.startsWith('event: msg')));
+  assert.equal(pr.relay(r, 1, { t: 'x' }), '不明な操作です。');
+  assert.equal(pr.relay(r, 1, { t: 'snap', pad: 'x'.repeat(2000) }), '大きすぎます。');
+  assert.equal(pr.relay(r, 3, { t: 'snap' }), '対戦中ではありません。');
+  assert.equal(pr.act(r, 2, { type: 'resign' }), null);
+  assert.deepEqual(r.result, { winner: 0, reason: 'resign' });
+  // 接続が切れたまま戻らないと、相手の勝ち
+  const r2 = pr.create({ id: 5, username: 'e' }, 'x'); let close; pr.connect(r2, { id: 5 }, { write() {}, on: (ev, f) => { close = f; } });
+  pr.join(r2, { id: 6, username: 'f' }); close();
+  await new Promise((ok) => setTimeout(ok, 60)); assert.deepEqual(r2.result, { winner: 1, reason: 'leave' });
+});
+
+test('ぷよ落とし: ページと部屋づくり', async (t) => {
+  const { alice, bob } = await world(t);
+  assert.match((await alice('/games/puyo')).text, /オンライン対戦/);
+  const made = await alice('/games/puyo/rooms', { method: 'POST', form: { title: 'ぷよ' } }); assert.match(made.location, /^\/games\/puyo\/r\//);
+  const id = made.location.split('/').pop();
+  assert.match((await bob('/games/puyo')).text, /ぷよ/);
+  const page = await bob(made.location); assert.match(page.text, /data-join="1"/);
+  const j = await bob(`/games/puyo/r/${id}/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: '{}' }); assert.equal(j.status, 200);
+  assert.equal((await alice('/games/puyo/r/nope')).status, 404);
+});
