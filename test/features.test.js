@@ -198,6 +198,31 @@ test('金のチェックマーク', async (t) => {
   assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 0);
 });
 
+test('絵文字リアクション: つける・外す・数える・変な文字は受け付けない・見えない投稿には付けられない', async (t) => {
+  const { db, alice, bob, admin } = await world(t);
+  await alice('/posts', { method: 'POST', form: { body: 'はにわ' } });
+  const post = await db.get("SELECT id FROM posts WHERE body = 'はにわ'");
+  const react = async (who, emoji) => JSON.parse((await who(`/posts/${post.id}/react`, { method: 'POST', form: { emoji } })).text);
+  const list = async (who) => JSON.parse((await who(`/reactions?ids=${post.id}`)).text).map[post.id];
+  assert.deepEqual((await react(bob, '👍')).list, [{ e: '👍', n: 1, mine: true }]);
+  assert.deepEqual((await react(alice, '👍')).list, [{ e: '👍', n: 2, mine: true }]);
+  await react(bob, '🇯🇵'); await react(bob, '👨‍👩‍👧'); await react(bob, '1️⃣'); await react(bob, '👍🏽');
+  assert.deepEqual((await list(alice)).map((x) => [x.e, x.n, x.mine]), [['👍', 2, true], ['🇯🇵', 1, false], ['👨‍👩‍👧', 1, false], ['1️⃣', 1, false], ['👍🏽', 1, false]]);
+  assert.equal((await react(bob, '👍')).list.find((x) => x.e === '👍').mine, false); // もう一度押すと外れる
+  for (const bad of ['a', 'あ', '👍👍', '<b>', '', '1', '😀x']) assert.equal((await bob(`/posts/${post.id}/react`, { method: 'POST', form: { emoji: bad } })).status, 400, bad);
+  // 1人が1つのはにわにつけられるのは10個まで
+  for (const e of ['😀', '😃', '😄', '😁', '😆', '😅']) await react(bob, e);
+  const over = await bob(`/posts/${post.id}/react`, { method: 'POST', form: { emoji: '🙂' } }); assert.equal(over.status, 400);
+  // 見られない人には付けられない (ブロック)
+  await alice('/u/bob/block', { method: 'POST' });
+  assert.equal((await bob(`/posts/${post.id}/react`, { method: 'POST', form: { emoji: '🎉' } })).status, 404);
+  assert.deepEqual(await list(bob), []);
+  // はにわを消すと、リアクションも消える
+  await alice(`/posts/${post.id}/delete`, { method: 'POST' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM reactions')).n, 0);
+  void admin;
+});
+
 test('数の表記: 1万からは「万」「億」の単位で短くする', () => {
   const { compactCount: c } = require('../src/views');
   assert.deepEqual([0, 9999, 10000, 10012, 12345, 123456, 99999999, 100000000, 123456789].map(c), ['0', '9,999', '1万', '1万', '1.2万', '12.3万', '9999.9万', '1億', '1.2億']);

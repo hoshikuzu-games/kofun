@@ -5,7 +5,7 @@ const SITE_NAME = process.env.SITE_NAME || 'kofun';
 // CSS・JS の中身から作る版番号。変わったときだけ新しく取りに行き、それ以外はブラウザの保存分を使う (通信ゼロ)
 const ASSET_VERSION = (() => {
   const h = require('node:crypto').createHash('sha1');
-  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'meet.js', 'mawashi.js', 'channels.js', 'tierlist.js']) {
+  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'meet.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js']) {
     try { h.update(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', f))); } catch { /* 無ければ無視 */ }
   }
   return h.digest('hex').slice(0, 10);
@@ -106,6 +106,7 @@ const ICON_PATHS = {
   more: '<circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/>',
   pin: '<path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 14v7"/>',
   bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
+  smileplus: '<path d="M20.5 12.2A8.5 8.5 0 1 1 11.8 3.5"/><path d="M8.5 14c.8 1.3 2 2 3.5 2s2.7-.7 3.5-2"/><path d="M9 9.5h.01M15 9.5h.01"/><path d="M18 2v6M15 5h6"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
@@ -205,6 +206,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '' }) 
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="kofun">
 <script src="/app.js?v=${ASSET_VERSION}" defer></script>
+<script src="/reactions.js?v=${ASSET_VERSION}" defer></script>
 ${me ? `<script src="/space.js?v=${ASSET_VERSION}" defer></script>` : ''}
 </head>
 <body class="${me ? 'signed-in' : ''}">
@@ -423,6 +425,7 @@ function postCard(p, me, { linkThread = true } = {}) {
         </form>
         ${moreMenu(p, me, canDelete)}
       </div>
+      <div class="rx" data-rx="${p.id}"><button type="button" class="rx-add" title="絵文字でリアクション" aria-label="絵文字でリアクションをつける">${icon('smileplus')}</button></div>
     </div>
     </div>
   </article>`;

@@ -102,6 +102,7 @@ async function deletePostTree(db, postId) {
   await db.batch([
     [`${tree} UPDATE users SET pinned_post_id = NULL WHERE pinned_post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM likes WHERE post_id IN ${inTree}`, a],
+    [`${tree} DELETE FROM reactions WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM bookmarks WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM notifications WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM post_media WHERE post_id IN ${inTree}`, a],

@@ -24,6 +24,7 @@ async function purgeUser(db, userId) {
   const posts = await db.all('SELECT id FROM posts WHERE user_id = :id AND repost_of IS NULL', a);
   for (const p of posts) await feed.deletePostTree(db, p.id);
   await db.batch([
+    ['DELETE FROM reactions WHERE user_id = :id', a],
     ['DELETE FROM posts WHERE user_id = :id', a], // 残ったリポスト
     ['DELETE FROM scheduled_media WHERE sched_id IN (SELECT id FROM scheduled_posts WHERE user_id = :id)', a],
     ['DELETE FROM scheduled_posts WHERE user_id = :id', a],

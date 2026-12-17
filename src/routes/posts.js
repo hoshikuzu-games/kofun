@@ -304,6 +304,41 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     });
   }
 
+  // ---- 絵文字リアクション ----
+  // 絵文字1つだけ (肌の色・家族・国旗・数字のキーキャップもOK)。ほかの文字は受け付けない
+  const EMOJI_RE = /^(?:\p{Regional_Indicator}{2}|(?:\p{Extended_Pictographic}|[#*0-9]\uFE0F?\u20E3)(?:\uFE0F|\p{Emoji_Modifier})?(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u;
+  const MAX_MINE = 10; const MAX_KINDS = 30;
+  const reactionsFor = async (ids, me) => {
+    const out = Object.fromEntries(ids.map((i) => [i, []]));
+    if (!ids.length) return out;
+    const args = { me }; const ph = ids.map((id, i) => { args[`i${i}`] = id; return `:i${i}`; });
+    const rows = await db.all(`SELECT r.post_id, r.emoji, COUNT(*) AS n, MAX(r.user_id = :me) AS mine, MIN(r.rowid) AS ord
+      FROM reactions r JOIN posts p ON p.id = r.post_id
+      WHERE r.post_id IN (${ph.join(',')}) AND ${canSee('p.user_id', { mute: false })}
+      GROUP BY r.post_id, r.emoji ORDER BY ord`, args);
+    for (const r of rows) out[r.post_id].push({ e: r.emoji, n: r.n, mine: !!r.mine });
+    return out;
+  };
+  app.get('/reactions', async (req, res) => {
+    const ids = [...new Set(String(req.query.ids || '').split(',').map((x) => Number.parseInt(x, 10)).filter((x) => x > 0))].slice(0, 60);
+    res.set('Cache-Control', 'private, no-store').json({ ok: true, map: await reactionsFor(ids, req.me.id) });
+  });
+  app.post('/posts/:id/react', async (req, res) => {
+    const id = Number.parseInt(req.params.id, 10) || 0; const emoji = String(req.body?.emoji || '');
+    if (!emoji || emoji.length > 24 || !EMOJI_RE.test(emoji)) return res.status(400).json({ ok: false, error: '絵文字を1つだけ選んでください。' });
+    const post = await db.get(`SELECT id FROM posts WHERE id = :id AND repost_of IS NULL AND ${canSee('posts.user_id', { mute: false })}`, { id, me: req.me.id });
+    if (!post) return res.status(404).json({ ok: false, error: 'はにわが見つかりません。' });
+    const mine = await db.get('SELECT 1 AS x FROM reactions WHERE post_id = ? AND user_id = ? AND emoji = ?', [id, req.me.id, emoji]);
+    if (mine) await db.run('DELETE FROM reactions WHERE post_id = ? AND user_id = ? AND emoji = ?', [id, req.me.id, emoji]);
+    else {
+      if ((await db.get('SELECT COUNT(*) AS n FROM reactions WHERE post_id = ? AND user_id = ?', [id, req.me.id])).n >= MAX_MINE) return res.status(400).json({ ok: false, error: `1つのはにわにつけられるのは ${MAX_MINE} 個までです。` });
+      const known = await db.get('SELECT 1 AS x FROM reactions WHERE post_id = ? AND emoji = ? LIMIT 1', [id, emoji]);
+      if (!known && (await db.get('SELECT COUNT(DISTINCT emoji) AS n FROM reactions WHERE post_id = ?', [id])).n >= MAX_KINDS) return res.status(400).json({ ok: false, error: `このはにわには、これ以上ちがう絵文字を増やせません (${MAX_KINDS} 種類まで)。` });
+      await db.run('INSERT OR IGNORE INTO reactions (post_id, user_id, emoji) VALUES (?, ?, ?)', [id, req.me.id, emoji]);
+    }
+    res.json({ ok: true, list: (await reactionsFor([id], req.me.id))[id] });
+  });
+
   // ---- 編集 (投稿から1時間以内だけ。本文の文字だけ) ----
   const EDIT_SECONDS = 3600;
   const editable = async (req) => {

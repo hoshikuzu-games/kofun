@@ -19,6 +19,7 @@ function createLimiter(now = () => Date.now()) {
 const RULES = [
   ['POST', /^\/posts$/, 10, 60, '投稿'],
   ['POST', /^\/posts\/\d+\/(edit|vote)$/, 20, 60, '操作'],
+  ['POST', /^\/posts\/\d+\/react$/, 60, 60, 'リアクション'],
   ['POST', /^\/messages\/[^/]+$/, 30, 60, 'メッセージ'],
   ['POST', /^\/u\/[^/]+\/(follow|block|mute|alerts)$/, 30, 60, 'フォロー・ブロックなど'],
   ['POST', /^\/(shogi|games|games\/mahjong|games\/yacht|games\/mawashi|games\/puyo\/rooms|draw|spaces|channels)$/, 8, 600, '部屋づくり'],

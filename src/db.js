@@ -97,6 +97,15 @@ const SCHEMA = `
     PRIMARY KEY (user_id, channel_id)
   );
   -- 動画は 2MB ずつに分けて保存する (1回の通信とメモリを小さく保つため)
+  -- 絵文字リアクション (Discord のように、はにわに絵文字をつける)
+  CREATE TABLE IF NOT EXISTS reactions (
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    emoji TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (post_id, user_id, emoji)
+  );
+  CREATE INDEX IF NOT EXISTS reactions_post ON reactions(post_id);
   -- ゲーム部屋の控え (再起動しても続けられるように)
   CREATE TABLE IF NOT EXISTS game_rooms (
     kind TEXT NOT NULL,
