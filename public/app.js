@@ -1,3 +1,36 @@
+// ゲームなどのリアルタイム接続: アプリを閉じたり別タブに行ったりして戻ったとき、つなぎ直して最新の状態をもらう
+(() => {
+  const Native = window.EventSource; if (!Native) return;
+  window.EventSource = class {
+    constructor(url, opts) {
+      this.url = url; this.opts = opts; this.ls = []; this.closed = false; this.onerror = null; this.onmessage = null; this.onopen = null;
+      this.keep = /\/(spaces|draw)\//.test(String(url)); // 音声・お絵かきは、これまでどおり
+      this.open();
+      if (this.keep) return;
+      this.hiddenAt = 0;
+      this.resume = () => {
+        if (this.closed) return;
+        if (document.hidden) { this.hiddenAt = Date.now(); return; }
+        const away = this.hiddenAt ? Date.now() - this.hiddenAt : 0; this.hiddenAt = 0;
+        if (away > 2000 || this.es.readyState !== 1) this.open();
+      };
+      document.addEventListener('visibilitychange', this.resume); addEventListener('pageshow', this.resume); addEventListener('online', () => { if (!this.closed) this.open(); });
+    }
+    open() {
+      try { this.es && this.es.close(); } catch { /* すでに閉じている */ }
+      const es = new Native(this.url, this.opts); this.es = es;
+      for (const [t, f] of this.ls) es.addEventListener(t, f);
+      es.onopen = (e) => { if (this.onopen) this.onopen(e); };
+      es.onmessage = (e) => { if (this.onmessage) this.onmessage(e); };
+      es.onerror = (e) => { if (this.onerror) this.onerror(e); };
+    }
+    addEventListener(t, f) { this.ls.push([t, f]); this.es.addEventListener(t, f); }
+    removeEventListener(t, f) { this.ls = this.ls.filter((x) => x[0] !== t || x[1] !== f); this.es.removeEventListener(t, f); }
+    close() { this.closed = true; this.es.close(); if (this.resume) { document.removeEventListener('visibilitychange', this.resume); removeEventListener('pageshow', this.resume); } }
+    get readyState() { return this.closed ? 2 : this.es.readyState; }
+  };
+})();
+
 // kofun のブラウザ側の処理 (無くても基本機能は動く)
 (() => {
   const MAX_IMAGES = 4;

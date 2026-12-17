@@ -1185,3 +1185,42 @@ body:has(.mawashi) a.fab { display: none; }
 .mj-room [data-controls] button { font-size: 16px; padding: 10px 16px; }
 @media (min-width: 640px) { .mj { width: 36px; height: 50px; } .mj.sm { width: 24px; height: 33px; } .mj-hand .mj { max-width: 48px; } .mj-table { min-height: 520px; } }
 @media (prefers-reduced-motion: reduce) { .mj.last { animation: none; } }
+
+/* ---- 麻雀(雀魂風): 卓を斜めから見るCSS 3D ---- */
+.mj3d { position: relative; width: 100%; container-type: inline-size; perspective: 1100px; perspective-origin: 50% 8%; height: 80cqw; }
+.mj3d-board { position: absolute; left: 4cqw; right: 4cqw; bottom: 3cqw; aspect-ratio: 1; transform: rotateX(54deg); transform-origin: 50% 100%; transform-style: preserve-3d;
+  background: radial-gradient(circle at 50% 50%, #3a5fa8 0%, #2c4a86 55%, #1f3868 100%); border-radius: 1.5cqw;
+  box-shadow: 0 0 0 2.4cqw #7a5426, 0 0 0 3cqw #4b3114, 0 2.4cqw 0 3cqw #3b2711, 0 6cqw 6cqw 3cqw rgba(0,0,0,.45); }
+.mj3d-board::before { content: ''; position: absolute; inset: 9%; border: .35cqw solid rgba(255,255,255,.12); border-radius: 1cqw; transform: translateZ(.1px); }
+.mj3d-seat { position: absolute; inset: 0; transform: rotateZ(var(--r)); transform-style: preserve-3d; }
+.mj3d-river { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); width: 36cqw; transform-style: preserve-3d; }
+.mj3d-river.mj-river, .mj3d-river .mj-river { display: grid; grid-template-columns: repeat(6, 1fr); gap: .5cqw .3cqw; transform-style: preserve-3d; }
+.mj3d-melds { position: absolute; right: 3%; bottom: 3%; display: flex; gap: 1.2cqw; transform-style: preserve-3d; }
+.mj3d-melds .mj-meld { background: none; padding: 0; gap: .2cqw; transform-style: preserve-3d; }
+.mj3d-st { position: absolute; left: 50%; bottom: 2.5%; transform: translateX(-50%); display: flex; gap: .15cqw; transform-style: preserve-3d; }
+.mj3d-st .st { display: block; width: 4.7cqw; height: 6.6cqw; transform-origin: 50% 100%; transform: rotateZ(var(--cz)) rotateX(-90deg); background: linear-gradient(#f3efe0 0 13%, #d8392d 13%); border-radius: .5cqw; box-shadow: inset 0 -.5cqw 0 rgba(0,0,0,.18); }
+.mj3d-wind { position: absolute; left: 50%; bottom: 38.2%; width: 5.6cqw; height: 4.2cqw; margin-left: -2.8cqw; transform: translateZ(.8px); display: flex; align-items: center; justify-content: center; font-size: 3.6cqw; font-weight: 800; color: #cfd9f2; background: rgba(0,0,0,.4); border-radius: .8cqw; }
+.mj3d-wind.on { background: #e8a317; color: #111; box-shadow: 0 0 2cqw #ffc83c; }
+.mj3d-center { position: absolute; left: 50%; top: 50%; width: 22%; aspect-ratio: 1; transform: translate(-50%, -50%) translateZ(.3px); background: #21262f; border: .5cqw solid #4a5160; border-radius: 1.5cqw; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #e8e4d4; text-align: center; gap: .3cqw; }
+.mj3d-center b { font-size: 4.4cqw; } .mj3d-center span { font-size: 2.6cqw; color: #9fd4ff; }
+/* 卓の上の牌: 平らに置いて、厚みを重ね合わせで表す */
+.mj3d-board .mj { width: 5.5cqw; height: 7.5cqw; border-radius: .7cqw; margin: 0; box-shadow: none; transform-style: preserve-3d; transform: translateZ(1.5cqw); }
+.mj3d-board .mj::before, .mj3d-board .mj::after { content: ''; position: absolute; inset: 0; border-radius: .7cqw; background: #2f8f5f; transform: translateZ(-.75cqw); }
+.mj3d-board .mj::after { background: #1f6a45; transform: translateZ(-1.5cqw); }
+.mj3d-board .mj i { font-size: 3.2cqw; } .mj3d-board .mj b { font-size: 1.8cqw; } .mj3d-board .mj.h i { font-size: 3.9cqw; } .mj3d-board .mj.h4 i { font-size: 3.4cqw; border-width: .3cqw; padding: 0 .4cqw; }
+.mj3d-board .mj.rch { transform: translateZ(1.5cqw) rotateZ(90deg); margin: 0 1.2cqw; }
+.mj3d-board .mj.called { opacity: .28; }
+.mj3d-board .mj.last { outline-width: .5cqw; animation: none; box-shadow: 0 0 2cqw #ffd43b; }
+.mj3d-board .mj.back, .mj3d-board .mj.sm.back { background: #d8392d; }
+.mj3d-melds .mj { width: 5.2cqw; height: 7cqw; }
+/* 名前・持ち点のタグ(卓の外・平面) */
+.mj3d-tag { position: absolute; }
+.mj3d-tag .mj-lab { font-size: 3.1cqw; padding: .6cqw 2cqw; background: rgba(15,20,35,.8); color: #fff; }
+.mj3d-tag .mj-lab em { font-size: 3.3cqw; } .mj3d-tag .mj-lab u { font-size: 2.4cqw; }
+.mj3d-tag.t0 { left: 1cqw; bottom: 4cqw; } .mj3d-tag.t1 { right: 1cqw; top: 14cqw; } .mj3d-tag.t2 { right: 1cqw; top: 1cqw; } .mj3d-tag.t3 { left: 1cqw; top: 14cqw; }
+.mj3d-dora { position: absolute; left: 1.5cqw; top: 1cqw; display: flex; align-items: center; gap: 1.5cqw; background: rgba(15,20,35,.8); color: #fff; padding: 1cqw 2cqw; border-radius: 2cqw; }
+.mj3d-dora small { font-size: 2.8cqw; } .mj3d-dora span { display: inline-flex; gap: .4cqw; } .mj3d-dora .mj { width: 5.4cqw; height: 7.4cqw; box-shadow: 0 .3cqw 0 #46a673; } .mj3d-dora .mj i { font-size: 3.2cqw; } .mj3d-dora .mj b { font-size: 1.8cqw; }
+/* 自分の手牌: 台はなくして、牌の上に赤い厚みを見せる */
+.mj-hand { background: none; box-shadow: none; padding: 14px 0 0; margin-bottom: 8px; gap: 2px; }
+.mj-hand .mj { border-top: 7px solid #d8392d; box-shadow: 0 1px 0 #e9e0c0, 0 4px 6px rgba(0,0,0,.35); }
+.mj-hand .mj.sel { transform: translateY(-14px); box-shadow: 0 10px 8px rgba(0,0,0,.4), 0 0 0 3px #1c7ed6; }

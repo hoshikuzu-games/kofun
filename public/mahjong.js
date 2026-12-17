@@ -27,19 +27,24 @@
     return `<div class="mj-lab ${pos} ${st.turn === s && st.phase === 'act' ? 'turn' : ''}"><b>${esc(p ? p.name : '空席')}</b><span class="mj-wind">${sd ? WIND[sd.wind] : ''}${sd && st.round.dealer === s ? '(親)' : ''}</span><em>${st.points ? st.points[s] : 25000}</em>${sd && sd.riichi ? '<u>リーチ</u>' : ''}</div>`;
   };
   const backs = (n) => `<div class="mj-backs">${'<span class="mj sm back"></span>'.repeat(Math.min(n, 14))}</div>`;
-  // 卓の盤面: 四方に河(捨て牌)を並べ、まん中に局の情報を置く
+  // 卓の盤面(雀魂風): 卓を斜めから見たCSS 3D。席ごとに「手前向きの絵」を回して置くので、河や副露は各自の向きになる
+  const ROT = [0, -90, 180, 90];
   const table = (base) => {
-    const right = (base + 1) % 4; const top = (base + 2) % 4; const left = (base + 3) % 4; const sd = st.seats;
-    const center = `<div class="mj-center"><b class="mj-round">${st.round.name}</b>${st.round.honba ? `<span>${st.round.honba}本場</span>` : ''}
-      <div class="mj-dora">ドラ表示<span>${(st.dora || []).map((t) => tile(t, 'sm')).join('')}</span></div>
-      <span class="hint">残り ${st.wall ?? 0} 枚 ・ 供託 ${st.round.sticks}</span>
-      <div class="mj-compass">${[top, left, right, base].map((s, i) => `<i class="${st.turn === s && st.phase === 'act' ? 'on' : ''} c${i}">${sd ? WIND[sd[s].wind] : ''}</i>`).join('')}</div></div>`;
-    return `<div class="mj-table">
-      <div class="t-top">${lab(top, 'h')}${sd ? backs(sd[top].count) : ''}${sd ? melds(sd[top].melds) : ''}${sd ? river(sd[top].river, 'h flip', st.last === top) : ''}</div>
-      <div class="t-left">${lab(left, 'v')}${sd ? melds(sd[left].melds) : ''}${sd ? river(sd[left].river, 'v', st.last === left) : ''}</div>
-      ${center}
-      <div class="t-right">${lab(right, 'v')}${sd ? melds(sd[right].melds) : ''}${sd ? river(sd[right].river, 'v', st.last === right) : ''}</div>
-      <div class="t-bottom">${sd ? river(sd[base].river, 'h', st.last === base) : ''}${lab(base, 'h')}</div>
+    const sd = st.seats; const order = [base, (base + 1) % 4, (base + 2) % 4, (base + 3) % 4];
+    const seat = (s, i) => sd ? `<div class="mj3d-seat" style="--r:${ROT[i]}deg;--cz:${-ROT[i]}deg">
+        <div class="mj3d-river">${river(sd[s].river, 'h', st.last === s).replace('class="mj-river h"', 'class="mj-river"')}</div>
+        ${sd[s].melds.length ? `<div class="mj3d-melds">${sd[s].melds.map(meldHtml).join('')}</div>` : ''}
+        ${i ? `<div class="mj3d-st">${'<span class="st"></span>'.repeat(Math.min(sd[s].count, 14))}</div>` : ''}
+        <span class="mj3d-wind ${st.turn === s && st.phase === 'act' ? 'on' : ''}">${WIND[sd[s].wind]}</span>
+      </div>` : '';
+    const tags = order.map((s, i) => `<div class="mj3d-tag t${i}">${lab(s, 'h')}</div>`).join('');
+    return `<div class="mj3d">
+      <div class="mj3d-board">
+        <div class="mj3d-center"><b>${st.round.name}</b>${st.round.honba ? `<span>${st.round.honba}本場</span>` : ''}<span>残り ${st.wall ?? 0}</span><span>供託 ${st.round.sticks}</span></div>
+        ${order.map(seat).join('')}
+      </div>
+      ${tags}
+      <div class="mj3d-dora"><small>ドラ</small><span>${(st.dora || []).map((t) => tile(t, 'sm')).join('')}</span></div>
     </div>`;
   };
 

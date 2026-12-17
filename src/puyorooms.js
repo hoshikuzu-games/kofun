@@ -2,7 +2,7 @@
 const crypto = require('node:crypto');
 const MAX_ROOMS = 60;
 
-function createPuyoRooms({ now = () => Date.now(), graceMs = 8000 } = {}) {
+function createPuyoRooms({ now = () => Date.now(), graceMs = 45000 } = {}) {
   const rooms = new Map();
   const view = (r, uid) => ({
     id: r.id, title: r.title, status: r.status, you: r.players.findIndex((p) => p && p.id === uid),
