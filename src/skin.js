@@ -5,13 +5,18 @@
 const HEART = '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>';
 const CATHEDRAL = '<path d="M8.5 9.5V7.5a3.5 3.5 0 0 1 7 0v2"/><path d="M12 4V2"/><path d="M4.5 21v-9.5h15V21"/><path d="M2.5 21h19"/><path d="M9.5 21v-3.5a2.5 2.5 0 0 1 5 0V21"/><path d="M5.5 11.5V10a1.2 1.2 0 0 1 2.4 0v1.5M16.1 11.5V10a1.2 1.2 0 0 1 2.4 0v1.5"/>';
 const WORDS = [[/いいね/g, 'Moi'], [/はにわる/g, 'Helsinkiする'], [/はにわ/g, 'Helsinki'], [/古墳/g, 'ヘルシンキ'], [/kofun/g, 'Helsinki']];
-const say = (s) => WORDS.reduce((t, [a, b]) => t.replace(a, b), s);
+// 既定 (kofun) の見た目: いいね → 古墳、ハート → 古墳(前方後円墳のような鍵穴形)のアイコン
+const KOFUN_ICON = '<path d="M12 3.2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM8.4 12.4 3.6 20.8h16.8l-4.8-8.4"/>';
+const KOFUN_WORDS = [[/いいね/g, '古墳']];
+let words = WORDS;
+const say = (s) => words.reduce((t, [a, b]) => t.replace(a, b), s);
 const UGC = /\b(?:body|cm-body|bubble|bio|name|dname|handle|note|quote-body)\b/; // 人が書いた文章が入る要素のクラス
 const RAW = new Set(['script', 'style', 'textarea']);
 const VOID = new Set(['br', 'img', 'input', 'meta', 'link', 'hr', 'source', 'path', 'circle', 'rect', 'use']);
 
-function helsinkiText(html) {
-  html = html.split(HEART).join(CATHEDRAL);
+function helsinkiText(html, kofun = false) {
+  words = kofun ? KOFUN_WORDS : WORDS;
+  html = html.split(HEART).join(kofun ? KOFUN_ICON : CATHEDRAL);
   const out = []; const stack = []; // stack: 保護中の要素 (タグ名)
   const re = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>|[^<]+|</g;
   let m; let guard = 0; let rawUntil = null;
@@ -42,4 +47,5 @@ function helsinkiText(html) {
   }
   return out.join('');
 }
-module.exports = { helsinkiText, say };
+const localize = (html, hel) => helsinkiText(html, !hel); // スキンに合わせて言葉と絵を入れ替える
+module.exports = { helsinkiText, localize, say };

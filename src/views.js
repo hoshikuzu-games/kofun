@@ -224,7 +224,7 @@ ${body}
 </main>
 </body>
 </html>`;
-  return hel ? require('./skin').helsinkiText(html) : html;
+  return require('./skin').localize(html, hel);
 }
 
 function tabs(items, active) {

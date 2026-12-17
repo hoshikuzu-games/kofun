@@ -68,7 +68,7 @@ test('リポスト・いいね・ブックマーク・返信・メンション�
   assert.doesNotMatch((await alice('/bookmarks')).text, /aliceの投稿/);
 
   r = await alice('/notifications');
-  for (const label of ['いいねしました', '並べました', '返信しました', 'メンションしました']) {
+  for (const label of ['古墳しました', '並べました', '返信しました', 'メンションしました']) {
     assert.match(r.text, new RegExp(label));
   }
 
@@ -801,7 +801,7 @@ test('ブロック: お互いに見えず、フォロー・メッセージ・反
   assert.equal((await bob(`/posts/${ap}`)).status, 404);
   // 通知・未読の数にも出ない
   assert.doesNotMatch((await alice('/')).text, unreadDot);
-  assert.doesNotMatch((await alice('/notifications')).text, /があなたのはにわにいいねしました/);
+  assert.doesNotMatch((await alice('/notifications')).text, /があなたのはにわに古墳しました/);
   // フォロー・メッセージ・いいねはできない
   assert.equal((await bob('/u/alice/follow', { method: 'POST', headers: FETCH })).status, 403);
   assert.equal((await bob('/messages/alice')).status, 404);

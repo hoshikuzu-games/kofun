@@ -1304,3 +1304,7 @@ html.skin-fade, html.skin-fade body, html.skin-fade .card, html.skin-fade header
 .skin-lock { position: fixed; inset: 0; z-index: 99999; background: transparent; touch-action: none; cursor: progress; }
 :root[data-skin="helsinki"] { --like: #2a6bd1; }
 :root[data-skin="helsinki"] .mv-pill.like.on { color: #2a6bd1; }
+
+/* kofun 版の「古墳」(いいね)は緑 */
+:root:not([data-skin]) { --like: #2f9e5e; }
+:root:not([data-skin]) .mv-pill.like.on { color: #2f9e5e; }

@@ -44,7 +44,7 @@ test('招待制SNSの基本フロー', async (t) => {
   await admin('/posts', { method: 'POST', form: { body: 'ようこそ！', reply_to: String(postId) } });
   r = await alice(`/posts/${postId}`);
   assert.match(r.text, /ようこそ！/);
-  assert.match(r.text, /act-like[^"]*" title="いいね"[^>]*><svg(?:(?!<\/button>)[^])*<span class="num">1<\/span>/);
+  assert.match(r.text, /act-like[^"]*" title="古墳"[^>]*><svg(?:(?!<\/button>)[^])*<span class="num">1<\/span>/);
 
   // 他人の投稿は消せない
   const replyId = (await db.get('SELECT id FROM posts WHERE reply_to IS NOT NULL')).id;
