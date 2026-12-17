@@ -58,7 +58,7 @@
       if (this.fits(c.x - dx, c.y - dy, nr)) { c.x -= dx; c.y -= dy; c.rot = nr; return true; }
       return false;
     }
-    interval() { return Math.max(140, 640 - this.placed * 5); }
+    interval() { return Math.max(300, 900 - this.placed * 4); }
     update(dt, soft) {
       if (this.flashT > 0) { this.flashT -= dt; if (this.flashT <= 0) this.flash = null; }
       if (this.state === 'play') {
