@@ -1023,7 +1023,7 @@ body:has(.mj-room) a.fab { display: none; }
 .yacht-sheet th:first-child { text-align: left; font-weight: 700; background: #fbf7ea; }
 .yacht-sheet th small { display: block; font-weight: 400; font-size: 10px; opacity: .65; }
 .yacht-sheet thead th { background: #fbf7ea; }
-.yacht-sheet th.who { font-size: 12px; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yacht-sheet th.who { display: table-cell; margin: 0; gap: 0; font-size: 12px; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .yacht-sheet th.who.turn { background: #ffe3e3; }
 .yacht-sheet .tn { font-size: 18px; font-weight: 800; }
 .yacht-sheet td.done { font-weight: 800; }
