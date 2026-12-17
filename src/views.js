@@ -189,6 +189,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '' }) 
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="kofun">
 <script src="/app.js?v=${ASSET_VERSION}" defer></script>
+${me ? `<script src="/space.js?v=${ASSET_VERSION}" defer></script>` : ''}
 </head>
 <body class="${me ? 'signed-in' : ''}">
 ${header}

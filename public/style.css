@@ -795,3 +795,14 @@ body:has(.channel) a.fab { display: none; }
 .folder-item input { font: inherit; min-width: 0; flex: 1; }
 .folder-pick { display: grid; gap: 6px; }
 .folder-pick button { text-align: left; }
+
+/* 参加中のスペース (ほかの画面を見ているときに出る小さなバー) */
+.space-mini { position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: var(--card); color: var(--text); border: 1px solid var(--border, rgba(128,128,128,.4)); box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.space-mini[hidden] { display: none; }
+.space-mini-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: none; font-weight: 700; }
+.space-mini-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-mini button { flex: 0 0 auto; padding: 6px 12px; border-radius: 999px; font-size: 14px; }
+.space-mini .space-mini-mic { width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.space-mini .space-mini-mic.muted { background: transparent; color: var(--muted); border: 1px solid var(--border, rgba(128,128,128,.5)); }
+.space-mini .space-mini-leave { background: transparent; color: var(--danger, #c0392b); border: 1px solid currentColor; }
+.has-space-mini .fab { bottom: calc(150px + env(safe-area-inset-bottom)); }

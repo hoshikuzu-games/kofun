@@ -892,7 +892,7 @@
   // ---- なめらかなページ移動 ----
   // リンクを押したとき、ページ全体を読み込み直さず、中身だけ入れ替える (CSS・JS の読み込み直しや、画面の白いちらつきがなくなる)。
   // 指が触れた瞬間 (押し切る前) から先読みを始めるので、離したときにはほぼ届いている
-  const NAV_OK = /^\/(?:$|compose$|posts\/\d+(?:\/(?:likes|reposts|quotes|quote))?$|u\/[^/]+(?:\/(?:following|followers))?$|notifications$|messages(?:\/[^/]+)?$|search$|tags\/[^/]+$|members$|bookmarks$|settings$)/;
+  const NAV_OK = /^\/(?:$|compose$|posts\/\d+(?:\/(?:likes|reposts|quotes|quote))?$|u\/[^/]+(?:\/(?:following|followers))?$|notifications$|spaces$|spaces\/[^/]+$|messages(?:\/[^/]+)?$|search$|tags\/[^/]+$|members$|bookmarks$|settings$)/;
   const PREFETCH_TTL = 20_000;
   const pageCache = new Map(); // URL → { at, promise }
   const bar = document.createElement('div');
@@ -941,7 +941,7 @@
     return true;
   };
 
-  const settle = () => { initPage(); };
+  const settle = () => { initPage(); document.dispatchEvent(new Event('kofun:pagechange')); };
 
   const go = async (url, { push = true, scroll = 0 } = {}) => {
     const seq = ++navSeq;

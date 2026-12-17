@@ -77,8 +77,7 @@ module.exports = (app, { db, v, flash, render, notFound, spaces, push }) => {
         </div>
         <div data-ended hidden><p class="empty">このスペースは終了しました。</p><p><a href="/spaces">スペース一覧へ</a></p></div>
         <div data-audio hidden></div>
-      </section>
-      <script src="/space.js?v=${v.ASSET_VERSION}" defer></script>`);
+      </section>`);
   });
 
   // ライブ更新 (Server-Sent Events)

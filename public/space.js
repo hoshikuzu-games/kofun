@@ -1,11 +1,15 @@
 // スペース: ブラウザ同士で音声をやり取りする (WebRTC)。
 // 話す人 (スピーカー) は、他の全員に向けて自分の音声を1本ずつ送る。聴くだけの人は受け取るだけ。
+// このファイルはどの画面でも読み込まれ、参加中の接続は、画面を移っても (タイムラインを見ていても) 切れない。
+// スペースの画面があるときだけ、その画面と結びつけて表示する。それ以外の画面では、下に小さなバーを出す
 (() => {
-  const root = document.querySelector('[data-space]');
-  if (!root) return;
-  const SID = root.dataset.space;
-  const ME = Number(root.dataset.me);
-  const $ = (s) => root.querySelector(s);
+  if (window.__kofunSpace) return;
+  window.__kofunSpace = true;
+  let SID = null; // 参加中のスペース (いなければ null)
+  let ME = 0;
+  const pageRoot = () => document.querySelector('[data-space]');
+  const here = () => { const r = pageRoot(); return r && r.dataset.space === SID ? r : null; }; // いま開いている画面が、参加中のスペースのものか
+  const $ = (sel) => (here() || pageRoot() || document.createElement('div')).querySelector(sel) || document.createElement('div');
   const SVG = (p) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
   const MIC = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>';
   const ICON = {
@@ -16,6 +20,16 @@
   };
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  const audioBox = document.createElement('div'); // 画面を入れ替えても消えないように、body の外に置く
+  audioBox.hidden = true;
+  document.documentElement.appendChild(audioBox);
+  const mini = document.createElement('div');
+  mini.className = 'space-mini'; mini.hidden = true;
+  mini.innerHTML = `<a class="space-mini-title" href="#"><span class="live">LIVE</span><span class="space-mini-name"></span></a>
+    <button type="button" class="space-mini-mic" data-mini="mic" hidden></button>
+    <button type="button" class="space-mini-leave" data-mini="leave">退出</button>`;
+  document.documentElement.appendChild(mini);
+
   let es = null;
   let ice = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
   let state = null;
@@ -25,7 +39,7 @@
   const inc = new Map(); // 相手の id → { pc, audio } 相手の音声を受ける接続
   const meters = new Map(); // id → 話している強さを測るもの
 
-  const api = (path, body) => fetch(`/spaces/${SID}/${path}`, {
+  const api = (path, body, sid = SID) => fetch(`/spaces/${sid}/${path}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}),
   }).then((r) => r.json()).catch(() => ({ ok: false }));
   const sig = (to, data) => api('signal', { to, data });
@@ -47,7 +61,7 @@
     for (const [id, an] of meters) {
       an.getByteFrequencyData(buf);
       const level = buf.reduce((a, b) => a + b, 0) / buf.length;
-      const el = root.querySelector(`[data-uid="${id}"]`);
+      const el = document.querySelector(`[data-uid="${id}"]`);
       if (el) el.classList.toggle('speaking', level > 12);
     }
     requestAnimationFrame(loop);
@@ -69,7 +83,34 @@
       ${buttons ? `<div class="pbtn">${buttons}</div>` : ''}</div>`;
   };
 
+  // 画面の外 (他のページを見ているとき) に出す小さなバーと、ロック画面の表示
+  function renderMini() {
+    const me = state && state.members.find((m) => m.id === ME);
+    mini.hidden = !SID || !me || !!here();
+    document.documentElement.classList.toggle('has-space-mini', !mini.hidden);
+    if (mini.hidden) return;
+    mini.querySelector('.space-mini-title').href = `/spaces/${SID}`;
+    mini.querySelector('.space-mini-name').textContent = state.title;
+    const isSpk = me.role === 'host' || me.role === 'speaker';
+    const mic = mini.querySelector('[data-mini=mic]');
+    mic.hidden = !isSpk;
+    mic.innerHTML = me.muted ? ICON.micoff : ICON.mic;
+    mic.setAttribute('aria-label', me.muted ? 'ミュート中 (タップで話す)' : '話し中 (タップでミュート)');
+    mic.classList.toggle('muted', !!me.muted);
+  }
+  function mediaSession(on) {
+    if (!('mediaSession' in navigator)) return;
+    try {
+      if (!on) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; return; }
+      navigator.mediaSession.metadata = new MediaMetadata({ title: state.title, artist: 'kofun スペース' });
+      navigator.mediaSession.playbackState = 'playing';
+    } catch { /* 対応していなくても聴ける */ }
+  }
+
   function render() {
+    renderMini();
+    const root = here();
+    if (!root) return;
     const me = state.members.find((m) => m.id === ME);
     if (!me) return;
     const host = me.role === 'host';
@@ -145,12 +186,13 @@
         const audio = new Audio();
         audio.autoplay = true;
         audio.playsInline = true;
-        $('[data-audio]').appendChild(audio);
+        audioBox.appendChild(audio);
         inc.set(from, { pc, audio });
         pc.ontrack = (ev) => {
           audio.srcObject = ev.streams[0];
           watch(from, ev.streams[0]);
           audio.play().catch(() => { $('[data-unmute-audio]').hidden = false; });
+          mediaSession(true);
         };
         pc.onicecandidate = (e) => { if (e.candidate) sig(from, { s: from, t: 'ice', c: e.candidate }); };
         pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') closeIn(from); };
@@ -192,14 +234,27 @@
     for (const id of [...inc.keys()]) closeIn(id);
     stopMic();
     if (es) es.close();
-    $('[data-room]').hidden = true;
-    $('[data-join]').hidden = true;
-    const ended = $('[data-ended]');
-    ended.hidden = false;
-    if (message) ended.querySelector('p').textContent = message;
+    es = null; mediaSession(false);
+    const wasHere = !!here();
+    if (wasHere) {
+      $('[data-room]').hidden = true;
+      $('[data-join]').hidden = true;
+      const ended = $('[data-ended]');
+      ended.hidden = false;
+      if (message) ended.querySelector('p').textContent = message;
+    }
+    SID = null; state = null; mini.hidden = true; document.documentElement.classList.remove('has-space-mini');
+    if (!wasHere && message && !message.startsWith('退出')) alert(message); // 別の画面を見ているときも、終了や退出させられたことは知らせる
   }
 
   async function join() {
+    const root = pageRoot();
+    if (!root) return;
+    if (SID && SID !== root.dataset.space) { // 別のスペースに参加中なら、先に抜ける
+      await api('action', { type: 'leave' });
+      finish('退出しました。');
+    }
+    SID = root.dataset.space; ME = Number(root.dataset.me);
     $('[data-join-btn]').disabled = true;
     try { ice = await (await fetch('/spaces/ice')).json(); } catch { /* 初期値のまま */ }
     // 参加ボタンを押した操作の中で音声を使えるようにしておく (iPhone では必要)
@@ -207,8 +262,7 @@
     es = new EventSource(`/spaces/${SID}/events`);
     es.addEventListener('state', (e) => {
       state = JSON.parse(e.data);
-      $('[data-join]').hidden = true;
-      $('[data-room]').hidden = false;
+      if (here()) { $('[data-join]').hidden = true; $('[data-room]').hidden = false; }
       render();
       reconcile();
     });
@@ -220,24 +274,37 @@
     requestAnimationFrame(loop);
   }
 
-  $('[data-join-btn]').addEventListener('click', join);
-  $('[data-unmute-audio]').addEventListener('click', () => {
-    for (const { audio } of inc.values()) audio.play().catch(() => {});
-    $('[data-unmute-audio]').hidden = true;
-  });
-  $('[data-mic]').addEventListener('click', () => {
-    const me = state.members.find((m) => m.id === ME);
-    api('action', { type: 'mute', muted: !me.muted });
-  });
-  $('[data-hand]').addEventListener('click', () => {
-    const me = state.members.find((m) => m.id === ME);
-    api('action', { type: me.hand ? 'lower' : 'raise' });
-  });
-  $('[data-selfdemote]').addEventListener('click', () => api('action', { type: 'selfdemote' }));
-  $('[data-leave]').addEventListener('click', async () => { await api('action', { type: 'leave' }); finish('退出しました。'); });
-  $('[data-end]').addEventListener('click', () => { if (confirm('スペースを終了しますか？')) api('action', { type: 'end' }); });
-  root.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-act]');
+  // 画面が入れ替わるので、ボタンは document でまとめて受ける
+  const meState = () => state && state.members.find((m) => m.id === ME);
+  document.addEventListener('click', async (e) => {
+    const t = e.target;
+    if (t.closest('[data-join-btn]')) return join();
+    if (t.closest('[data-unmute-audio]')) {
+      for (const { audio } of inc.values()) audio.play().catch(() => {});
+      $('[data-unmute-audio]').hidden = true; return;
+    }
+    const mini1 = t.closest('[data-mini]');
+    if (mini1) {
+      if (mini1.dataset.mini === 'leave') { await api('action', { type: 'leave' }); finish('退出しました。'); }
+      else if (meState()) api('action', { type: 'mute', muted: !meState().muted });
+      return;
+    }
+    if (!t.closest('[data-space]') || !SID) return;
+    if (t.closest('[data-mic]') && meState()) return api('action', { type: 'mute', muted: !meState().muted });
+    if (t.closest('[data-hand]') && meState()) return api('action', { type: meState().hand ? 'lower' : 'raise' });
+    if (t.closest('[data-selfdemote]')) return api('action', { type: 'selfdemote' });
+    if (t.closest('[data-leave]')) { await api('action', { type: 'leave' }); finish('退出しました。'); return; }
+    if (t.closest('[data-end]')) { if (confirm('スペースを終了しますか？')) api('action', { type: 'end' }); return; }
+    const b = t.closest('[data-act]');
     if (b) api('action', { type: b.dataset.act, target: Number(b.dataset.target) });
   });
+
+  // 画面が入れ替わったとき: 参加中のスペースの画面なら、そのまま続きを表示する
+  const bind = () => {
+    const root = pageRoot();
+    if (root && SID && root.dataset.space === SID && state) { root.querySelector('[data-join]').hidden = true; root.querySelector('[data-room]').hidden = false; }
+    if (state) render(); else renderMini();
+  };
+  document.addEventListener('kofun:pagechange', bind);
+  bind();
 })();
