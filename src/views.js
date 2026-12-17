@@ -5,7 +5,7 @@ const SITE_NAME = process.env.SITE_NAME || 'kofun';
 // CSS・JS の中身から作る版番号。変わったときだけ新しく取りに行き、それ以外はブラウザの保存分を使う (通信ゼロ)
 const ASSET_VERSION = (() => {
   const h = require('node:crypto').createHash('sha1');
-  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'meet.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js']) {
+  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'meet.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'splash.js']) {
     try { h.update(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', f))); } catch { /* 無ければ無視 */ }
   }
   return h.digest('hex').slice(0, 10);
@@ -224,6 +224,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
 <meta name="theme-color" content="${hel ? '#003580' : '#7a5c3e'}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${esc(SITE)}">
+${showSplash ? `<script src="/splash.js?v=${ASSET_VERSION}"></script>` : ''}
 <script src="/app.js?v=${ASSET_VERSION}" defer></script>
 <script src="/reactions.js?v=${ASSET_VERSION}" defer></script>
 ${me ? `<script src="/space.js?v=${ASSET_VERSION}" defer></script>` : ''}

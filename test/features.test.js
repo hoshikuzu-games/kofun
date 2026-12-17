@@ -2224,9 +2224,11 @@ test('隠しスキン Helsinki: 10回タップで切り替わる・設定から�
   assert.doesNotMatch((await alice('/')).text, /data-skin/);
 });
 
-test('起動画面: ホームを開いた最初の1回だけ出る (古墳の穴をくぐる)', async (t) => {
+test('起動画面: ホームのページには入っていて、出すかは /splash.js が決める。ページ切り替え(pjax)には入れない', async (t) => {
   const { alice } = await world(t);
   assert.match((await alice('/')).text, /<div id="splash"/);
-  assert.doesNotMatch((await alice('/')).text, /id="splash"/); // 続けて開いても、もう出ない
+  assert.match((await alice('/')).text, /src="\/splash\.js/);
+  assert.match((await alice('/')).text, /<div id="splash"/); // 毎回入る (開き直したときにも出せるように)
+  assert.doesNotMatch((await alice('/', { headers: { 'x-requested-with': 'pjax' } })).text, /id="splash"/);
   assert.doesNotMatch((await alice('/search')).text, /id="splash"/);
 });
