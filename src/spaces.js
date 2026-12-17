@@ -15,7 +15,7 @@ function createSpaces({ graceMs = LISTENER_GRACE_MS, hostGraceMs = HOST_GRACE_MS
   const publicState = (s) => ({
     id: s.id, title: s.title, hostId: s.hostId, startedAt: s.startedAt, maxSpeakers: MAX_SPEAKERS,
     members: [...s.members.values()].map((m) => ({
-      id: m.id, username: m.username, name: m.display_name, avatar: m.avatar_media_id, verified: !!m.verified,
+      id: m.id, username: m.username, name: m.display_name, avatar: m.avatar_media_id, verified: Number(m.verified) || 0,
       role: m.role, hand: m.hand, reqAt: m.reqAt || 0, invited: !!m.invited, muted: m.muted,
     })),
   });

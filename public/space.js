@@ -16,6 +16,7 @@
     mic: SVG(MIC),
     micoff: SVG('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>'),
     hand: SVG('<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v6.5c0 4.2-2.4 7.5-6.2 7.5-2.8 0-4-1.4-5.8-4.4l-1.3-2.1a1.5 1.5 0 0 1 2.5-1.6L8 13"/>'),
+    kofun: '<svg class="verified kofun" viewBox="0 0 24 24" role="img" aria-label="古墳"><title>古墳</title><circle cx="12" cy="12" r="11" fill="#2f9e5e"/><path fill="#fff" d="M12 5.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2zM10 12l-3.2 6.6h10.4L14 12z"/></svg>',
     check: '<svg class="verified" viewBox="0 0 24 24" aria-label="認証済み"><path fill="#E2A700" d="M12 1.5l2.4 1.9 3-.3 1.1 2.8 2.8 1.1-.3 3 1.9 2.4-1.9 2.4.3 3-2.8 1.1-1.1 2.8-3-.3L12 22.5l-2.4-1.9-3 .3-1.1-2.8-2.8-1.1.3-3L1.1 12 3 9.6l-.3-3 2.8-1.1 1.1-2.8 3 .3z"/><path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7.5 12.3l3 3 6-6.3"/></svg>',
   };
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -79,7 +80,7 @@
     ].join('') : '';
     return `<div class="person" data-uid="${m.id}">
       <a href="/u/${esc(m.username)}"><img class="avatar ${isSpk ? 'big' : 'small'}" src="${m.avatar ? `/m/${Number(m.avatar)}` : '/default-avatar.png'}" alt=""></a>
-      <div class="pname">${esc(m.name)}${m.verified ? ICON.check : ''}${m.role === 'host' ? ' <span class="badge">ホスト</span>' : ''}
+      <div class="pname">${esc(m.name)}${m.verified === 2 ? ICON.kofun : m.verified ? ICON.check : ''}${m.role === 'host' ? ' <span class="badge">ホスト</span>' : ''}
         ${isSpk ? (m.muted ? `<span class="mic off" title="ミュート">${ICON.micoff}</span>` : `<span class="mic" title="話し中">${ICON.mic}</span>`) : ''}${m.hand ? `<span class="mic hand" title="手を挙げています">${ICON.hand}</span>` : ''}</div>
       ${buttons ? `<div class="pbtn">${buttons}</div>` : ''}</div>`;
   };

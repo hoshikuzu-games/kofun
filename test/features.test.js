@@ -189,6 +189,13 @@ test('金のチェックマーク', async (t) => {
   assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 1);
   assert.match((await admin('/')).text, /alice<svg class="verified"/);
   assert.match((await admin('/u/alice')).text, /<h1>alice<svg class="verified"/);
+  // 緑の古墳バッジ(2)。金とは別。同じものをもう一度押すと外れる
+  await admin(`/admin/users/${await id('alice')}/verify`, { method: 'POST', form: { kind: 'kofun' } });
+  assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 2);
+  assert.match((await admin('/u/alice')).text, /<h1>alice<svg class="verified kofun"/);
+  assert.doesNotMatch((await admin('/u/alice')).text, /E2A700/);
+  await admin(`/admin/users/${await id('alice')}/verify`, { method: 'POST', form: { kind: 'kofun' } });
+  assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 0);
 });
 
 test('何人でも使える招待コード', async (t) => {

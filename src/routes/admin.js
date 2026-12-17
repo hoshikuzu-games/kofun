@@ -62,7 +62,8 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
             <td>${u.post_count}</td>
             <td>${u.is_active ? '有効' : u.purged_at ? '削除済み(完全)' : u.deleted_at ? '本人が削除' : '停止中'}</td>
             <td class="nowrap">
-              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><button class="link">${u.verified ? 'チェックを外す' : '金チェックを付ける'}</button></form><br>
+              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><button class="link">${u.verified === 1 ? '金チェックを外す' : '金チェックを付ける'}</button></form><br>
+              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="kofun"><button class="link">${u.verified === 2 ? '古墳バッジを外す' : '古墳バッジ(緑)を付ける'}</button></form><br>
               ${u.id !== req.me.id ? `
               <form method="post" action="/admin/users/${u.id}/reset-password" class="inline" data-confirm="@${v.esc(u.username)} のパスワードを再設定しますか？"><button class="link">パスワード再設定</button></form><br>
               <form method="post" action="/admin/users/${u.id}/toggle" class="inline"><button class="link ${u.is_active ? 'danger' : ''}">${u.is_active ? '利用停止' : '再開'}</button></form>` : ''}</td>
@@ -105,8 +106,9 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
   app.post('/admin/users/:id/verify', requireAdmin, async (req, res) => {
     const user = await db.get('SELECT * FROM users WHERE id = ?', [Number.parseInt(req.params.id, 10)]);
     if (!user) return res.status(404).send('Not Found');
-    await db.run('UPDATE users SET verified = ? WHERE id = ?', [user.verified ? 0 : 1, user.id]);
-    flash(res, 'ok', `@${user.username} の金チェックを${user.verified ? '外しました' : '付けました'}。`);
+    const want = req.body?.kind === 'kofun' ? 2 : 1; const next = user.verified === want ? 0 : want; // 同じものを押したら外す
+    await db.run('UPDATE users SET verified = ? WHERE id = ?', [next, user.id]);
+    flash(res, 'ok', `@${user.username} の${want === 2 ? '古墳バッジ' : '金チェック'}を${next ? '付けました' : '外しました'}。`);
     res.redirect('/admin');
   });
 
