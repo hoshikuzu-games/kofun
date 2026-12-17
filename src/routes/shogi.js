@@ -7,7 +7,7 @@ module.exports = (app, { db, v, flash, render, shogi, push }) => {
   const card = (r) => {
     const [a, b] = r.players;
     return `<a class="space-item" href="/shogi/${r.id}"><span class="live shogi-badge">${label(r)}</span>
-      <span class="grow"><b>${v.esc(r.title)}</b><br><span class="hint">${v.esc(a?.name || '?')} 対 ${v.esc(b?.name || '?')} ・ ${v.esc(shogi.MODES[r.mode].label)}</span></span></a>`;
+      <span class="grow"><b>${v.esc(r.title)}</b><br><span class="hint">${r.variant === 'chu' ? '中将棋 ・ ' : ''}${v.esc(a?.name || '?')} 対 ${v.esc(b?.name || '?')} ・ ${v.esc(shogi.MODES[r.mode].label)}</span></span></a>`;
   };
 
   app.get('/shogi', (req, res) => {
@@ -20,10 +20,11 @@ module.exports = (app, { db, v, flash, render, shogi, push }) => {
     render(req, res, '将棋', `
       <section class="card narrow">
         <h1>将棋</h1>
-        <p class="hint">メンバーと対局できます。持ち時間を選べて、指し手は棋譜に残り、終わったあとは見返せます。ほかの人は観戦できます。CPUとも対局できます。</p>
+        <p class="hint">メンバーと対局できます。将棋のほかに、12×12の中将棋も指せます。持ち時間を選べて、指し手は棋譜に残り、終わったあとは見返せます。ほかの人は観戦できます。CPUとも対局できます。</p>
         ${mine ? `<p><a class="button" href="/shogi/${mine.id}">対局に戻る</a></p>` : `
         <form method="post" action="/shogi" class="stack">
           <label>部屋の名前<input name="title" maxlength="30" required placeholder="例: 一局どうですか"></label>
+          <label>種類<select name="variant"><option value="std">将棋</option><option value="chu">中将棋 (12×12・持ち駒なし)</option></select></label>
           <label>対局相手<select name="cpu"><option value="0">メンバーと対局(募集する)</option>${Object.entries(shogi.CPU_LEVELS).map(([k, t]) => `<option value="${k}">CPUと対局(${t})</option>`).join('')}</select></label>
           <label>持ち時間<select name="mode">${modes}</select></label>
           <label>自分の手番<select name="side">${Object.entries(SIDE).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
@@ -40,7 +41,7 @@ module.exports = (app, { db, v, flash, render, shogi, push }) => {
     if (mine) return res.redirect(`/shogi/${mine.id}`);
     const title = String(req.body.title || '').trim().slice(0, 30);
     if (!title) { flash(res, 'error', '部屋の名前を入力してください。'); return res.redirect('/shogi'); }
-    const r = shogi.create(req.me, title, String(req.body.mode), String(req.body.side), Number(req.body.cpu) || 0);
+    const r = shogi.create(req.me, title, String(req.body.mode), String(req.body.side), Number(req.body.cpu) || 0, req.body.variant === 'chu' ? 'chu' : 'std');
     if (!r) { flash(res, 'error', 'いまは部屋がいっぱいです。あとでもう一度試してください。'); return res.redirect('/shogi'); }
     if (r.cpu) return res.redirect(`/shogi/${r.id}`);
     const followers = await db.all(`SELECT f.follower_id AS id FROM follows f JOIN users u ON u.id = f.follower_id
@@ -67,6 +68,7 @@ module.exports = (app, { db, v, flash, render, shogi, push }) => {
           <div class="draw-row"><button type="button" class="secondary" data-prev>前の手</button><span data-stepno></span><button type="button" class="secondary" data-next>次の手</button></div>
         </div>
         <ol class="sg-kifu" data-kifu></ol>
+        <div class="sg-promo" data-pick hidden><div><p>どちらで動かしますか?</p><div class="sg-pick-list" data-pick-list></div><button type="button" class="secondary" data-pick-cancel>やめる</button></div></div>
         <div class="sg-promo" data-promo hidden><div><p>成りますか?</p><button type="button" data-yes>成る</button><button type="button" class="secondary" data-no>成らない</button></div></div>
       </section>
       <script src="/shogi.js?v=${v.ASSET_VERSION}" defer></script>`);

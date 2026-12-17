@@ -1629,3 +1629,70 @@ test('スペース: スピーカーのリクエストを断る・ホストの招
   await post(alice, `/spaces/${sid}/action`, { type: 'end' });
   await Promise.all([A.close(), B.close()]);
 });
+
+test('中将棋: 初期配置・獅子・成り・獅子の取り合いの制限・王を取って勝ち', () => {
+  const c = require('../src/chushogi');
+  const empty = () => ({ board: Array.from({ length: 12 }, () => Array(12).fill(null)), hands: [{}, {}], turn: 0, moves: [], lnl: false });
+  const put = (g, x, y, t, o, pr) => { g.board[y][x] = { t, o, ...(pr ? { pr: 1 } : {}) }; return g; };
+  // 初期配置は、1人46枚・合計92枚。180度回した形で、王と獅子は別の筋にいる
+  const start = c.newGame();
+  assert.equal(start.board.flat().filter(Boolean).length, 92);
+  assert.deepEqual([start.board[11][5].t, start.board[9][5].t], ['K', 'LN']);
+  assert.deepEqual([start.board[0][6].t, start.board[2][6].t], ['K', 'LN']);
+  assert.equal(c.legalMoves(start).length, 37);
+  // 獅子: 隣の駒を取って続けて動ける。その場で取る(居食い)もできる
+  let g = put(put(put(put(empty(), 5, 6, 'LN', 0), 6, 6, 'P', 1), 0, 11, 'K', 0), 11, 0, 'K', 1);
+  const lion = c.legalMoves(g).filter((m) => m.f[0] === 5 && m.f[1] === 6);
+  assert.ok(lion.some((m) => m.v && m.t[0] === 5 && m.t[1] === 6)); // 居食い
+  assert.ok(lion.some((m) => !m.v && m.t[0] === 7 && m.t[1] === 6)); // 2マス跳ぶ
+  const r = c.tryMove(g, { f: [5, 6], t: [5, 6], v: [6, 6] });
+  assert.equal(r.game.board[6][6], null); assert.equal(r.game.board[6][5].t, 'LN');
+  // 離れた獅子を獅子で取るとき、守られていれば取れない。守られていなければ取れる
+  g = put(put(put(put(put(empty(), 5, 6, 'LN', 0), 5, 4, 'LN', 1), 5, 3, 'G', 1), 0, 11, 'K', 0), 11, 0, 'K', 1);
+  const takes = (gg) => c.legalMoves(gg).some((m) => m.f[0] === 5 && m.f[1] === 6 && m.t[0] === 5 && m.t[1] === 4);
+  assert.equal(takes(g), false);
+  g.board[3][5] = null; assert.equal(takes(g), true);
+  // 獅子以外で獅子を取った直後は、獅子以外で別の獅子を取れない
+  g = put(put(put(put(put(put(empty(), 2, 6, 'R', 0), 2, 2, 'LN', 1), 9, 6, 'R', 1), 9, 2, 'LN', 0), 0, 11, 'K', 0), 11, 0, 'K', 1);
+  const after = c.tryMove(g, { f: [2, 6], t: [2, 2], p: 0 }).game;
+  assert.equal(c.legalMoves(after).some((m) => m.f[0] === 9 && m.t[1] === 2), false);
+  // 成り: 敵陣に入ると成れる。成った駒はもう成れない。酔象は太子に成れる
+  g = put(put(put(empty(), 3, 4, 'P', 0), 0, 11, 'K', 0), 11, 0, 'K', 1);
+  const up = c.tryMove(g, { f: [3, 4], t: [3, 3], p: 1 });
+  assert.deepEqual(up.game.board[3][3], { t: 'G', o: 0, pr: 1 });
+  assert.equal(c.tryMove(g, { f: [3, 4], t: [3, 3], p: 0 }).game.board[3][3].t, 'P');
+  g = put(put(put(empty(), 4, 4, 'DE', 0), 0, 11, 'K', 0), 11, 0, 'K', 1);
+  assert.equal(c.tryMove(g, { f: [4, 4], t: [4, 3], p: 1 }).game.board[3][4].t, 'PR');
+  g = put(put(put(empty(), 4, 4, 'DE', 0, true), 0, 11, 'K', 0), 11, 0, 'K', 1); // 仲人から成った酔象は、太子に成れない
+  assert.equal(c.legalMoves(g).find((m) => m.f[0] === 4 && m.f[1] === 4 && m.t[1] === 3).p, 0);
+  // 王が1つだけのとき、取られる形にはできない。王と太子が両方いれば、王を取られても続く
+  g = put(put(put(empty(), 0, 11, 'K', 0), 11, 0, 'K', 1), 1, 5, 'R', 1);
+  assert.deepEqual(c.legalMoves(g).map((m) => m.t.join(',')), ['0,10']);
+  g = put(put(put(put(empty(), 0, 11, 'K', 0), 11, 0, 'K', 1), 11, 1, 'PR', 1), 0, 10, 'R', 0);
+  g.turn = 0;
+  const king = c.tryMove(g, { f: [0, 10], t: [11, 10], p: 0 }); assert.ok(king);
+  const cap = c.tryMove(put(put(put(put(empty(), 5, 5, 'R', 0), 5, 0, 'K', 1), 0, 11, 'K', 0), 6, 0, 'PR', 1), { f: [5, 5], t: [5, 0], p: 0 });
+  assert.equal(c.status(cap.game).mate, false); // 太子が残っているので続く
+  const last = c.tryMove(put(put(put(empty(), 5, 5, 'R', 0), 5, 0, 'K', 1), 0, 11, 'K', 0), { f: [5, 5], t: [5, 0], p: 0 });
+  assert.equal(c.status(last.game).mate, true); // 王を取れば勝ち
+});
+
+test('中将棋: 部屋で指せる・CPUは合法手だけを指す・待った', async () => {
+  const c = require('../src/chushogi'); const ai = require('../src/chuai');
+  for (const lv of [1, 2, 3, 4]) {
+    let g = c.newGame();
+    for (let i = 0; i < 12; i++) { const m = ai.pickMove(g, lv); assert.ok(m); const r = c.tryMove(g, m); assert.ok(r, `level ${lv} illegal`); g = r.game; }
+  }
+  const { createShogi } = require('../src/shogigames');
+  const room = createShogi({ cpuDelay: () => 1 });
+  const r = room.create({ id: 1, username: 'a' }, '中将棋', 'casual', 'sente', 1, 'chu');
+  assert.equal(r.variant, 'chu'); assert.equal(room.view(r, 1).size, 12);
+  assert.equal(room.move(r, 1, { f: [3, 8], t: [3, 7] }), null);
+  assert.match(r.moves[0].text, /^▲９八歩兵$/);
+  await new Promise((ok) => setTimeout(ok, 120));
+  assert.equal(r.moves.length, 2);
+  assert.ok(room.view(r, 1).legal.length > 0);
+  assert.equal(room.act(r, 1, { type: 'undo' }), null);
+  assert.equal(r.moves.length, 0); assert.equal(r.g.board[8][3].t, 'P');
+  room.act(r, 1, { type: 'resign' });
+});

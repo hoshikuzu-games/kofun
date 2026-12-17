@@ -1,7 +1,15 @@
 // 将棋の対局部屋(メモリ上)。参加・指し手・投了・時間切れを管理し、SSEで全員に局面を配る。
 const crypto = require('node:crypto');
 const shogi = require('./shogi');
+const chushogi = require('./chushogi');
 const { pickMove } = require('./shogiai');
+const chuPick = require('./chuai').pickMove;
+
+// 将棋(九路)と中将棋は、同じ部屋の仕組みで、ルールだけを入れ替える
+const VARIANTS = {
+  std: { eng: shogi, pick: pickMove, label: '将棋' },
+  chu: { eng: chushogi, pick: chuPick, label: '中将棋' },
+};
 
 // 持ち時間: main=持ち時間(秒) byo=秒読み(秒) inc=1手ごとの加算(秒)。null は無制限
 const MODES = {
@@ -20,8 +28,9 @@ const CPU_LEVELS = { 1: '入門', 2: '初級', 3: '中級', 4: '上級' };
 function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.random() * 700 } = {}) {
   const games = new Map();
 
-  const snap = (g) => ({ board: g.board.map((r) => r.map((p) => (p ? { ...p } : null))), hands: g.hands.map((h) => ({ ...h })) });
-  const notate = (before, mv, last) => {
+  const snap = (g) => ({ board: g.board.map((r) => r.map((p) => (p ? { ...p } : null))), hands: g.hands.map((h) => ({ ...h })), lnl: !!g.lnl });
+  const notate = (before, mv, last, variant) => {
+    if (variant === 'chu') return chushogi.notate(before, mv, last);
     const o = before.turn;
     const dest = `${ZEN[9 - mv.t[0]]}${KAN[mv.t[1] + 1]}`;
     const same = last && last.t[0] === mv.t[0] && last.t[1] === mv.t[1] ? '同' : dest;
@@ -46,16 +55,17 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
   const view = (r, uid) => {
     const m = MODES[r.mode];
     const mine = r.players.findIndex((p) => p && p.id === uid);
-    const st = r.status === 'play' || r.status === 'done' ? shogi.status(r.g) : { check: false, mate: false };
+    const eng = VARIANTS[r.variant].eng;
+    const st = r.status === 'play' || r.status === 'done' ? eng.status(r.g) : { check: false, mate: false };
     const out = {
-      id: r.id, title: r.title, cpu: r.cpu || 0, mode: r.mode, modeLabel: m.label, timed: m.main != null, byo: m.byo, inc: m.inc,
+      id: r.id, title: r.title, variant: r.variant, size: r.variant === 'chu' ? chushogi.N : 9, cpu: r.cpu || 0, mode: r.mode, modeLabel: m.label, timed: m.main != null, byo: m.byo, inc: m.inc,
       status: r.status, you: mine, players: r.players.map((p) => p && { id: p.id, name: p.name }),
       board: r.g.board, hands: r.g.hands, turn: r.g.turn, check: r.status === 'play' && st.check,
       last: r.moves.length ? r.moves[r.moves.length - 1].mv : null,
       kifu: r.moves.map((x) => x.text), result: r.result, watchers: r.conns.size,
       clock: [clockLeft(r, 0), clockLeft(r, 1)], serverNow: now(), undone: r.undone || 0,
     };
-    if (r.status === 'play' && mine === r.g.turn) out.legal = shogi.legalMoves(r.g);
+    if (r.status === 'play' && mine === r.g.turn) out.legal = eng.legalMoves(r.g);
     return out;
   };
 
@@ -91,7 +101,7 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
     if (r.status !== 'play' || !r.cpu || r.players[r.g.turn]?.id !== CPU_ID) return;
     const timer = setTimeout(() => {
       if (r.status !== 'play' || r.players[r.g.turn]?.id !== CPU_ID) return;
-      const m = pickMove(r.g, r.cpu);
+      const m = VARIANTS[r.variant].pick(r.g, r.cpu);
       const err = m && api.move(r, CPU_ID, m, { fromCpu: true });
       if (err) finish(r, 1 - r.g.turn, 'resign');
     }, cpuDelay());
@@ -106,12 +116,12 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
   };
 
   const api = {
-    MODES, CPU_LEVELS,
-    create(user, title, mode, side, cpu = 0) {
+    MODES, CPU_LEVELS, VARIANTS,
+    create(user, title, mode, side, cpu = 0, variant = 'std') {
       sweep();
       if (games.size >= MAX_GAMES) return null;
       const id = crypto.randomBytes(5).toString('hex');
-      const r = { id, title, mode: MODES[mode] ? mode : 'casual', players: [null, null], status: 'wait', g: shogi.newGame(),
+      const r = { id, title, mode: MODES[mode] ? mode : 'casual', players: [null, null], status: 'wait', variant: VARIANTS[variant] ? variant : 'std', g: (VARIANTS[variant] || VARIANTS.std).eng.newGame(),
         moves: [], snaps: [], cpu: CPU_LEVELS[cpu] ? Number(cpu) : 0, conns: new Set(), result: null, clock: [0, 0], turnAt: 0, updatedAt: now(), hostId: user.id };
       const slot = side === 'gote' ? 1 : side === 'random' ? (Math.random() < 0.5 ? 0 : 1) : 0;
       r.players[slot] = { id: user.id, name: user.display_name || user.username };
@@ -147,17 +157,17 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
       if (o !== r.g.turn) return 'あなたの番ではありません。';
       const t = now();
       if (t - r.turnAt > budget(r, o)) { finish(r, 1 - o, 'timeout'); return '時間切れです。'; }
-      const res = shogi.tryMove(r.g, input);
+      const res = VARIANTS[r.variant].eng.tryMove(r.g, input);
       if (!res) return 'その手は指せません。';
       const m = MODES[r.mode];
       if (m.main != null) { // 持ち時間から引き、秒読み内なら0、加算があれば足す
         r.clock[o] = Math.max(0, r.clock[o] - (t - r.turnAt)) + m.inc * 1000;
       }
       const prev = r.moves.length ? r.moves[r.moves.length - 1].mv : null;
-      r.moves.push({ mv: res.move, text: notate(r.g, res.move, prev) });
+      r.moves.push({ mv: res.move, text: notate(r.g, res.move, prev, r.variant) });
       r.g = res.game; r.turnAt = t; r.updatedAt = t;
       r.snaps.push(snap(r.g));
-      const st = shogi.status(r.g);
+      const st = VARIANTS[r.variant].eng.status(r.g);
       if (st.mate) finish(r, o, 'mate'); else { arm(r); broadcast(r); if (!opts.fromCpu) cpuTurn(r); }
       return null;
     },
@@ -172,7 +182,7 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
         clearTimeout(r.timer);
         r.moves.length -= 2; r.snaps.length -= 2;
         const s = r.snaps[r.snaps.length - 1];
-        r.g = { board: s.board.map((row) => row.map((p) => (p ? { ...p } : null))), hands: s.hands.map((h) => ({ ...h })), turn: o, moves: [] };
+        r.g = { board: s.board.map((row) => row.map((p) => (p ? { ...p } : null))), hands: s.hands.map((h) => ({ ...h })), turn: o, moves: [], lnl: !!s.lnl };
         r.turnAt = now(); r.updatedAt = now(); r.undone = (r.undone || 0) + 1;
         arm(r); broadcast(r); return null;
       }
@@ -188,4 +198,4 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
   };
   return api;
 }
-module.exports = { createShogi, MODES };
+module.exports = { createShogi, MODES, VARIANTS };

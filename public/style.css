@@ -818,3 +818,17 @@ body:has(.channel) a.fab { display: none; }
 .req button { padding: 5px 12px; font-size: 13px; }
 .space-bar [data-hand].on { background: var(--accent); color: var(--accent-ink); }
 body:has([data-space]) .fab { display: none; }
+
+/* 中将棋 (12×12) */
+.sg-board.n12 { grid-template-columns: repeat(12, 1fr); }
+.sg-board.n12 .sg-cell:nth-child(9n) { border-right: 1px solid #7a5a2a; }
+.sg-board.n12 .sg-cell:nth-child(n+73) { border-bottom: 1px solid #7a5a2a; }
+.sg-board.n12 .sg-cell:nth-child(12n) { border-right: 0; }
+.sg-board.n12 .sg-cell:nth-child(n+133) { border-bottom: 0; }
+.sg-board.n12 .sg-pc { font-size: clamp(11px, 4vw, 20px); width: 92%; height: 94%; }
+.sg-two { display: grid; grid-template-rows: 1fr 1fr; line-height: 1; font-style: normal; font-size: .62em; }
+.sg-two i { font-style: normal; display: block; }
+.sg-pc.pro { color: #c92a2a; }
+.shogi.chu .sg-hand { display: none; }
+.sg-pick-list { display: grid; gap: 6px; }
+.sg-replay[hidden] { display: none; }

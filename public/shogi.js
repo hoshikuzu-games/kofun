@@ -7,7 +7,15 @@
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KANJI = { P: '歩', L: '香', N: '桂', S: '銀', G: '金', B: '角', R: '飛', '+P': 'と', '+L': '杏', '+N': '圭', '+S': '全', '+B': '馬', '+R': '龍' };
   const ORDER = ['R', 'B', 'G', 'S', 'N', 'L', 'P'];
-  const kanji = (p) => (p.t === 'K' ? (p.o === 0 ? '玉' : '王') : KANJI[p.t]);
+  // 中将棋の駒の名前 (2文字は縦に2段で表示)
+  const CHU = { K: '王', PR: '太子', Q: '奔王', LN: '獅子', R: '飛車', B: '角行', DK: '龍王', DH: '龍馬', HF: '角鷹', SE: '飛鷲', L: '香車', WH: '白駒', RC: '反車', WL: '鯨鯢', SM: '横行', FB: '奔猪', VM: '竪行', FO: '飛牛', S: '銀将', C: '銅将', G: '金将', P: '歩兵', GB: '仲人', DE: '酔象', BT: '盲虎', FS: '飛鹿', FL: '猛豹', KR: '麒麟', PH: '鳳凰' };
+  const FILE = ['', '１', '２', '３', '４', '５', '６', '７', '８', '９', '１０', '１１', '１２']; const RANK = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
+  const SIZE = () => (st && st.size) || 9;
+  const isChu = () => !!st && st.variant === 'chu';
+  const kanji = (p) => {
+    if (isChu()) { const n = p.t === 'K' ? (p.o === 0 ? '玉' : '王') : CHU[p.t]; return n.length > 1 ? `<span class="sg-two"><i>${n[0]}</i><i>${n[1]}</i></span>` : n; }
+    return p.t === 'K' ? (p.o === 0 ? '玉' : '王') : KANJI[p.t];
+  };
 
   let st = null; let recvAt = 0; let sel = null; let pending = null;
   let hist = null; let step = null; // 見返し中の手数(null は最新)
@@ -103,7 +111,9 @@
   }
 
   function renderHands(hands, enabled) {
+    root.classList.toggle('chu', isChu());
     const { top, bottom } = view();
+    if (isChu()) { for (const pos of ['top', 'bottom']) $(`[data-hand=${pos}]`).innerHTML = ''; return; }
     for (const [pos, o] of [['top', top], ['bottom', bottom]]) {
       const el = $(`[data-hand=${pos}]`);
       const h = hands[o];
@@ -121,19 +131,21 @@
     if (interactive && sel && st.legal) {
       for (const m of st.legal) {
         const same = sel.d ? (!m.f && m.d === sel.d) : (m.f && m.f[0] === sel.f[0] && m.f[1] === sel.f[1]);
-        if (same) dests.set(`${m.t[0]},${m.t[1]}`, true);
+        if (same && !(m.f && m.t[0] === m.f[0] && m.t[1] === m.f[1])) dests.set(`${m.t[0]},${m.t[1]}`, true);
       }
     }
     let html = '';
-    for (let sy = 0; sy < 9; sy++) for (let sx = 0; sx < 9; sx++) {
-      const x = flip ? 8 - sx : sx; const y = flip ? 8 - sy : sy;
+    const Z = SIZE();
+    $('[data-board]').classList.toggle('n12', Z === 12);
+    for (let sy = 0; sy < Z; sy++) for (let sx = 0; sx < Z; sx++) {
+      const x = flip ? Z - 1 - sx : sx; const y = flip ? Z - 1 - sy : sy;
       const p = board[y][x];
       const cls = ['sg-cell'];
       if (last && last.t[0] === x && last.t[1] === y) cls.push('last');
       if (sel && sel.f && sel.f[0] === x && sel.f[1] === y) cls.push('sel');
       if (dests.has(`${x},${y}`)) cls.push('dest');
       if (fx && last && last.t[0] === x && last.t[1] === y) cls.push('fx-drop', ...(fx.cap ? ['fx-cap'] : []), ...(fx.pro ? ['fx-pro'] : []));
-      html += `<button type="button" class="${cls.join(' ')}" data-x="${x}" data-y="${y}" aria-label="${9 - x}${y + 1}">${p ? `<span class="sg-pc${p.o === top ? ' gote' : ''}${p.t.startsWith('+') ? ' pro' : ''}">${kanji(p)}</span>` : ''}</button>`;
+      html += `<button type="button" class="${cls.join(' ')}" data-x="${x}" data-y="${y}" aria-label="${Z - x}${y + 1}">${p ? `<span class="sg-pc${p.o === top ? ' gote' : ''}${p.t.startsWith('+') || p.pr ? ' pro' : ''}">${kanji(p)}</span>` : ''}</button>`;
     }
     $('[data-board]').innerHTML = html;
     $('[data-board]').classList.toggle('in-check', !!(st.check && step == null));
@@ -156,7 +168,7 @@
   function resultText() {
     const r = st.result; if (!r) return '';
     const w = st.players[r.winner];
-    const why = { mate: '詰み', resign: '投了', timeout: '時間切れ' }[r.reason];
+    const why = { mate: isChu() ? '王を取って' : '詰み', resign: '投了', timeout: '時間切れ' }[r.reason];
     const who = st.you === r.winner ? 'あなたの勝ちです' : st.you >= 0 ? 'あなたの負けです' : `${w ? w.name : ''} さんの勝ちです`;
     return `${st.kifu.length}手で${why}。${who}。`;
   }
@@ -204,7 +216,7 @@
       if (st.kifu.length !== lastKifu) {
         sel = null; step = null;
         if (prev && st.kifu.length === lastKifu + 1 && st.last) { // 新しい1手: 音と演出
-          const cap = !!prev.board[st.last.t[1]][st.last.t[0]]; const pro = !!st.last.p;
+          const cap = !!prev.board[st.last.t[1]][st.last.t[0]] || !!(st.last.v && prev.board[st.last.v[1]][st.last.v[0]]); const pro = !!st.last.p;
           fx = { cap, pro }; sound(pro ? 'pro' : cap ? 'cap' : 'move'); buzz(cap ? 25 : 10);
           if (pro) banner('成', 'pro');
         }
@@ -230,7 +242,7 @@
   // ---- 操作 ----
   const send = async (m, promote) => {
     sel = null; render();
-    const r = await api('move', { f: m.f, d: m.d, t: m.t, p: promote ? 1 : 0 });
+    const r = await api('move', { f: m.f, d: m.d, t: m.t, v: m.v, p: promote ? 1 : 0 });
     if (!r.ok) msg(r.error || '指せませんでした。', true);
   };
   root.addEventListener('click', async (e) => {
@@ -252,14 +264,24 @@
     const cands = sel ? st.legal.filter((m) => m.t[0] === x && m.t[1] === y
       && (sel.d ? !m.f && m.d === sel.d : m.f && m.f[0] === sel.f[0] && m.f[1] === sel.f[1])) : [];
     if (cands.length) {
-      const m = cands[0];
-      if (m.p === 1) { pending = m; $('[data-promo]').hidden = false; return; }
-      return send(m, m.p === 2);
+      const choose = (m) => { if (m.p === 1) { pending = m; $('[data-promo]').hidden = false; return; } send(m, m.p === 2); };
+      if (cands.length === 1) return choose(cands[0]);
+      // 獅子などは、同じ行き先でも「途中で駒を取る」動きが選べる。どれにするか聞く
+      const list = $('[data-pick-list]'); list.textContent = '';
+      for (const m of cands) {
+        const b = document.createElement('button'); b.type = 'button';
+        const at = (q) => `${FILE[SIZE() - q[0]]}${RANK[q[1] + 1]}`;
+        b.textContent = !m.v ? 'そのまま動く' : (m.t[0] === m.f[0] && m.t[1] === m.f[1] ? `その場で取る(${at(m.v)})` : `${at(m.v)}の駒を取って進む`);
+        b.addEventListener('click', () => { $('[data-pick]').hidden = true; choose(m); });
+        list.appendChild(b);
+      }
+      $('[data-pick]').hidden = false; return;
     }
     const p = st.board[y][x];
     sel = p && p.o === st.you && st.legal.some((m) => m.f && m.f[0] === x && m.f[1] === y) ? { f: [x, y] } : null;
     render();
   });
+  $('[data-pick-cancel]').addEventListener('click', () => { $('[data-pick]').hidden = true; });
   $('[data-yes]').addEventListener('click', () => { $('[data-promo]').hidden = true; if (pending) send(pending, true); pending = null; });
   $('[data-no]').addEventListener('click', () => { $('[data-promo]').hidden = true; if (pending) send(pending, false); pending = null; });
   $('[data-step]').addEventListener('input', (e) => {
