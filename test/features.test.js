@@ -198,13 +198,18 @@ test('金のチェックマーク', async (t) => {
   assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 0);
 });
 
+test('数の表記: 1万からは「万」「億」の単位で短くする', () => {
+  const { compactCount: c } = require('../src/views');
+  assert.deepEqual([0, 9999, 10000, 10012, 12345, 123456, 99999999, 100000000, 123456789].map(c), ['0', '9,999', '1万', '1万', '1.2万', '12.3万', '9999.9万', '1億', '1.2億']);
+});
+
 test('管理画面: フォロワー数の表示だけ足せる(実際のフォローは増えない)', async (t) => {
   const { db, admin, alice, bob, id } = await world(t);
   await bob(`/u/alice/follow`, { method: 'POST' });
   const real = (await db.get("SELECT COUNT(*) n FROM follows WHERE followee_id = ?", [await id('alice')])).n;
   assert.equal((await alice(`/admin/users/${await id('alice')}/follower-bonus`, { method: 'POST', form: { n: '10000' } })).status, 404); // 一般メンバーは使えない
   await admin(`/admin/users/${await id('alice')}/follower-bonus`, { method: 'POST', form: { n: '10000' } });
-  assert.match((await bob('/u/alice')).text, new RegExp(`<b>${10000 + real}</b> フォロワー`));
+  assert.match((await bob('/u/alice')).text, /<b>1万<\/b> フォロワー/);
   assert.equal((await db.get("SELECT COUNT(*) n FROM follows WHERE followee_id = ?", [await id('alice')])).n, real);
   await admin(`/admin/users/${await id('alice')}/follower-bonus`, { method: 'POST', form: { n: '0' } });
   assert.match((await bob('/u/alice')).text, new RegExp(`<b>${real}</b> フォロワー`));

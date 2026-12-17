@@ -75,9 +75,9 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         ${user.bio ? `<p class="bio">${v.renderBody(user.bio)}</p>` : ''}
         ${birthdayLine(user) ? `<p class="birthday">${v.icon('cake')}${birthdayLine(user)}</p>` : ''}
         <p class="stats">
-          <span><b>${user.post_count}</b> はにわ</span>
-          <a href="/u/${v.esc(user.username)}/following"><b>${user.following_count}</b> フォロー</a>
-          <a href="/u/${v.esc(user.username)}/followers"><b>${user.follower_count}</b> フォロワー</a>
+          <span><b>${v.compactCount(user.post_count)}</b> はにわ</span>
+          <a href="/u/${v.esc(user.username)}/following"><b>${v.compactCount(user.following_count)}</b> フォロー</a>
+          <a href="/u/${v.esc(user.username)}/followers"><b>${v.compactCount(user.follower_count)}</b> フォロワー</a>
           <span class="hint">${v.formatDate(user.created_at).slice(0, 10)} から参加</span>
         </p>
       </div>

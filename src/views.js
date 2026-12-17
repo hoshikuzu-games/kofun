@@ -48,6 +48,14 @@ function formatTime(unix) {
 }
 
 // user には username, display_name, avatar_media_id が入っている想定
+// 数の表記: 9,999 まではそのまま(桁区切り)。1万からは「1万」「1.2万」、1億からは「1.2億」
+function compactCount(n) {
+  n = Math.max(0, Math.floor(Number(n) || 0));
+  const unit = (div, u) => { const x = Math.floor((n / div) * 10) / 10; return `${Number.isInteger(x) ? x : x.toFixed(1)}${u}`; };
+  if (n >= 100000000) return unit(100000000, '億');
+  if (n >= 10000) return unit(10000, '万');
+  return n.toLocaleString('en-US');
+}
 // 金のチェックマーク (verified な人だけ)
 // users.verified: 0=なし 1=金のチェック 2=緑の古墳バッジ
 function check(user) {
@@ -445,5 +453,5 @@ function userList(users, me, empty = 'まだいません。') {
 
 module.exports = {
   ASSET_VERSION, SITE_NAME, esc, renderBody, pollBlock, layout, tabs, composer, composeScreen, postCard, quoteEmbed, icon, postList, userList, followButton,
-  avatar, avatarLink, check, lockBadge, formatTime, formatDate, mediaGrid,
+  avatar, avatarLink, check, compactCount, lockBadge, formatTime, formatDate, mediaGrid,
 };
