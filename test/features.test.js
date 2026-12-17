@@ -2219,6 +2219,7 @@ test('隠しスキン Helsinki: 10回タップで切り替わる・設定から�
   assert.match(home, /<div class="body">はにわと古墳とkofun<\/div>/);
   assert.doesNotMatch(home.replace(/<div class="body">[^]*?<\/div>/g, '').replace(/<script[^]*?<\/script>/g, ''), /はにわ/);
   assert.match(home, /aria-label="Helsinkiを立てる"/);
+  assert.match(home, /title="Moi"/); assert.doesNotMatch(home, /M20\.8 4\.6a5\.5/); // いいねは Moi、ハートは大聖堂
   await alice('/settings/skin', { method: 'POST', form: { skin: 'kofun' } });
   assert.doesNotMatch((await alice('/')).text, /data-skin/);
 });

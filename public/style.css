@@ -1300,3 +1300,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .logo.spin { animation: logo-spin .9s cubic-bezier(.45,.05,.3,1); transform-origin: 50% 50%; }
 @keyframes logo-spin { from { transform: perspective(500px) rotateY(0) scale(1); } 50% { transform: perspective(500px) rotateY(180deg) scale(1.35); } to { transform: perspective(500px) rotateY(360deg) scale(1); } }
 html.skin-fade, html.skin-fade body, html.skin-fade .card, html.skin-fade header, html.skin-fade .tabbar, html.skin-fade .fab { transition: background-color .7s ease, color .7s ease, border-color .7s ease; }
+
+.skin-lock { position: fixed; inset: 0; z-index: 99999; background: transparent; touch-action: none; cursor: progress; }
+:root[data-skin="helsinki"] { --like: #2a6bd1; }
+:root[data-skin="helsinki"] .mv-pill.like.on { color: #2a6bd1; }

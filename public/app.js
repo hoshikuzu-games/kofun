@@ -1,5 +1,5 @@
 // Helsinki スキンのときは、画面に出す「はにわ」を Helsinki と言い換える (人が書いた文章には使わない)
-window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ? s.replace(/はにわる/g, 'Helsinkiする').replace(/はにわ/g, 'Helsinki').replace(/古墳/g, 'ヘルシンキ').replace(/kofun/g, 'Helsinki') : s);
+window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ? s.replace(/はにわる/g, 'Helsinkiする').replace(/はにわ/g, 'Helsinki').replace(/古墳/g, 'ヘルシンキ').replace(/kofun/g, 'Helsinki').replace(/いいね/g, 'Moi') : s);
 // ピンチ・ダブルタップの拡大を止める (iPhone Safari は viewport の指定だけでは拡大できてしまう)
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault()));
 // ゲームなどのリアルタイム接続: アプリを閉じたり別タブに行ったりして戻ったとき、つなぎ直して最新の状態をもらう
@@ -636,7 +636,7 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     document.querySelector('.likers')?.remove();
     const el = document.createElement('div');
     el.className = 'likers';
-    el.innerHTML = '<div class="likers-panel" role="dialog" aria-label="いいねした人"><div class="likers-head"><b>いいねした人</b><button type="button" class="likers-close" aria-label="閉じる">×</button></div><div class="likers-body"><p class="hint">読み込み中…</p></div></div>';
+    el.innerHTML = `<div class="likers-panel" role="dialog" aria-label="${skinText('いいねした人')}"><div class="likers-head"><b>${skinText('いいねした人')}</b><button type="button" class="likers-close" aria-label="閉じる">×</button></div><div class="likers-body"><p class="hint">読み込み中…</p></div></div>`;
     document.body.append(el);
     const close = () => el.remove();
     el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('.likers-close') || e.target.closest('a')) close(); });
@@ -1171,8 +1171,9 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     if (taps > 1 || location.pathname === '/') e.preventDefault(); // 2回目からは移動しない (最初の1回だけ「ホーム」へ)
     if (taps < 10 || busy) return;
     taps = 0; busy = true;
+    const lock = document.createElement('div'); lock.className = 'skin-lock'; document.body.append(lock); // 回っている間は何も押せない
     const j = await fetch('/settings/helsinki/unlock', { method: 'POST', credentials: 'same-origin' }).then((r) => r.json()).catch(() => null);
-    if (!j || !j.ok) { busy = false; return; }
+    if (!j || !j.ok) { busy = false; lock.remove(); return; }
     const root = document.documentElement; const toHel = j.skin === 'helsinki';
     const cur = () => document.querySelector('.logo') || logo; // ページが差し替わっていても、いまのロゴを使う
     root.classList.add('skin-fade'); cur().classList.add('spin');
