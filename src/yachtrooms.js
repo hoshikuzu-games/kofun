@@ -52,7 +52,7 @@ function cpuCategory(dice, avail, level) {
   return b;
 }
 
-function createYacht({ now = () => Date.now(), delay = () => 800 } = {}) {
+function createYacht({ now = () => Date.now(), delay = () => 800, store = null } = {}) {
   const rooms = new Map();
   const avail = (r, s) => CATS.filter((c) => r.scores[s][c] === undefined);
 
@@ -67,7 +67,13 @@ function createYacht({ now = () => Date.now(), delay = () => 800 } = {}) {
     if (r.status === 'play' && r.rolled && me === r.turn) { out.options = {}; for (const c of avail(r, me)) out.options[c] = score(c, r.dice); }
     return out;
   };
-  const broadcast = (r) => { for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
+  // 部屋の控え (つながりやタイマーは入れない)。少しまとめてから保存する
+  const SAVE_KEYS = ['id', 'title', 'hostId', 'cpu', 'players', 'status', 'scores', 'turn', 'round', 'dice', 'held', 'rolled', 'rollsLeft', 'rollSeq', 'result', 'endedAt', 'updatedAt'];
+  const persist = (r) => {
+    if (!store || r.saving) return; r.saving = true;
+    const t = setTimeout(() => { r.saving = false; const snap = {}; for (const k of SAVE_KEYS) snap[k] = r[k]; store.save(r.id, JSON.stringify(snap)).catch(() => {}); }, 250); t.unref?.();
+  };
+  const broadcast = (r) => { persist(r); for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
   const rollDice = (r) => {
     for (let i = 0; i < 5; i++) if (!r.rolled || !r.held[i]) r.dice[i] = crypto.randomInt(1, 7);
     r.rolled = true; r.rollsLeft--; r.rollSeq++;
@@ -103,16 +109,24 @@ function createYacht({ now = () => Date.now(), delay = () => 800 } = {}) {
     r.timer.unref?.();
   }
   const start = (r) => { r.status = 'play'; r.updatedAt = now(); beginTurn(r); };
-  const sweep = () => { for (const [id, r] of rooms) { const idle = now() - (r.endedAt || r.updatedAt); if (!r.conns.size && (r.status === 'done' ? idle > 10 * 60_000 : idle > 6 * 3600_000)) { clearTimeout(r.timer); rooms.delete(id); } } };
+  const sweep = () => { for (const [id, r] of rooms) { const idle = now() - (r.endedAt || r.updatedAt); if (!r.conns.size && (r.status === 'done' ? idle > 10 * 60_000 : idle > 6 * 3600_000)) { clearTimeout(r.timer); rooms.delete(id); store?.remove(id).catch(() => {}); } } };
 
   const api = {
     CATS, NAMES, HELP, CPU_LEVELS, BONUS_INFO, score,
+    // 起動したとき、控えていた部屋を戻す。コンピューターの番なら、続きを進める
+    async restore() {
+      if (!store) return;
+      for (const row of await store.loadAll()) {
+        if (rooms.has(row.id)) continue;
+        try { const r = { ...JSON.parse(row.data), conns: new Set(), timer: null }; rooms.set(r.id, r); if (r.status === 'play') cpuStep(r); } catch { /* 読めない控えは捨てる */ }
+      }
+    },
     create(user, title, cpu = 0) {
       sweep(); if (rooms.size >= MAX_ROOMS) return null;
       const id = crypto.randomBytes(5).toString('hex');
       const r = { id, title, hostId: user.id, cpu: CPU_LEVELS[cpu] ? Number(cpu) : 0, players: [{ id: user.id, name: user.display_name || user.username }, null], status: 'wait', scores: [{}, {}], turn: 0, round: 1,
         dice: [1, 1, 1, 1, 1], held: [false, false, false, false, false], rolled: false, rollsLeft: 3, rollSeq: 0, conns: new Set(), result: null, updatedAt: now() };
-      rooms.set(id, r);
+      rooms.set(id, r); persist(r);
       if (r.cpu) { r.players[1] = { id: CPU_ID, name: `CPU(${CPU_LEVELS[r.cpu]})`, cpu: true }; start(r); }
       return r;
     },
@@ -135,7 +149,7 @@ function createYacht({ now = () => Date.now(), delay = () => 800 } = {}) {
       if (t === 'cancel') {
         if (r.status !== 'wait' || r.hostId !== uid) return '取り消せません。';
         for (const c of r.conns) { try { c.res.write('event: gone\ndata: {}\n\n'); c.res.end(); } catch { /* 切れた接続 */ } }
-        rooms.delete(r.id); return null;
+        rooms.delete(r.id); store?.remove(r.id).catch(() => {}); return null;
       }
       if (s < 0 || r.status !== 'play') return '対戦中ではありません。';
       if (t === 'resign') { clearTimeout(r.timer); r.status = 'done'; r.endedAt = now(); r.result = { winner: 1 - s, totals: r.scores.map(total), resigned: true }; broadcast(r); return null; }

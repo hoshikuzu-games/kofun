@@ -22,7 +22,11 @@
       for (const [t, f] of this.ls) es.addEventListener(t, f);
       es.onopen = (e) => { if (this.onopen) this.onopen(e); };
       es.onmessage = (e) => { if (this.onmessage) this.onmessage(e); };
-      es.onerror = (e) => { if (this.onerror) this.onerror(e); };
+      es.onerror = (e) => {
+        if (this.onerror) this.onerror(e);
+        // サーバーの再起動などで切れたままになったら、少し待ってつなぎ直す (部屋が本当になければ、回数でやめる)
+        if (!this.keep && !this.closed && es.readyState === 2 && this.es === es && (this.retries = (this.retries || 0) + 1) <= 20) setTimeout(() => { if (!this.closed && this.es === es) this.open(); }, 3000);
+      };
     }
     addEventListener(t, f) { this.ls.push([t, f]); this.es.addEventListener(t, f); }
     removeEventListener(t, f) { this.ls = this.ls.filter((x) => x[0] !== t || x[1] !== f); this.es.removeEventListener(t, f); }

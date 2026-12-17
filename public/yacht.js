@@ -27,11 +27,11 @@
       const l = 11 + Math.random() * 64; const t = 29 + Math.random() * 55;
       if (Math.hypot(l + 7 - CUP.cx, t + 7 - CUP.cy) < 24) continue;
       if (skip.some((p) => p && Math.hypot(p.l - l, p.t - t) < 15.5)) continue;
-      return { l, t, z: (Math.random() - 0.5) * 60 };
+      return { l, t, z: 0 }; // 止まったサイコロは、まっすぐ上を向ける
     }
     return { l: 12 + Math.random() * 30, t: 30 + Math.random() * 50, z: 0 };
   };
-  const newCup = () => Array.from({ length: 5 }, () => ({ l: CUP.cx - 7 + (Math.random() - 0.5) * 10, t: CUP.cy - 7 + (Math.random() - 0.5) * 10, z: (Math.random() - 0.5) * 80 }));
+  const newCup = () => Array.from({ length: 5 }, () => ({ l: CUP.cx - 7 + (Math.random() - 0.5) * 5, t: CUP.cy - 7 + (Math.random() - 0.5) * 5, z: (Math.random() - 0.5) * 80 }));
 
   const cube = () => `<div class="die"><div class="cube">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="face f${n}">${Array.from({ length: 9 }, (_, i) => `<i${PIPS[n].includes(i) ? ' class="p"' : ''}></i>`).join('')}</div>`).join('')}</div></div>`;
   function buildDice() {
@@ -164,8 +164,9 @@
       dice.forEach((d, i) => {
         if (st.rolled && st.held[i]) return;
         d.style.transition = 'left .09s linear, top .09s linear, transform .3s';
-        const k = 12 + off.amp; off.amp *= 0.6;
-        put(i, { l: CUP.cx - 7 + off.l + (Math.random() - 0.5) * k, t: CUP.cy - 7 + off.t + (Math.random() - 0.5) * k, z: (Math.random() - 0.5) * 120 });
+        // カップの中だけで動く(円の中に収める。強く振っても、はみ出さない)
+        const rr = Math.sqrt(Math.random()) * Math.min(4.2, 2.6 + off.amp * 0.05); const an = Math.random() * Math.PI * 2; off.amp *= 0.6;
+        put(i, { l: CUP.cx - 7 + off.l + Math.cos(an) * rr, t: CUP.cy - 7 + off.t + Math.sin(an) * rr, z: (Math.random() - 0.5) * 120 });
         const cb = d.querySelector('.cube'); const [rx, ry] = FACE[1 + Math.floor(Math.random() * 6)];
         cb.style.transition = 'transform .1s linear'; cb.style.transform = `rotateX(${rx + spins[i] * 360 + Math.random() * 40}deg) rotateY(${ry + spins[i] * 360 + Math.random() * 40}deg)`;
       });

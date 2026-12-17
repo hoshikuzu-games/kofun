@@ -97,6 +97,14 @@ const SCHEMA = `
     PRIMARY KEY (user_id, channel_id)
   );
   -- 動画は 2MB ずつに分けて保存する (1回の通信とメモリを小さく保つため)
+  -- ゲーム部屋の控え (再起動しても続けられるように)
+  CREATE TABLE IF NOT EXISTS game_rooms (
+    kind TEXT NOT NULL,
+    id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (kind, id)
+  );
   CREATE TABLE IF NOT EXISTS media_chunks (
     upload TEXT NOT NULL,
     idx INTEGER NOT NULL,

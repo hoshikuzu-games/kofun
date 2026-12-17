@@ -43,7 +43,7 @@ function safeBack(req, fallback) {
 // プッシュ通知を使わないとき (テストなど) の代わり
 const NO_PUSH = { publicKey: null, toUsers() {}, flush: async () => {} };
 
-function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces(), drawing = createDrawing(), shogi = createShogi(), games = createGameRooms(), mahjong = createMahjong(), puyo = createPuyoRooms(), yacht = createYacht(), mawashi = createMawashi() } = {}) {
+function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces(), drawing = createDrawing(), shogi = createShogi(), games = createGameRooms(), mahjong = createMahjong(), puyo = createPuyoRooms(), yacht = createYacht({ store: require('./roomstore')(db, 'yacht') }), mawashi = createMawashi() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
@@ -231,6 +231,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   const sweep = setInterval(() => {
     require('./accountdelete').purgeExpired(db).catch((e) => console.error(e)); // 削除から30日たったアカウントを消す
     db.run('DELETE FROM sessions WHERE expires_at <= unixepoch()').catch((e) => console.error(e));
+    db.run('DELETE FROM game_rooms WHERE updated_at < unixepoch() - 86400').catch((e) => console.error(e));
     // 送ったまま投稿されなかった動画は、2時間たったら消す
     db.run("DELETE FROM media WHERE mime LIKE 'video/%' AND created_at < unixepoch() - 7200 AND id NOT IN (SELECT media_id FROM post_media) AND id NOT IN (SELECT avatar_media_id FROM users WHERE avatar_media_id IS NOT NULL)").catch((e) => console.error(e));
     db.run('DELETE FROM media_chunks WHERE (media_id IS NULL AND created_at < unixepoch() - 7200) OR (media_id IS NOT NULL AND media_id NOT IN (SELECT id FROM media))').catch((e) => console.error(e));
@@ -247,6 +248,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   app.locals.mahjong = mahjong;
   app.locals.puyo = puyo;
   app.locals.yacht = yacht;
+  yacht.restore?.().catch((e) => console.error(e)); // 再起動のまえの部屋を戻す
   app.locals.mawashi = mawashi;
   app.locals.forgetSessions = forgetSessions;
   return app;

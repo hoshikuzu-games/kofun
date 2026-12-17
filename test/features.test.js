@@ -1849,6 +1849,23 @@ test('麻雀: 役・点数・シャンテン・東風戦が最後まで進む', 
   assert.equal(room.g.points.reduce((a, b) => a + b, 0) + room.g.sticks * 1000, 100000);
 });
 
+test('ヨット: サーバーが再起動しても、部屋とゲームの続きが残る', async (t) => {
+  const { db } = await world(t);
+  const { createYacht } = require('../src/yachtrooms'); const roomStore = require('../src/roomstore');
+  const y1 = createYacht({ delay: () => 1e9, store: roomStore(db, 'yacht') });
+  const room = y1.create({ id: 1, username: 'a' }, 'x', 2); // CPU戦
+  assert.equal(y1.act(room, 1, { type: 'roll' }), null);
+  assert.equal(y1.act(room, 1, { type: 'score', cat: 'choice' }), null);
+  await new Promise((ok) => setTimeout(ok, 600));
+  assert.equal((await db.get("SELECT COUNT(*) n FROM game_rooms WHERE kind = 'yacht'")).n, 1);
+  // 別のインスタンス (=再起動のあと) で戻す
+  const y2 = createYacht({ delay: () => 1e9, store: roomStore(db, 'yacht') }); await y2.restore();
+  const back = y2.get(room.id); assert.ok(back, '部屋が戻る');
+  assert.equal(back.status, 'play'); assert.equal(back.turn, 1); assert.equal(Object.keys(back.scores[0]).length, 1);
+  assert.equal(y2.view(back, 1).players[1].cpu, true);
+  y2.act(back, 1, { type: 'resign' }); await new Promise((ok) => setTimeout(ok, 600));
+});
+
 test('麻雀: ポン・チー・大明槓・暗槓ができる', async () => {
   const { createMahjong } = require('../src/mahjongrooms');
   const mj = createMahjong({ delay: () => 1e9, humanTimeout: 1e9, ronTimeout: 1e9, nextTimeout: 1e9, callTimeout: 1e9 });
