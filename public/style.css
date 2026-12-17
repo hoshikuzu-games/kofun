@@ -1198,7 +1198,7 @@ body:has(.mawashi) a.fab { display: none; }
 .mj3d-melds { position: absolute; right: 3%; bottom: 3%; display: flex; gap: 1.2cqw; transform-style: preserve-3d; }
 .mj3d-melds .mj-meld { background: none; padding: 0; gap: .2cqw; transform-style: preserve-3d; }
 .mj3d-st { position: absolute; left: 50%; bottom: 2.5%; transform: translateX(-50%); display: flex; gap: .15cqw; transform-style: preserve-3d; }
-.mj3d-st .st { display: block; width: 4.7cqw; height: 6.6cqw; transform-origin: 50% 100%; transform: rotateZ(var(--cz)) rotateX(-90deg); background: linear-gradient(#f3efe0 0 13%, #d8392d 13%); border-radius: .5cqw; box-shadow: inset 0 -.5cqw 0 rgba(0,0,0,.18); }
+.mj3d-st .st { display: block; position: relative; width: 4.7cqw; height: 3.4cqw; transform-style: preserve-3d; }
 .mj3d-wind { position: absolute; left: 50%; bottom: 38.2%; width: 5.6cqw; height: 4.2cqw; margin-left: -2.8cqw; transform: translateZ(.8px); display: flex; align-items: center; justify-content: center; font-size: 3.6cqw; font-weight: 800; color: #cfd9f2; background: rgba(0,0,0,.4); border-radius: .8cqw; }
 .mj3d-wind.on { background: #e8a317; color: #111; box-shadow: 0 0 2cqw #ffc83c; }
 .mj3d-center { position: absolute; left: 50%; top: 50%; width: 22%; aspect-ratio: 1; transform: translate(-50%, -50%) translateZ(.3px); background: #21262f; border: .5cqw solid #4a5160; border-radius: 1.5cqw; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #e8e4d4; text-align: center; gap: .3cqw; }
@@ -1251,3 +1251,11 @@ body:has(.mawashi) a.fab { display: none; }
   .mj-hand { flex-wrap: wrap; }
   .mj-hand .mj { flex: 0 0 calc((100% - 28px) / 8); max-width: none; }
 }
+
+/* 相手の立てた手牌: 厚みのある箱(席の向きに沿って並ぶ) */
+.mj3d-st .st i { position: absolute; display: block; }
+.mj3d-st .st .a, .mj3d-st .st .b { left: 0; width: 100%; height: 6.6cqw; transform-origin: 50% 0; transform: rotateX(90deg); background: linear-gradient(#c2332a 0 86%, #f3efe0 86%); }
+.mj3d-st .st .a { top: 0; } .mj3d-st .st .b { top: 100%; background: linear-gradient(#d8392d 0 86%, #f3efe0 86%); }
+.mj3d-st .st .c, .mj3d-st .st .d { top: 0; width: 6.6cqw; height: 100%; transform-origin: 0 50%; transform: rotateY(-90deg); background: linear-gradient(90deg, #b32d25 0 86%, #f3efe0 86%); }
+.mj3d-st .st .c { left: 0; } .mj3d-st .st .d { left: 100%; background: linear-gradient(90deg, #cc362b 0 86%, #f3efe0 86%); }
+.mj3d-st .st .e { left: 0; top: 0; width: 100%; height: 100%; background: #f3efe0; transform: translateZ(6.6cqw); }

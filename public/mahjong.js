@@ -40,7 +40,7 @@
         ${sd[s].riichi ? '<span class="mj3d-stick"></span>' : ''}
         <div class="mj3d-river">${river(sd[s].river, 'h', st.last === s, drop).replace('class="mj-river h"', 'class="mj-river"')}</div>
         ${sd[s].melds.length ? `<div class="mj3d-melds">${sd[s].melds.map(meldHtml).join('')}</div>` : ''}
-        ${i ? `<div class="mj3d-st">${'<span class="st"></span>'.repeat(Math.min(sd[s].count, 14))}</div>` : ''}
+        ${i ? `<div class="mj3d-st">${'<span class="st"><i class="a"></i><i class="b"></i><i class="c"></i><i class="d"></i><i class="e"></i></span>'.repeat(Math.min(sd[s].count, 14))}</div>` : ''}
         <span class="mj3d-wind ${st.turn === s && st.phase === 'act' ? 'on' : ''}">${WIND[sd[s].wind]}</span>
       </div>` : '';
     const tags = order.map((s, i) => `<div class="mj3d-tag t${i}">${lab(s, 'h')}</div>`).join('');
