@@ -357,14 +357,23 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   });
 
   app.get('/bookmarks', async (req, res) => {
+    const folders = await db.all(`SELECT f.id, f.name, (SELECT COUNT(*) FROM bookmarks b WHERE b.folder_id = f.id AND b.user_id = f.user_id) AS n
+      FROM bookmark_folders f WHERE f.user_id = ? ORDER BY f.id`, [req.me.id]);
+    const q = String(req.query.folder || '');
+    const cur = q === 'none' ? folders.find(() => false) : folders.find((f) => String(f.id) === q);
+    const which = q === 'none' ? 'none' : cur ? String(cur.id) : 'all';
     const { posts, moreHref } = await feed.page(db, req, {
       joins: 'JOIN bookmarks bm ON bm.post_id = f.id AND bm.user_id = :me',
-      where: 'AND f.repost_of IS NULL',
+      where: `AND f.repost_of IS NULL${which === 'none' ? ' AND bm.folder_id IS NULL' : cur ? ' AND bm.folder_id = :folder' : ''}`,
+      params: cur ? { folder: cur.id } : {},
       cursor: 'bm.rowid',
-      baseHref: '/bookmarks',
+      baseHref: which === 'all' ? '/bookmarks' : `/bookmarks?folder=${which}`,
     });
+    const chip = (key, label) => `<a href="${key === 'all' ? '/bookmarks' : `/bookmarks?folder=${key}`}" class="chip${which === key ? ' on' : ''}">${v.esc(label)}</a>`;
     render(req, res, 'ブックマーク', `<h1>ブックマーク</h1>
-      <section class="timeline">${v.postList(posts, req.me, moreHref, 'ブックマークを押したはにわがここに並びます。')}</section>`);
+      <nav class="chips" aria-label="フォルダ">${chip('all', 'すべて')}${chip('none', '未分類')}${folders.map((f) => chip(String(f.id), `${f.name} (${f.n})`)).join('')}
+        <a href="/bookmarks/folders" class="chip chip-edit">${v.icon('folder')}フォルダを管理</a></nav>
+      <section class="timeline">${v.postList(posts, req.me, moreHref, which === 'all' ? 'ブックマークを押したはにわがここに並びます。' : 'このフォルダにはまだありません。はにわの「…」→「ブックマークのフォルダ」で入れられます。')}</section>`);
   });
 
   // ---- 画像 (メンバーだけが見られる) ----

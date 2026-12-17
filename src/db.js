@@ -58,6 +58,14 @@ const SCHEMA = `
     PRIMARY KEY (user_id, post_id)
   );
 
+  CREATE TABLE IF NOT EXISTS bookmark_folders (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS bookmark_folders_user ON bookmark_folders(user_id);
+
   -- 画像はデータベースに直接保存する (Render 無料プランはファイルが消えるため)
   CREATE TABLE IF NOT EXISTS media (
     id INTEGER PRIMARY KEY,
@@ -244,6 +252,7 @@ const COLUMNS = [
   ['posts', 'quote_of', 'INTEGER REFERENCES posts(id)'], // 引用元の投稿
   ['users', 'is_private', 'INTEGER NOT NULL DEFAULT 0'], // 鍵アカウント
   ['users', 'group_id', 'INTEGER'], // 同じ人の複数アカウントをまとめる (NULL は自分だけ)
+  ['bookmarks', 'folder_id', 'INTEGER'], // ブックマークのフォルダ (NULL = 未分類)
   ['users', 'deleted_at', 'INTEGER'], // 本人が削除した時刻 (30日以内なら復活できる)
   ['users', 'purged_at', 'INTEGER'], // 中身を完全に消した時刻
   ['users', 'birth_year', 'INTEGER'], // 生年月日 (年は任意)

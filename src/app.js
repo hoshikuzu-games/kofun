@@ -193,6 +193,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   require('./routes/shogi')(app, ctx);
   require('./routes/channels')(app, ctx);
   require('./routes/scheduled')(app, ctx);
+  require('./routes/bookmarkfolders')(app, ctx);
   require('./routes/tierlist')(app, ctx);
   require('./routes/accounts')(app, ctx);
 

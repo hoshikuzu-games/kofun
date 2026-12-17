@@ -1561,3 +1561,38 @@ test('ティア表: 画面が開け、スクリプトが読み込まれる', asy
   assert.match(r.text, /data-tier/);
   assert.match(r.text, /\/tierlist\.js\?v=/);
 });
+
+test('ブックマークのフォルダ: 作る・入れる・絞り込む・名前を変える・消すと未分類に戻る', async (t) => {
+  const { db, alice, bob } = await world(t);
+  await bob('/posts', { method: 'POST', form: { body: 'ぶくま一号' } });
+  await bob('/posts', { method: 'POST', form: { body: 'ぶくま二号' } });
+  const ids = (await db.all('SELECT id FROM posts ORDER BY id')).map((r) => r.id);
+  for (const id of ids) await alice(`/posts/${id}/bookmark`, { method: 'POST', headers: FETCH, form: { on: '1' } });
+  // フォルダを作る (同じ名前・空の名前はだめ)
+  await alice('/bookmarks/folders', { method: 'POST', form: { name: 'あとで読む' } });
+  await alice('/bookmarks/folders', { method: 'POST', form: { name: 'あとで読む' } });
+  await alice('/bookmarks/folders', { method: 'POST', form: { name: '  ' } });
+  const folder = await db.get('SELECT * FROM bookmark_folders');
+  assert.equal((await db.get('SELECT COUNT(*) n FROM bookmark_folders')).n, 1);
+  // 1つ目をフォルダに入れる
+  const r = await alice(`/posts/${ids[0]}/folder`, { method: 'POST', form: { folder: String(folder.id) } });
+  assert.equal(r.location, `/bookmarks?folder=${folder.id}`);
+  assert.match((await alice(`/bookmarks?folder=${folder.id}`)).text, /ぶくま一号/);
+  assert.doesNotMatch((await alice(`/bookmarks?folder=${folder.id}`)).text, /ぶくま二号/);
+  const none = (await alice('/bookmarks?folder=none')).text;
+  assert.match(none, /ぶくま二号/); assert.doesNotMatch(none, /ぶくま一号/);
+  const all = (await alice('/bookmarks')).text;
+  assert.match(all, /ぶくま一号/); assert.match(all, /ぶくま二号/);
+  // 他人のフォルダには入れられない / ブックマークしていないはにわは入れられない
+  assert.equal((await bob(`/posts/${ids[1]}/folder`, { method: 'POST', form: { folder: String(folder.id) } })).status, 404);
+  assert.equal((await alice(`/posts/${ids[0]}/folder`, { method: 'POST', form: { folder: '' } })).location, '/bookmarks?folder=none');
+  await alice(`/posts/${ids[0]}/folder`, { method: 'POST', form: { folder: String(folder.id) } });
+  // 名前を変える。他の人は触れない
+  await bob(`/bookmarks/folders/${folder.id}/rename`, { method: 'POST', form: { name: 'のっとり' } });
+  await alice(`/bookmarks/folders/${folder.id}/rename`, { method: 'POST', form: { name: '保存版' } });
+  assert.equal((await db.get('SELECT name FROM bookmark_folders')).name, '保存版');
+  // 消すと、ブックマークは残って未分類に戻る
+  await alice(`/bookmarks/folders/${folder.id}/delete`, { method: 'POST' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM bookmark_folders')).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM bookmarks WHERE folder_id IS NULL')).n, 2);
+});

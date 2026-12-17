@@ -29,6 +29,7 @@ async function purgeUser(db, userId) {
     ['DELETE FROM scheduled_posts WHERE user_id = :id', a],
     ['DELETE FROM likes WHERE user_id = :id', a],
     ['DELETE FROM bookmarks WHERE user_id = :id', a],
+    ['DELETE FROM bookmark_folders WHERE user_id = :id', a],
     ['DELETE FROM poll_votes WHERE user_id = :id', a],
     ['DELETE FROM follows WHERE follower_id = :id OR followee_id = :id', a],
     ['DELETE FROM follow_requests WHERE requester_id = :id OR target_id = :id', a],

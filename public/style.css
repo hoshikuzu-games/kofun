@@ -783,3 +783,15 @@ body:has(.channel) a.fab { display: none; }
 .tier-row-tools, .tier-add, .tier-out { display: flex; gap: 8px; flex-wrap: wrap; }
 .tier-selbar { position: sticky; bottom: 70px; z-index: 5; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: var(--card); border: 1px solid var(--border, rgba(128,128,128,.4)); border-radius: 12px; padding: 8px 10px; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
 .tier-selbar span { flex: 1; font-weight: 700; font-size: 14px; }
+
+/* ブックマークのフォルダ */
+.chips { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0 10px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: 0 0 auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border, rgba(128,128,128,.4)); color: var(--text); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.chip.on { background: var(--accent, #7a5c3e); border-color: transparent; color: #fff; }
+.chip .icon { width: 15px; height: 15px; }
+.folder-item { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--border, rgba(128,128,128,.25)); }
+.folder-item form { display: flex; gap: 6px; align-items: center; margin: 0; }
+.folder-item input { font: inherit; min-width: 0; flex: 1; }
+.folder-pick { display: grid; gap: 6px; }
+.folder-pick button { text-align: left; }
