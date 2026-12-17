@@ -15,7 +15,7 @@
   const send = async (body) => { if (busy) return; busy = true; const r = await api('action', body); busy = false; if (!r.ok) msg(r.error || '操作できません。', true); };
 
   const tn = (t) => (t < 27 ? `${t % 9 + 1}${['萬', '筒', '索'][Math.floor(t / 9)]}` : HON[t - 27]);
-  const river = (rv, dir) => `<div class="mj-river ${dir}">${rv.map((x) => tile(x.t, `sm ${x.r ? 'rch' : ''} ${x.called ? 'called' : ''}`)).join('')}</div>`;
+  const river = (rv, dir, isLast) => `<div class="mj-river ${dir}">${rv.map((x, i) => tile(x.t, `sm ${x.r ? 'rch' : ''} ${x.called ? 'called' : ''} ${isLast && i === rv.length - 1 && !x.called ? 'last' : ''}`)).join('')}</div>`;
   // 鳴いた面子(順子・刻子・槓子)。暗槓は両端を伏せる
   const meldHtml = (m) => {
     const ts = m.k === 's' ? [m.t, m.t + 1, m.t + 2] : Array(m.k === 'k' ? 4 : 3).fill(m.t);
@@ -35,11 +35,11 @@
       <span class="hint">残り ${st.wall ?? 0} 枚 ・ 供託 ${st.round.sticks}</span>
       <div class="mj-compass">${[top, left, right, base].map((s, i) => `<i class="${st.turn === s && st.phase === 'act' ? 'on' : ''} c${i}">${sd ? WIND[sd[s].wind] : ''}</i>`).join('')}</div></div>`;
     return `<div class="mj-table">
-      <div class="t-top">${lab(top, 'h')}${sd ? backs(sd[top].count) : ''}${sd ? melds(sd[top].melds) : ''}${sd ? river(sd[top].river, 'h flip') : ''}</div>
-      <div class="t-left">${lab(left, 'v')}${sd ? melds(sd[left].melds) : ''}${sd ? river(sd[left].river, 'v') : ''}</div>
+      <div class="t-top">${lab(top, 'h')}${sd ? backs(sd[top].count) : ''}${sd ? melds(sd[top].melds) : ''}${sd ? river(sd[top].river, 'h flip', st.last === top) : ''}</div>
+      <div class="t-left">${lab(left, 'v')}${sd ? melds(sd[left].melds) : ''}${sd ? river(sd[left].river, 'v', st.last === left) : ''}</div>
       ${center}
-      <div class="t-right">${lab(right, 'v')}${sd ? melds(sd[right].melds) : ''}${sd ? river(sd[right].river, 'v') : ''}</div>
-      <div class="t-bottom">${sd ? river(sd[base].river, 'h') : ''}${lab(base, 'h')}</div>
+      <div class="t-right">${lab(right, 'v')}${sd ? melds(sd[right].melds) : ''}${sd ? river(sd[right].river, 'v', st.last === right) : ''}</div>
+      <div class="t-bottom">${sd ? river(sd[base].river, 'h', st.last === base) : ''}${lab(base, 'h')}</div>
     </div>`;
   };
 

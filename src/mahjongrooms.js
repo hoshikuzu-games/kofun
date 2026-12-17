@@ -27,7 +27,7 @@ function createMahjong({ now = () => Date.now(), delay = () => 450 + Math.random
     out.points = g.points;
     if (r.status === 'done') out.ranking = g.ranking;
     if (!h) return out;
-    out.wall = h.wall.length; out.dora = h.dora; out.turn = h.turn; out.phase = h.phase;
+    out.last = h.lastDiscard && h.phase !== 'end' ? h.lastDiscard.s : null; out.wall = h.wall.length; out.dora = h.dora; out.turn = h.turn; out.phase = h.phase;
     out.seats = [0, 1, 2, 3].map((s) => ({ wind: seatWind(g, s) - 27, riichi: h.riichi[s], river: h.rivers[s], count: h.hands[s].length, melds: h.melds[s] }));
     if (me >= 0) {
       const own = h.hands[me].slice();
