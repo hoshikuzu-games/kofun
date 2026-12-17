@@ -19,6 +19,7 @@ module.exports = (app, { v, flash, render, games }) => {
       <section class="card narrow">
         <h1>ゲーム</h1>
         <p class="hint">メンバーやCPUと遊べるボードゲームです。ほかの人は観戦できます。</p>
+        <p><a class="button secondary" href="/games/puyo">ぷよ落とし(落ちものパズル)</a> <a class="button secondary" href="/games/mahjong">麻雀</a></p>
         <ul class="game-list">${Object.values(games.GAMES).map((g) => `<li><b>${v.esc(g.name)}</b><span class="hint">${v.esc(g.desc)}</span></li>`).join('')}</ul>
         ${mine ? `<p><a class="button" href="/games/r/${mine.id}">対局に戻る</a></p>` : `
         <form method="post" action="/games" class="stack">
@@ -43,6 +44,41 @@ module.exports = (app, { v, flash, render, games }) => {
     const r = games.create(req.me, g.id, title, String(req.body.side), Number(req.body.cpu) || 0);
     if (!r) { flash(res, 'error', 'いまは部屋がいっぱいです。あとでもう一度試してください。'); return res.redirect('/games'); }
     res.redirect(`/games/r/${r.id}`);
+  });
+
+  app.get('/games/puyo', (req, res) => {
+    const arrow = (d) => `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+    const L = arrow('<path d="M15 5l-7 7 7 7"/>'); const R = arrow('<path d="M9 5l7 7-7 7"/>'); const D = arrow('<path d="M5 9l7 7 7-7"/>');
+    const RO = arrow('<path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M20 4v5h-5"/>'); const RL = arrow('<path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v5h5"/>');
+    render(req, res, 'ぷよ落とし', `
+      <section class="puyo" data-puyo>
+        <div data-menu class="card narrow">
+          <h1>ぷよ落とし</h1>
+          <p class="hint">同じ色を4つつなげると消える、落ちものパズルです。連鎖するほど高得点で、CPUと対戦すると、連鎖でおじゃまを送れます。(この端末の中で動きます)</p>
+          <p class="hint">ベストスコア: <b data-best-menu>0</b></p>
+          <div class="stack">
+            <button type="button" data-start="0">ひとりで遊ぶ</button>
+            <button type="button" class="secondary" data-start="1">CPUと対戦(よわい)</button>
+            <button type="button" class="secondary" data-start="2">CPUと対戦(ふつう)</button>
+            <button type="button" class="secondary" data-start="3">CPUと対戦(つよい)</button>
+          </div>
+          <p class="hint">そうさ: 左右・回転・下のボタン。キーボードは、矢印キーと Z / X。</p>
+          <p><a href="/games">ゲームの一覧へ</a></p>
+        </div>
+        <div data-play hidden>
+          <div class="puyo-hud"><span>スコア <b data-score="me">0</b></span><span data-best-box>ベスト <b data-best>0</b></span><span data-foe-box hidden>CPU <b data-score="foe">0</b></span><button type="button" class="secondary" data-menu-open>やめる</button></div>
+          <div class="puyo-boards" data-boards><canvas data-cv="me"></canvas><canvas data-cv="foe"></canvas></div>
+          <div class="puyo-pad">
+            <button type="button" data-ctl="left" aria-label="左">${L}</button>
+            <button type="button" data-ctl="rotl" aria-label="左に回転">${RL}</button>
+            <button type="button" data-ctl="down" aria-label="下">${D}</button>
+            <button type="button" data-ctl="rot" aria-label="右に回転">${RO}</button>
+            <button type="button" data-ctl="right" aria-label="右">${R}</button>
+          </div>
+          <div class="puyo-over" data-over hidden><div><h2 data-over-title></h2><p data-over-sub></p><button type="button" data-start="0">ひとりでもう一度</button> <button type="button" class="secondary" data-menu-open>メニューへ</button></div></div>
+        </div>
+      </section>
+      <script src="/puyo.js?v=${v.ASSET_VERSION}" defer></script>`);
   });
 
   app.get('/games/r/:id', (req, res) => {
