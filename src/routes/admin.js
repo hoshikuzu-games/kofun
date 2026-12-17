@@ -10,9 +10,22 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
     const users = await db.all(`SELECT u.*, (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND repost_of IS NULL) AS post_count,
       (SELECT COUNT(*) FROM users x WHERE COALESCE(x.group_id, x.id) = COALESCE(u.group_id, u.id)) AS same_person
       FROM users u ORDER BY created_at ASC`);
+    const reports = await db.all(`SELECT r.*, ru.username AS reporter, ou.username AS owner,
+      (SELECT body FROM posts WHERE r.kind = 'post' AND id = CAST(r.target AS INTEGER)) AS post_body
+      FROM reports r JOIN users ru ON ru.id = r.reporter_id JOIN users ou ON ou.id = r.owner_id
+      WHERE r.status = 'open' ORDER BY r.created_at DESC LIMIT 100`);
+    const { REASONS } = require('./reports');
     const now = Math.floor(Date.now() / 1000);
     const origin = `${req.protocol}://${req.get('host')}`;
     render(req, res, '管理', `
+      <section class="card" id="reports">
+        <h1>通報${reports.length ? ` (${reports.length})` : ''}</h1>
+        ${reports.length ? reports.map((r) => `<div class="report-item">
+          <p><b>${v.esc(REASONS[r.reason] || r.reason)}</b> ・ @${v.esc(r.reporter)} さんが、@${v.esc(r.owner)} さんの${r.kind === 'post' ? `<a href="/posts/${v.esc(r.target)}">はにわ</a>` : `<a href="/u/${v.esc(r.owner)}">アカウント</a>`}を通報 <span class="hint">${v.formatDate(r.created_at)}</span></p>
+          ${r.post_body ? `<blockquote class="hint">${v.esc(r.post_body.slice(0, 120))}</blockquote>` : ''}${r.note ? `<p class="hint">${v.esc(r.note)}</p>` : ''}
+          <div class="draw-row"><form method="post" action="/admin/reports/${r.id}/done" class="inline"><button class="secondary">対応済みにする</button></form>
+          ${r.kind === 'post' ? `<form method="post" action="/posts/${v.esc(r.target)}/delete" class="inline" data-confirm="このはにわを削除しますか？"><button class="secondary danger">はにわを削除</button></form>` : ''}</div></div>`).join('') : '<p class="empty">未対応の通報はありません。</p>'}
+      </section>
       <section class="card">
         <h1>招待コードを発行</h1>
         <form method="post" action="/admin/invites" class="row-form">

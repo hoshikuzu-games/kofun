@@ -73,6 +73,11 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       flash(res, 'error', 'はにわは 500 文字までです (文字か画像のどちらかが必要です)。');
       return res.redirect(back);
     }
+    // 荒らし対策: 同じ文章を続けて投稿することはできない
+    if (body && !req.body.schedule_at && await db.get('SELECT id FROM posts WHERE user_id = ? AND body = ? AND repost_of IS NULL AND created_at > unixepoch() - 600 LIMIT 1', [req.me.id, body])) {
+      flash(res, 'error', '同じ内容を続けて投稿することはできません。');
+      return res.redirect(back);
+    }
     // 投票 (新しい投稿だけ。2〜4個の選択肢)
     const options = [].concat(req.body.poll_opt || []).map((o) => String(o).trim().slice(0, 25)).filter(Boolean).slice(0, 4);
     const hours = [1, 24, 72, 168].includes(Number(req.body.poll_hours)) ? Number(req.body.poll_hours) : 24;

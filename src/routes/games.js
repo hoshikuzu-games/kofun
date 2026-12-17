@@ -1,5 +1,9 @@
 // ゲーム: いろいろなボードゲームを、メンバーやCPUと遊ぶ
-module.exports = (app, { v, flash, render, games, mahjong }) => {
+module.exports = (app, { db, v, flash, render, games, mahjong }) => {
+  // 荒らし対策: ブロックしている(されている)人の部屋には入れない / 観戦の接続のしすぎを止める
+  const blockedWith = async (a, b) => !!(await db.get('SELECT 1 FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)', [a, b, b, a]));
+  const tooManyConns = (req, res) => { if (app.locals.limiter.hit(`sse:${req.me.id}`, 30, 60_000)) { res.status(429).end(); return true; } return false; };
+  const cleanTitle = (t, fallback) => [...String(t || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').trim()].slice(0, 30).join('') || fallback;
   const SIDE = { first: '先手', second: '後手', random: 'おまかせ' };
   const label = (r) => ({ wait: '募集中', play: '対局中', done: '終局' }[r.status]);
   const card = (r) => {
@@ -40,7 +44,7 @@ module.exports = (app, { v, flash, render, games, mahjong }) => {
     if (mine) return res.redirect(`/games/r/${mine.id}`);
     const g = games.GAMES[String(req.body.game)];
     if (!g) { flash(res, 'error', 'ゲームを選んでください。'); return res.redirect('/games'); }
-    const title = String(req.body.title || '').trim().slice(0, 30) || g.name;
+    const title = cleanTitle(req.body.title, g.name);
     const r = games.create(req.me, g.id, title, String(req.body.side), Number(req.body.cpu) || 0);
     if (!r) { flash(res, 'error', 'いまは部屋がいっぱいです。あとでもう一度試してください。'); return res.redirect('/games'); }
     res.redirect(`/games/r/${r.id}`);
@@ -105,7 +109,7 @@ module.exports = (app, { v, flash, render, games, mahjong }) => {
   app.post('/games/mahjong', (req, res) => {
     const mine = mahjong.mineActive(req.me.id);
     if (mine) return res.redirect(`/games/mahjong/${mine.id}`);
-    const r = mahjong.create(req.me, String(req.body.title || '').trim().slice(0, 30) || '麻雀');
+    const r = mahjong.create(req.me, cleanTitle(req.body.title, '麻雀'));
     if (!r) { flash(res, 'error', 'いまは部屋がいっぱいです。あとでもう一度試してください。'); return res.redirect('/games/mahjong'); }
     res.redirect(`/games/mahjong/${r.id}`);
   });
@@ -127,6 +131,7 @@ module.exports = (app, { v, flash, render, games, mahjong }) => {
   app.get('/games/mahjong/:id/events', (req, res) => {
     const r = mahjong.get(req.params.id);
     if (!r) return res.status(404).end();
+    if (tooManyConns(req, res)) return;
     req.socket.setTimeout(0);
     res.set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.flushHeaders();
@@ -139,7 +144,12 @@ module.exports = (app, { v, flash, render, games, mahjong }) => {
     if (!r) return res.status(404).json({ ok: false, error: 'この対局は終了しました。' });
     const error = fn(r, req); res.status(error ? 400 : 200).json({ ok: !error, error });
   };
-  app.post('/games/mahjong/:id/join', mact((r, req) => mahjong.join(r, req.me)));
+  app.post('/games/mahjong/:id/join', async (req, res) => {
+    const r = mahjong.get(req.params.id);
+    if (!r) return res.status(404).json({ ok: false, error: 'この対局は終了しました。' });
+    if (await blockedWith(req.me.id, r.hostId)) return res.status(400).json({ ok: false, error: 'この部屋には参加できません。' });
+    const error = mahjong.join(r, req.me); res.status(error ? 400 : 200).json({ ok: !error, error });
+  });
   app.post('/games/mahjong/:id/action', mact((r, req) => mahjong.act(r, req.me.id, req.body || {})));
 
   app.get('/games/r/:id', (req, res) => {
@@ -160,6 +170,7 @@ module.exports = (app, { v, flash, render, games, mahjong }) => {
   app.get('/games/r/:id/events', (req, res) => {
     const r = games.get(req.params.id);
     if (!r) return res.status(404).end();
+    if (tooManyConns(req, res)) return;
     req.socket.setTimeout(0);
     res.set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.flushHeaders();
@@ -174,7 +185,12 @@ module.exports = (app, { v, flash, render, games, mahjong }) => {
     const error = fn(r, req);
     res.status(error ? 400 : 200).json({ ok: !error, error });
   };
-  app.post('/games/r/:id/join', act((r, req) => games.join(r, req.me)));
+  app.post('/games/r/:id/join', async (req, res) => {
+    const r = games.get(req.params.id);
+    if (!r) return res.status(404).json({ ok: false, error: 'この対局は終了しました。' });
+    if (await blockedWith(req.me.id, r.hostId)) return res.status(400).json({ ok: false, error: 'この部屋には参加できません。' });
+    const error = games.join(r, req.me); res.status(error ? 400 : 200).json({ ok: !error, error });
+  });
   app.post('/games/r/:id/move', act((r, req) => games.move(r, req.me.id, req.body || {})));
   app.post('/games/r/:id/action', act((r, req) => games.act(r, req.me.id, req.body || {})));
 };

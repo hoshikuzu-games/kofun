@@ -126,6 +126,20 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS notifications_user ON notifications(user_id, id DESC);
 
   -- ブロック (お互いに見えなくなる) / ミュート (自分にだけ見えなくなる) / 鍵アカウントへのフォローリクエスト
+  CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reporter_id INTEGER NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL,
+    target TEXT NOT NULL,
+    owner_id INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open',
+    handled_by INTEGER,
+    handled_at INTEGER,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS reports_status ON reports(status, created_at);
   CREATE TABLE IF NOT EXISTS blocks (
     blocker_id INTEGER NOT NULL REFERENCES users(id),
     blocked_id INTEGER NOT NULL REFERENCES users(id),

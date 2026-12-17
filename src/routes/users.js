@@ -43,6 +43,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       <div class="more-pop">
         <form method="post" action="/u/${name}/mute"><input type="hidden" name="on" value="${user.i_muted ? 0 : 1}"><button class="pop-item">${v.icon(user.i_muted ? 'mic' : 'micoff')}${user.i_muted ? 'ミュートを解除' : 'ミュートする'}</button></form>
         <form method="post" action="/u/${name}/block" data-confirm="${user.i_blocked ? '' : `@${v.esc(user.username)} をブロックしますか？お互いのはにわが見えなくなり、フォローも外れます。`}"><input type="hidden" name="on" value="${user.i_blocked ? 0 : 1}"><button class="pop-item danger">${v.icon('block')}${user.i_blocked ? 'ブロックを解除' : 'ブロックする'}</button></form>
+        <a class="pop-item" href="/report/user/${name}">${v.icon('flag')}通報</a>
       </div></details>`;
     if (user.i_blocked) return `<form method="post" action="/u/${name}/block"><input type="hidden" name="on" value="0"><button class="secondary">ブロック解除</button></form>`;
     if (user.blocked_me) return '';

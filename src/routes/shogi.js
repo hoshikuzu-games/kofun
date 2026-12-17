@@ -97,7 +97,12 @@ module.exports = (app, { db, v, flash, render, shogi, push }) => {
     const error = fn(r, req);
     res.status(error ? 400 : 200).json({ ok: !error, error });
   };
-  app.post('/shogi/:id/join', act((r, req) => shogi.join(r, req.me)));
+  app.post('/shogi/:id/join', async (req, res) => {
+    const r = shogi.get(req.params.id);
+    if (!r) return res.status(404).json({ ok: false, error: 'この対局は終了しました。' });
+    if (await db.get('SELECT 1 FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)', [req.me.id, r.hostId, r.hostId, req.me.id])) return res.status(400).json({ ok: false, error: 'この部屋には参加できません。' });
+    const error = shogi.join(r, req.me); res.status(error ? 400 : 200).json({ ok: !error, error });
+  });
   app.post('/shogi/:id/move', act((r, req) => shogi.move(r, req.me.id, req.body || {})));
   app.post('/shogi/:id/action', act((r, req) => shogi.act(r, req.me.id, req.body || {})));
 };

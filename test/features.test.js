@@ -1844,3 +1844,33 @@ test('ぷよ落とし: 連鎖・おじゃま・CPU対戦が動く', () => {
   for (let i = 0; i < 30000 && a.state !== 'over' && c.state !== 'over'; i++) { a.update(16, ca.update(16)); c.update(16, cc.update(16)); }
   assert.ok(a.placed > 5 && c.placed > 5);
 });
+
+test('荒らし対策: 連続操作の制限・同じ文章の連投・通報・ブロックした人は部屋に入れない', async (t) => {
+  const { alice, bob, admin, db, id } = await world(t);
+  // 同じ文章は続けて投稿できない
+  let r = await alice('/posts', { method: 'POST', form: { body: 'おなじぶん' } }); assert.equal(r.status, 302);
+  r = await alice('/posts', { method: 'POST', form: { body: 'おなじぶん' } });
+  assert.match(await (await alice(r.location)).text, /同じ内容を続けて投稿することはできません/);
+  assert.equal((await db.get("SELECT COUNT(*) AS n FROM posts WHERE body = 'おなじぶん'")).n, 1);
+  // 短時間にたくさん投稿すると止まる
+  let blocked = 0;
+  for (let i = 0; i < 14; i++) { const x = await alice('/posts', { method: 'POST', form: { body: `連投${i}` } }); if (x.status === 429) blocked++; }
+  assert.ok(blocked >= 3, `blocked=${blocked}`);
+  // 通報: 管理者の一覧に出る。同じものは二重に数えない
+  const post = await db.get("SELECT id FROM posts WHERE body = 'おなじぶん'");
+  assert.equal((await bob(`/report/post/${post.id}`)).status, 200);
+  assert.equal((await alice(`/report/post/${post.id}`)).status, 404); // 自分のはにわは通報できない
+  await bob('/report', { method: 'POST', form: { kind: 'post', target: String(post.id), reason: 'spam', note: 'ししょう' } });
+  await bob('/report', { method: 'POST', form: { kind: 'post', target: String(post.id), reason: 'spam' } });
+  assert.equal((await db.get('SELECT COUNT(*) AS n FROM reports')).n, 1);
+  assert.match((await admin('/admin')).text, /スパム・宣伝/);
+  assert.equal((await alice('/admin')).status, 404);
+  const rep = await db.get('SELECT id FROM reports'); await admin(`/admin/reports/${rep.id}/done`, { method: 'POST' });
+  assert.doesNotMatch((await admin('/admin')).text, /スパム・宣伝/);
+  // ブロックした相手は、部屋に入れない
+  const made = await alice('/games', { method: 'POST', form: { game: 'gomoku', title: 'x', cpu: '0', side: 'first' } });
+  const rid = made.location.split('/').pop();
+  await alice(`/u/bob/block`, { method: 'POST', form: { on: '1' } });
+  const j = await bob(`/games/r/${rid}/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: '{}' });
+  assert.equal(j.status, 400); assert.match(j.text, /参加できません/);
+});

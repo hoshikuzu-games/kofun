@@ -132,7 +132,9 @@ function createMahjong({ now = () => Date.now(), delay = () => 450 + Math.random
   }
   function endHand(r, result, renchan) {
     const h = r.g.h; h.phase = 'end'; h.result = result; h.renchan = renchan; h.ready = new Set(); h.ron = null; h.tsumoRes = null;
-    result.hands = h.hands.map((x) => sorted(x)); result.points = r.g.points.slice();
+    // 見せるのは、あがった人(流局なら聴牌の人)の手牌だけ。ほかの人の牌は伏せたまま
+    const show = result.type === 'draw' ? result.tenpai : [result.winner];
+    result.hands = h.hands.map((x, s) => (show.includes(s) ? sorted(x) : null)); result.points = r.g.points.slice();
     r.updatedAt = now(); broadcast(r);
     if (r.players.every((p, s) => !p || p.cpu)) later(r, 1500, () => nextHand(r)); else later(r, nextTimeout, () => nextHand(r));
   }

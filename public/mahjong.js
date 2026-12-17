@@ -14,11 +14,26 @@
   const msg = (t, bad) => { const m = $('[data-msg]'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); };
   const send = async (body) => { if (busy) return; busy = true; const r = await api('action', body); busy = false; if (!r.ok) msg(r.error || '操作できません。', true); };
 
-  const river = (rv, big) => `<div class="mj-river ${big ? 'big' : ''}">${rv.map((x) => tile(x.t, `${big ? '' : 'sm'} ${x.r ? 'rch' : ''}`)).join('')}</div>`;
-  const seatBox = (s) => {
+  const river = (rv, dir) => `<div class="mj-river ${dir}">${rv.map((x) => tile(x.t, `sm ${x.r ? 'rch' : ''}`)).join('')}</div>`;
+  const lab = (s, pos) => {
     const p = st.players[s]; const sd = st.seats && st.seats[s];
-    const who = `<div class="mj-who ${st.turn === s && st.phase === 'act' ? 'turn' : ''}"><b>${esc(p ? p.name : '空席')}</b>${sd ? `<span class="hint">${WIND[sd.wind]}${st.round.dealer === s ? ' ・ 親' : ''}</span>` : ''}${sd && sd.riichi ? '<span class="mj-rch">リーチ</span>' : ''}<span class="sg-clock">${st.points ? st.points[s] : 25000}</span></div>`;
-    return `<div class="mj-seat">${who}${sd ? river(sd.river) : ''}</div>`;
+    return `<div class="mj-lab ${pos} ${st.turn === s && st.phase === 'act' ? 'turn' : ''}"><b>${esc(p ? p.name : '空席')}</b><span class="mj-wind">${sd ? WIND[sd.wind] : ''}${sd && st.round.dealer === s ? '(親)' : ''}</span><em>${st.points ? st.points[s] : 25000}</em>${sd && sd.riichi ? '<u>リーチ</u>' : ''}</div>`;
+  };
+  const backs = (n) => `<div class="mj-backs">${'<span class="mj sm back"></span>'.repeat(Math.min(n, 14))}</div>`;
+  // 卓の盤面: 四方に河(捨て牌)を並べ、まん中に局の情報を置く
+  const table = (base) => {
+    const right = (base + 1) % 4; const top = (base + 2) % 4; const left = (base + 3) % 4; const sd = st.seats;
+    const center = `<div class="mj-center"><b class="mj-round">${st.round.name}</b>${st.round.honba ? `<span>${st.round.honba}本場</span>` : ''}
+      <div class="mj-dora">ドラ表示<span>${(st.dora || []).map((t) => tile(t, 'sm')).join('')}</span></div>
+      <span class="hint">残り ${st.wall ?? 0} 枚 ・ 供託 ${st.round.sticks}</span>
+      <div class="mj-compass">${[top, left, right, base].map((s, i) => `<i class="${st.turn === s && st.phase === 'act' ? 'on' : ''} c${i}">${sd ? WIND[sd[s].wind] : ''}</i>`).join('')}</div></div>`;
+    return `<div class="mj-table">
+      <div class="t-top">${lab(top, 'h')}${sd ? backs(sd[top].count) : ''}${sd ? river(sd[top].river, 'h flip') : ''}</div>
+      <div class="t-left">${lab(left, 'v')}${sd ? river(sd[left].river, 'v') : ''}</div>
+      ${center}
+      <div class="t-right">${lab(right, 'v')}${sd ? river(sd[right].river, 'v') : ''}</div>
+      <div class="t-bottom">${sd ? river(sd[base].river, 'h') : ''}${lab(base, 'h')}</div>
+    </div>`;
   };
 
   function renderWait() {
@@ -35,11 +50,9 @@
   function render() {
     if (st.status === 'wait') return renderWait();
     const me = st.you; const base = me >= 0 ? me : 0;
-    $('[data-info]').innerHTML = `<b>${st.round.name}</b> ${st.round.honba ? `${st.round.honba}本場 ` : ''}<span class="hint">残り${st.wall ?? 0}枚 ・ 供託${st.round.sticks}本</span> <span class="mj-dora">ドラ表示 ${(st.dora || []).map((t) => tile(t, 'sm')).join('')}</span>`;
-    const order = [(base + 2) % 4, (base + 3) % 4, (base + 1) % 4];
-    $('[data-seats]').innerHTML = order.map(seatBox).join('');
-    const sd = st.seats && st.seats[base]; let h = '';
-    h += seatBox(base);
+    $('[data-info]').innerHTML = '';
+    $('[data-seats]').innerHTML = table(base);
+    let h = '';
     if (me >= 0 && st.hand) {
       const mine = st.turn === me && st.phase === 'act';
       const ok = (t) => !riichiMode || (st.riichiOpts || []).includes(t);
@@ -74,7 +87,7 @@
       if (r.type === 'draw') h2 = `<h2>流局</h2><p class="hint">聴牌: ${r.tenpai.length ? r.tenpai.map((s) => esc(st.players[s].name)).join('、') : 'なし'}</p>`;
       else h2 = `<h2>${esc(st.players[r.winner].name)} の${r.type === 'tsumo' ? 'ツモ' : 'ロン'}</h2><div>あがり牌 ${tile(r.winTile, 'sm')}</div><ul class="mj-yaku">${r.yaku.map((y) => `<li>${esc(y[0])}<span>${y[1] >= 13 ? '役満' : `${y[1]}翻`}</span></li>`).join('')}</ul><p><b>${r.yakuman ? '役満' : `${r.han}翻 ${r.fu}符`}</b></p>`;
       h2 += `<div class="mj-deltas">${r.deltas.map((d, s) => `<span>${esc(st.players[s].name)} <b class="${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}">${d > 0 ? '+' : ''}${d}</b></span>`).join('')}</div>`;
-      h2 += r.hands.map((hd, s) => `<div class="mj-rev"><span class="hint">${esc(st.players[s].name)}</span><div>${hd.map((t) => tile(t, 'sm')).join('')}</div></div>`).join('');
+      h2 += r.hands.map((hd, s) => !hd ? '' : `<div class="mj-rev"><span class="hint">${esc(st.players[s].name)}</span><div>${hd.map((t) => tile(t, 'sm')).join('')}</div></div>`).join('');
       const waiting = me >= 0 && !st.ready.includes(me);
       h2 += waiting ? '<p><button type="button" data-act="next">次の局へ</button></p>' : '<p class="hint">次の局を待っています…</p>';
       R.innerHTML = h2;

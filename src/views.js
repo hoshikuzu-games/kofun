@@ -107,6 +107,7 @@ const ICON_PATHS = {
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>',
   poll: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   game: '<rect x="3" y="8" width="18" height="10" rx="5"/><path d="M8 11v4M6 13h4"/><circle cx="15.5" cy="12" r=".8"/><circle cx="17.5" cy="14" r=".8"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h12l-2 4 2 4H5"/>',
   shogi: '<path d="M12 3l6 3 2 14H4L6 6z"/><path d="M12 9v6M9.5 12h5"/>',
   share: '<path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
   tier: '<path d="M4 5h16M4 12h11M4 19h6"/>',
@@ -362,6 +363,7 @@ function moreMenu(p, me, canDelete) {
   if (mine && !p.repost_of && Math.floor(Date.now() / 1000) - p.created_at < 3600) {
     items.push(`<a href="/posts/${p.id}/edit" class="pop-item pop-edit">${icon('pen')}編集 <span class="hint">(1時間以内)</span></a>`);
   }
+  if (me && !mine) items.push(`<a href="/report/post/${p.id}" class="pop-item pop-report">${icon('flag')}通報</a>`);
   if (canDelete) {
     items.push(`<form method="post" action="/posts/${p.id}/delete" class="inline" data-confirm="このはにわを削除しますか？"><button class="pop-item danger pop-delete">${icon('trash')}削除</button></form>`);
   }

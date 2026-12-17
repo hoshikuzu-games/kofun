@@ -7,6 +7,7 @@ const { createDrawing } = require('./drawing');
 const { createShogi } = require('./shogigames');
 const { createGameRooms } = require('./gamerooms');
 const { createMahjong } = require('./mahjongrooms');
+const { createLimiter, middleware: limitMiddleware } = require('./ratelimit');
 
 // ユーザー名 (ID): どの言語の文字・数字・_ が使える (1〜20文字)
 const USERNAME_RE = /^[\p{L}\p{M}\p{N}_]{1,20}$/u;
@@ -179,6 +180,15 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // ---- ここから下はログイン必須 (メンバー以外には何も見せない) ----
   app.use((req, res, next) => (req.me ? next() : res.redirect('/login')));
 
+  // 荒らし対策: 短時間にたくさん操作する人を止める
+  const limiter = createLimiter();
+  app.locals.limiter = limiter;
+  app.use(limitMiddleware(limiter, (req, res, message) => {
+    if (req.get('x-requested-with') === 'fetch' || /json/.test(req.get('content-type') || '') || /json/.test(req.get('accept') || '')) return res.status(429).json({ ok: false, error: message });
+    res.status(429);
+    return ctx.render(req, res, 'しばらくお待ちください', `<section class="card narrow"><p class="empty">${message}</p><p><a href="/">ホームへ</a></p></section>`, 429);
+  }));
+
   // 未読の通知・メッセージ数 (ナビの数字)。ログイン確認と同じ問い合わせで取得済み
   app.use((req, res, next) => {
     req.counts = { notifications: req.me.unread_notifications, messages: req.me.unread_messages };
@@ -196,6 +206,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   require('./routes/shogi')(app, ctx);
   require('./routes/games')(app, ctx);
   require('./routes/channels')(app, ctx);
+  require('./routes/reports')(app, ctx);
   require('./routes/scheduled')(app, ctx);
   require('./routes/bookmarkfolders')(app, ctx);
   require('./routes/tierlist')(app, ctx);
