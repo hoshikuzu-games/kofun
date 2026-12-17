@@ -2,9 +2,10 @@
 const crypto = require('node:crypto');
 
 const CATS = ['ones', 'twos', 'threes', 'fours', 'fives', 'sixes', 'choice', 'four', 'full', 'sstr', 'bstr', 'yacht'];
-const NAMES = { ones: '1の目', twos: '2の目', threes: '3の目', fours: '4の目', fives: '5の目', sixes: '6の目', choice: 'チョイス', four: 'フォーカード', full: 'フルハウス', sstr: 'スモールストレート', bstr: 'ビッグストレート', yacht: 'ヨット' };
-const HELP = { choice: '出目の合計', four: '同じ目が4つ以上: 出目の合計', full: '3つ+2つ: 出目の合計', sstr: '4つ連続: 15点', bstr: '5つ連続: 30点', yacht: '5つとも同じ: 50点' };
-const CPU_ID = -1; const MAX_ROOMS = 60;
+const NAMES = { ones: 'エース', twos: 'デュース', threes: 'トレイ', fours: 'フォー', fives: 'ファイブ', sixes: 'シックス', choice: 'チョイス', four: 'フォーダイス', full: 'フルハウス', sstr: 'S.ストレート', bstr: 'B.ストレート', yacht: 'ヨット' };
+const HELP = { ones: '1の目の合計', twos: '2の目の合計', threes: '3の目の合計', fours: '4の目の合計', fives: '5の目の合計', sixes: '6の目の合計', choice: 'なんでもOK: 出目の合計', four: '同じ目が4つ以上: 出目の合計', full: '同じ目3つ+2つ: 出目の合計', sstr: '4つ連続(1234など): 15点', bstr: '5つ連続(12345など): 30点', yacht: '5つとも同じ目: 50点' };
+const BONUS_AT = 63; const BONUS = 35;
+const CPU_ID = -1; const BONUS_INFO = { at: BONUS_AT, bonus: BONUS }; const MAX_ROOMS = 60;
 const CPU_LEVELS = { 1: 'よわい', 2: 'つよい' };
 
 function score(cat, d) {
@@ -22,7 +23,9 @@ function score(cat, d) {
     default: return 0;
   }
 }
-const total = (sc) => Object.values(sc).reduce((a, b) => a + b, 0);
+const upper = (sc) => CATS.slice(0, 6).reduce((a, c) => a + (sc[c] || 0), 0);
+const bonus = (sc) => (upper(sc) >= BONUS_AT ? BONUS : 0);
+const total = (sc) => Object.values(sc).reduce((a, b) => a + b, 0) + bonus(sc);
 
 // ---- CPU ----
 const BASE = { ones: 2.5, twos: 5, threes: 7.5, fours: 10, fives: 12.5, sixes: 15, choice: 22, four: 10, full: 12, sstr: 8, bstr: 6, yacht: 3 };
@@ -57,7 +60,8 @@ function createYacht({ now = () => Date.now(), delay = () => 800 } = {}) {
     const me = r.players.findIndex((p) => p && !p.cpu && p.id === uid);
     const out = {
       id: r.id, title: r.title, status: r.status, you: me, host: r.hostId === uid, cpu: r.cpu, watchers: r.conns.size,
-      players: r.players.map((p) => p && { name: p.name, cpu: !!p.cpu }), scores: r.scores, totals: r.scores.map(total),
+      players: r.players.map((p) => p && { name: p.name, cpu: !!p.cpu }), scores: r.scores, totals: r.scores.map(total), upper: r.scores.map(upper), bonus: r.scores.map(bonus),
+      tip: r.tip && r.tip.uid === uid && r.tip.key === `${r.round}:${r.turn}:${r.rollSeq}` ? { hold: r.tip.hold, cat: r.tip.cat } : null,
       turn: r.turn, dice: r.dice, held: r.held, rolled: r.rolled, rollsLeft: r.rollsLeft, rollSeq: r.rollSeq, result: r.result, round: r.round,
     };
     if (r.status === 'play' && r.rolled && me === r.turn) { out.options = {}; for (const c of avail(r, me)) out.options[c] = score(c, r.dice); }
@@ -67,7 +71,6 @@ function createYacht({ now = () => Date.now(), delay = () => 800 } = {}) {
   const rollDice = (r) => {
     for (let i = 0; i < 5; i++) if (!r.rolled || !r.held[i]) r.dice[i] = crypto.randomInt(1, 7);
     r.rolled = true; r.rollsLeft--; r.rollSeq++;
-    if (r.rollsLeft === 0) r.held = [false, false, false, false, false];
   };
   const beginTurn = (r) => { r.rollsLeft = 3; r.rolled = false; r.held = [false, false, false, false, false]; r.updatedAt = now(); broadcast(r); cpuStep(r); };
   const finishGame = (r) => {
@@ -103,7 +106,7 @@ function createYacht({ now = () => Date.now(), delay = () => 800 } = {}) {
   const sweep = () => { for (const [id, r] of rooms) { const idle = now() - (r.endedAt || r.updatedAt); if (!r.conns.size && (r.status === 'done' ? idle > 10 * 60_000 : idle > 6 * 3600_000)) { clearTimeout(r.timer); rooms.delete(id); } } };
 
   const api = {
-    CATS, NAMES, HELP, CPU_LEVELS, score,
+    CATS, NAMES, HELP, CPU_LEVELS, BONUS_INFO, score,
     create(user, title, cpu = 0) {
       sweep(); if (rooms.size >= MAX_ROOMS) return null;
       const id = crypto.randomBytes(5).toString('hex');
@@ -141,6 +144,11 @@ function createYacht({ now = () => Date.now(), delay = () => 800 } = {}) {
       if (t === 'hold') {
         const i = Number(body.i); if (!r.rolled || r.rollsLeft <= 0 || !(i >= 0 && i < 5)) return null;
         r.held[i] = !r.held[i]; broadcast(r); return null;
+      }
+      if (t === 'hint') {
+        if (!r.rolled) return null;
+        const av = avail(r, s); const hold = r.rollsLeft > 0 ? cpuHold(r.dice, av, 2, r.rollsLeft) : [true, true, true, true, true];
+        r.tip = { uid, key: `${r.round}:${r.turn}:${r.rollSeq}`, hold, cat: cpuCategory(r.dice, av, 2) }; broadcast(r); return null;
       }
       if (t === 'score') {
         if (!r.rolled) return '先にサイコロを振ってください。';

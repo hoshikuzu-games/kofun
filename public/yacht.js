@@ -1,77 +1,125 @@
-// ヨット: CSSの3Dで作ったサイコロ。局面はサーバーから流れてくる(サイコロもサーバーが振る)。
+// ヨット: 木の机の上の赤いトレイで、3Dのサイコロを振る。局面はサーバーから流れてくる(サイコロもサーバーが振る)。
 (() => {
   const root = document.querySelector('[data-yacht]'); if (!root) return;
   const RID = root.dataset.room; const $ = (s) => root.querySelector(s);
   const NAMES = JSON.parse(root.dataset.names); const CATS = JSON.parse(root.dataset.cats); const HELP = JSON.parse(root.dataset.help);
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  // 出したい目を正面に向けるための回転(度)
   const FACE = { 1: [0, 0], 6: [0, 180], 2: [-90, 0], 5: [90, 0], 3: [0, -90], 4: [0, 90] };
   const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
-  const POS = { 1: 'f1', 2: 'f2', 3: 'f3', 4: 'f4', 5: 'f5', 6: 'f6' };
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let st = null; let prev = null; let busy = false; let dice = null; const spins = [0, 0, 0, 0, 0];
+  const stage = $('[data-stage]'); const cupEl = $('[data-cup]');
+  const SLOT = (i) => ({ l: 10.5 + i * 16.2, t: 10.4 });
+  const CUP = { cx: 74, cy: 73 };
+  let st = null; let prev = null; let busy = false; let dice = null; let sel = null;
+  const spins = [0, 0, 0, 0, 0]; const felt = [null, null, null, null, null]; let cupPos = null;
 
   const api = (path, body) => fetch(`/games/yacht/r/${RID}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json()).catch(() => ({ ok: false, error: '通信に失敗しました。' }));
   const act = async (body) => { if (busy) return; busy = true; const r = await api('action', body); busy = false; if (!r.ok) hint(r.error || '操作できません。', true); };
   const hint = (t, bad) => { const h = $('[data-hint]'); h.textContent = t || ''; h.classList.toggle('bad', !!bad); };
-
-  const cube = () => `<div class="die"><div class="cube">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="face ${POS[n]}">${Array.from({ length: 9 }, (_, i) => `<i${PIPS[n].includes(i) ? ' class="p"' : ''}></i>`).join('')}</div>`).join('')}</div></div>`;
-  function buildDice() {
-    const stage = $('[data-stage]'); stage.innerHTML = [0, 1, 2, 3, 4].map((i) => `<button type="button" class="die-btn" data-die="${i}" aria-label="サイコロ${i + 1}">${cube()}<span class="die-tag">キープ</span></button>`).join('');
-    dice = [...stage.querySelectorAll('.die-btn')];
-    dice.forEach((b, i) => b.addEventListener('click', () => { if (canAct() && st.rolled && st.rollsLeft > 0) act({ type: 'hold', i }); }));
-    const half = () => { const w = dice[0].getBoundingClientRect().width; root.style.setProperty('--h', `${w / 2}px`); };
-    half(); addEventListener('resize', half);
-    dice.forEach((b, i) => setDie(i, 1, false));
-  }
-  function setDie(i, val, spin) {
-    const cube = dice[i].querySelector('.cube'); const [rx, ry] = FACE[val];
-    if (spin && !reduce) spins[i] += 2;
-    const ex = spins[i] * 360; const ey = spins[i] * 360;
-    cube.style.transition = reduce ? 'none' : `transform ${0.8 + i * 0.06}s cubic-bezier(.2,.8,.25,1)`;
-    cube.style.transform = `rotateX(${rx + ex}deg) rotateY(${ry + ey}deg)`;
-  }
   const canAct = () => st && st.status === 'play' && st.you >= 0 && st.turn === st.you;
 
+  // ---- サイコロの位置 ----
+  const newFelt = (skip) => { // 赤いトレイの上に、重ならないように散らす
+    for (let tries = 0; tries < 60; tries++) {
+      const l = 11 + Math.random() * 64; const t = 29 + Math.random() * 55;
+      if (Math.hypot(l + 7 - CUP.cx, t + 7 - CUP.cy) < 24) continue;
+      if (skip.some((p) => p && Math.hypot(p.l - l, p.t - t) < 15.5)) continue;
+      return { l, t, z: (Math.random() - 0.5) * 60 };
+    }
+    return { l: 12 + Math.random() * 30, t: 30 + Math.random() * 50, z: 0 };
+  };
+  const newCup = () => Array.from({ length: 5 }, () => ({ l: CUP.cx - 7 + (Math.random() - 0.5) * 10, t: CUP.cy - 7 + (Math.random() - 0.5) * 10, z: (Math.random() - 0.5) * 80 }));
+
+  const cube = () => `<div class="die"><div class="cube">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="face f${n}">${Array.from({ length: 9 }, (_, i) => `<i${PIPS[n].includes(i) ? ' class="p"' : ''}></i>`).join('')}</div>`).join('')}</div></div>`;
+  function buildDice() {
+    for (let i = 0; i < 5; i++) { const sl = document.createElement('i'); sl.className = 'y-slot'; sl.style.left = `${SLOT(i).l}%`; sl.style.top = `${SLOT(i).t}%`; stage.appendChild(sl); }
+    dice = [0, 1, 2, 3, 4].map((i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'die-btn incup'; b.dataset.die = i; b.setAttribute('aria-label', `サイコロ${i + 1}`); b.innerHTML = cube(); stage.appendChild(b); b.addEventListener('click', () => { if (moved) return; if (canAct() && st.rolled && st.rollsLeft > 0) act({ type: 'hold', i }); }); return b; });
+    const half = () => { const w = dice[0].offsetWidth; stage.style.setProperty('--h', `${w / 2}px`); dice.forEach((d) => d.querySelector('.cube').parentNode.parentNode); };
+    half(); addEventListener('resize', half);
+    cupPos = newCup();
+    dice.forEach((d, i) => { put(i, cupPos[i]); setFace(i, 1, false); });
+  }
+  const put = (i, p) => { dice[i].style.left = `${p.l}%`; dice[i].style.top = `${p.t}%`; dice[i].querySelector('.die').style.setProperty('--z', `${p.z || 0}deg`); };
+  function setFace(i, val, spin) {
+    const cb = dice[i].querySelector('.cube'); const [rx, ry] = FACE[val];
+    if (spin && !reduce) spins[i] += 2;
+    const e = spins[i] * 360;
+    cb.style.transition = reduce ? 'none' : `transform ${0.75 + i * 0.07}s cubic-bezier(.2,.8,.25,1)`;
+    cb.style.transform = `rotateX(${rx + e}deg) rotateY(${ry + e}deg)`;
+  }
+
+  // ---- 点数表 ----
   function sheet() {
     const me = st.you; const names = st.players.map((p) => (p ? p.name : '?'));
     const cell = (s, c) => {
       const v = st.scores[s][c];
       if (v !== undefined) return `<td class="done">${v}</td>`;
-      if (s === me && canAct() && st.options && c in st.options) return `<td class="pick"><button type="button" data-cat="${c}">${st.options[c]}</button></td>`;
-      return '<td></td>';
+      if (s === me && canAct() && st.options && c in st.options) return `<td class="pick${sel === c ? ' sel' : ''}${st.tip && st.tip.cat === c ? ' rec' : ''}"><button type="button" data-cat="${c}">${st.options[c]}</button></td>`;
+      return `<td class="${st.status === 'play' && st.turn === s ? 'cur' : ''}"></td>`;
     };
-    const head = `<tr><th></th>${names.map((n, s) => `<th class="${st.turn === s && st.status === 'play' ? 'turn' : ''}${s === me ? ' me' : ''}">${esc(n)}</th>`).join('')}</tr>`;
-    const rows = CATS.map((c) => `<tr><th title="${esc(HELP[c] || '')}">${NAMES[c]}${HELP[c] ? `<small>${esc(HELP[c])}</small>` : ''}</th>${cell(0, c)}${cell(1, c)}</tr>`).join('');
-    $('[data-sheet]').innerHTML = `<table>${head}${rows}<tr class="sum"><th>合計</th><td>${st.totals[0]}</td><td>${st.totals[1]}</td></tr></table>`;
-    root.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => act({ type: 'score', cat: b.dataset.cat })));
+    const row = (c) => `<tr><th>${NAMES[c]}<small>${esc(HELP[c])}</small></th>${cell(0, c)}${cell(1, c)}</tr>`;
+    const head = `<thead><tr><th class="tn">ターン ${Math.min(st.round, 12)}/12</th>${names.map((n, s) => `<th class="who${st.turn === s && st.status === 'play' ? ' turn' : ''}">${esc(n)}${s === me ? '<br>(あなた)' : ''}</th>`).join('')}</tr></thead>`;
+    const bonusCell = (s) => (st.upper[s] >= 63 ? '<td class="done">+35</td>' : `<td>あと${63 - st.upper[s]}</td>`);
+    $('[data-sheet]').innerHTML = `<table>${head}<tbody>${CATS.slice(0, 6).map(row).join('')}
+      <tr class="sub"><th>小計</th><td>${st.upper[0]}/63</td><td>${st.upper[1]}/63</td></tr>
+      <tr class="bonus"><th>ボーナス +35<small>エース〜シックスの合計が63点以上</small></th>${bonusCell(0)}${bonusCell(1)}</tr>
+      <tr class="gap"><td colspan="3"></td></tr>
+      ${CATS.slice(6).map(row).join('')}
+      <tr class="sum"><th>合計</th><td>${st.totals[0]}</td><td>${st.totals[1]}</td></tr></tbody></table>`;
+    root.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => {
+      if (sel === b.dataset.cat) return act({ type: 'score', cat: b.dataset.cat });
+      sel = b.dataset.cat; render(true);
+    }));
   }
 
-  function render() {
+  // ---- 画面全体 ----
+  function render(local) {
     if (!dice) buildDice();
-    const rolling = prev && st.rollSeq !== prev.rollSeq;
+    const turnKey = `${st.round}:${st.turn}`;
+    if (!local && prev && (prev.round !== st.round || prev.turn !== st.turn || prev.rollSeq !== st.rollSeq || prev.status !== st.status)) sel = null;
+    if (sel && !(st.options && sel in st.options)) sel = null;
+    const rolling = !local && prev && st.rollSeq !== prev.rollSeq && st.rolled;
+    const newTurn = !local && (!prev || prev.round !== st.round || prev.turn !== st.turn);
+    if (newTurn && !st.rolled) { cupPos = newCup(); felt.fill(null); }
     for (let i = 0; i < 5; i++) {
-      const was = prev && prev.rolled && prev.held[i] && prev.rollSeq === st.rollSeq - 1;
-      const changed = !prev || prev.dice[i] !== st.dice[i];
-      setDie(i, st.dice[i], rolling && !was && st.rolled);
-      if (rolling && !was && st.rolled) { dice[i].classList.remove('rolling'); void dice[i].offsetWidth; dice[i].classList.add('rolling'); }
-      if (!rolling && !changed) { /* 同じ目のまま */ }
-      dice[i].classList.toggle('held', !!st.held[i] && st.rolled);
-      dice[i].classList.toggle('idle', !st.rolled);
+      const wasHeld = prev && prev.rolled && prev.held[i];
+      let p;
+      if (!st.rolled) p = cupPos[i];
+      else if (st.held[i]) p = { ...SLOT(i), z: 0 };
+      else {
+        if (rolling && !wasHeld || !felt[i]) { const others = felt.map((f, j) => (j !== i && !st.held[j] ? f : null)); felt[i] = newFelt(others); }
+        p = felt[i];
+      }
+      dice[i].classList.toggle('incup', !st.rolled);
+      if (rolling && !wasHeld && !st.held[i]) { // カップから飛び出す
+        dice[i].style.transition = 'none'; put(i, { l: CUP.cx - 7, t: CUP.cy - 7, z: 0 });
+        void dice[i].offsetWidth; dice[i].style.transition = '';
+        if (!reduce) { cupEl.classList.remove('shake'); void cupEl.offsetWidth; cupEl.classList.add('shake'); }
+      }
+      setFace(i, st.dice[i], rolling && !wasHeld && !st.held[i]);
+      put(i, p);
+      dice[i].classList.toggle('tip', !!(st.tip && st.rolled && st.tip.hold[i] && !st.held[i] && st.rollsLeft > 0));
       dice[i].disabled = !(canAct() && st.rolled && st.rollsLeft > 0);
     }
-    const roll = $('[data-roll]');
     const mine = canAct();
+    const roll = $('[data-roll]');
+    roll.hidden = !(st.status === 'play' && st.you >= 0);
     roll.disabled = !(mine && st.rollsLeft > 0);
-    roll.hidden = st.status !== 'play' || st.you < 0;
-    roll.textContent = st.rolled ? `もう一度振る(あと${st.rollsLeft}回)` : '振る';
-    $('[data-status]').textContent = st.status === 'wait' ? 'ほかのメンバーを待っています' : st.status === 'done' ? '終局' : `${st.round}ラウンド目 / 12`;
-    if (st.status === 'play') {
-      if (st.you < 0) hint(`${st.players[st.turn].name} の番を見ています`);
-      else if (mine) hint(!st.rolled ? 'サイコロをはじく、端末を振る、またはボタンで振ってください' : st.rollsLeft > 0 ? 'キープしたい目をタップして、振り直す(はじく・端末を振る・ボタン)か、下の表で役を選びます' : '表から、点を入れる役を選んでください');
-      else hint(`${st.players[st.turn].name} の番です`);
-    } else if (st.status === 'wait') hint(st.you >= 0 ? '' : '参加すると始まります');
-    else hint('');
+    roll.textContent = st.rolled ? `もう一度ふる(あと${st.rollsLeft}回)` : 'カップをふる';
+    $('[data-ok]').hidden = !(mine && sel);
+    if (sel) $('[data-ok]').textContent = `「${NAMES[sel]}」に決める`;
+    const tip = $('[data-tip]'); tip.hidden = !(st.status === 'play' && st.you >= 0); tip.disabled = !(mine && st.rolled);
+    $('[data-left]').textContent = st.status === 'play' ? `あと${st.rollsLeft}回` : '';
+    $('[data-status]').textContent = st.status === 'wait' ? '相手を待っています' : st.status === 'done' ? '終局' : '';
+    if (st.status === 'wait') hint(st.you >= 0 ? 'ほかのメンバーが参加すると、はじまります。' : '参加すると、はじまります。');
+    else if (st.status === 'play') {
+      if (st.you < 0) hint(`${st.players[st.turn].name} の番を見ています。`);
+      else if (!mine) hint(`${st.players[st.turn].name} の番です。`);
+      else if (sel) hint(`「${NAMES[sel]}」に ${st.options[sel]}点 入れます。よければ「決める」を押してください。`);
+      else if (!st.rolled) hint('「カップをふる」を押すか、カップをタップ、画面をはじく、端末を振ると、サイコロが転がります。');
+      else if (st.rollsLeft > 0) hint(st.tip ? (st.tip.hold.every(Boolean) ? 'このままで十分です。★の役を選びましょう。' : '光っているサイコロをキープして、ふり直すのがおすすめです。') : '残したいサイコロをタップすると上の枠に入ります。あとは振り直すか、表の黄色い欄をタップして役を決めます。');
+      else hint(st.tip ? `おすすめは「${NAMES[st.tip.cat]}」です(★)。` : 'もう振れません。表の黄色い欄から、点を入れる役を選んでください。点が取れないときは、0点の欄に入れます。');
+    } else hint('');
     $('[data-resign]').hidden = !(st.status === 'play' && st.you >= 0);
     $('[data-cancel]').hidden = !(st.status === 'wait' && st.host);
     sheet();
@@ -82,35 +130,53 @@
       res.hidden = false;
       res.innerHTML = `<h2>${title}</h2><p>${esc(st.players[0].name)} ${t[0]}点 ・ ${esc(st.players[1].name)} ${t[1]}点${st.result.resigned ? '(投了)' : ''}</p>`;
     } else res.hidden = true;
-    prev = JSON.parse(JSON.stringify(st));
+    if (!local) prev = JSON.parse(JSON.stringify(st));
   }
 
+  // ---- 操作: ボタン・カップ・はじく・端末を振る ----
   const doRoll = () => { if (canAct() && st.rollsLeft > 0) act({ type: 'roll' }); };
-  $('[data-roll]').addEventListener('click', () => {
-    doRoll();
-    // iPhoneは、最初にタップして許可すると、端末を振って転がせる
-    if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission && !shake.on) DeviceMotionEvent.requestPermission().then((r) => { if (r === 'granted') shake.start(); }).catch(() => {});
-  });
-  // 指ではじく(上下にスワイプ)と転がる
-  const stage = $('[data-stage]'); let sy = null; let sx = null; let moved = false;
-  stage.addEventListener('pointerdown', (e) => { sy = e.clientY; sx = e.clientX; moved = false; });
-  stage.addEventListener('pointermove', (e) => { if (sy !== null && Math.hypot(e.clientX - sx, e.clientY - sy) > 36) moved = true; });
-  const end = () => { if (moved) { doRoll(); } sy = null; };
-  stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', () => { sy = null; });
-  stage.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
-  stage.style.touchAction = 'pan-y';
-  // 端末を振る
   const shake = { on: false, last: 0, start() {
     if (this.on) return; this.on = true;
     addEventListener('devicemotion', (e) => {
       const a = e.accelerationIncludingGravity; if (!a) return;
-      const m = Math.abs(a.x || 0) + Math.abs(a.y || 0) + Math.abs(a.z || 0);
-      if (m > 38 && Date.now() - this.last > 1200) { this.last = Date.now(); doRoll(); }
+      if (Math.abs(a.x || 0) + Math.abs(a.y || 0) + Math.abs(a.z || 0) > 38 && Date.now() - this.last > 1200) { this.last = Date.now(); doRoll(); }
     });
   } };
+  const askMotion = () => { if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission && !shake.on) DeviceMotionEvent.requestPermission().then((r) => { if (r === 'granted') shake.start(); }).catch(() => {}); };
   if (typeof DeviceMotionEvent !== 'undefined' && !DeviceMotionEvent.requestPermission) shake.start();
+  $('[data-roll]').addEventListener('click', () => { doRoll(); askMotion(); });
+  cupEl.addEventListener('click', () => { doRoll(); askMotion(); });
+  $('[data-ok]').addEventListener('click', () => { if (sel) act({ type: 'score', cat: sel }); });
+  $('[data-tip]').addEventListener('click', () => act({ type: 'hint' }));
+  let sy = null; let sx = null; let moved = false;
+  stage.addEventListener('pointerdown', (e) => { sy = e.clientY; sx = e.clientX; moved = false; });
+  stage.addEventListener('pointermove', (e) => { if (sy !== null && Math.hypot(e.clientX - sx, e.clientY - sy) > 40) moved = true; });
+  stage.addEventListener('pointerup', () => { if (moved) { doRoll(); setTimeout(() => { moved = false; }, 50); } sy = null; });
+  stage.addEventListener('pointercancel', () => { sy = null; });
   $('[data-resign]').addEventListener('click', () => { if (confirm('投了しますか？')) act({ type: 'resign' }); });
   $('[data-cancel]').addEventListener('click', async () => { const r = await api('action', { type: 'cancel' }); if (r.ok) location.href = '/games/yacht'; });
+
+  // ---- あそびかた ----
+  const PAGES = [
+    '<h2>ヨットって？</h2><p>5つのサイコロを振って、<b>12種類の「役」</b>を1つずつ埋めていくゲームです。</p><ul><li>ひとり12ターン。1ターンに、サイコロを<b>最大3回</b>まで振れます。</li><li>役を埋めると、その役の点が入ります。12個埋まったら終わり。</li><li>合計点が高い人の勝ちです。</li></ul>',
+    '<h2>1ターンの流れ</h2><ol><li><b>カップをふる</b>。ボタン・カップをタップ・画面をはじく・端末を振る、のどれでもOK。</li><li>残したい目の<b>サイコロをタップ</b>。上の「キープ」枠に入ります。もう一度タップで戻せます。</li><li>残りを<b>ふり直し</b>ます(合計3回まで)。</li><li>振り終わったら、表の<b>黄色い欄</b>をタップして点を入れる役を決めます(もう一度タップか「決める」で確定)。</li></ol><p>役は1ゲームに<b>1回ずつ</b>しか使えません。点が取れないときは、使いにくい役に<b>0点</b>を入れて捨てます。</p>',
+    '<h2>上の段(エース〜シックス)</h2><p>その数字の目だけを、全部足した点です。</p><ul><li>エース=1の目、デュース=2、トレイ=3、フォー=4、ファイブ=5、シックス=6</li><li>例: 4の目が3つ出たら、フォーに <span class="ex">12点</span></li></ul><p><b>ボーナス</b>: この6つの合計が<b>63点以上</b>なら、<b>+35点</b>。(どの目も3つずつ集めると、ちょうど63点です)</p>',
+    '<h2>下の段の役</h2><ul><li><b>チョイス</b>: 条件なし。5つの合計点。困ったときの捨て場所です。</li><li><b>フォーダイス</b>: 同じ目が4つ以上(<span class="ex">4・4・4・4・2</span>)。5つの合計点。</li><li><b>フルハウス</b>: 同じ目3つ+同じ目2つ(<span class="ex">3・3・3・5・5</span>)。5つの合計点。</li><li><b>S.ストレート</b>: 4つ連続(<span class="ex">1・2・3・4</span>など)。15点。</li><li><b>B.ストレート</b>: 5つ連続(<span class="ex">2・3・4・5・6</span>など)。30点。</li><li><b>ヨット</b>: 5つとも同じ目。50点!</li></ul>',
+    '<h2>コツ</h2><ul><li>最初は、同じ目がいちばん多いものをキープして振り直すのが基本です。</li><li>迷ったら<b>「ヒント」</b>ボタン。キープするサイコロと、おすすめの役(★)を教えてくれます。</li><li>上の段は「3つずつ」を目安に。ボーナス+35は大きいです。</li><li>ヨットやB.ストレートは出にくいので、後半まで空けておいて、ダメなら0点で捨てましょう。</li><li>この説明は、いつでも右上の「あそびかた」から見られます。</li></ul>',
+  ];
+  let page = 0;
+  const tutShow = () => {
+    $('[data-tut-body]').innerHTML = PAGES[page];
+    $('[data-tut-dots]').innerHTML = `<span class="y-tut-dots">${PAGES.map((_, i) => `<i class="${i === page ? 'on' : ''}"></i>`).join('')}</span>`;
+    $('[data-tut-prev]').style.visibility = page ? 'visible' : 'hidden';
+    $('[data-tut-next]').textContent = page === PAGES.length - 1 ? 'はじめる' : 'つぎへ';
+  };
+  const tutOpen = () => { page = 0; tutShow(); $('[data-tut]').hidden = false; };
+  const tutClose = () => { $('[data-tut]').hidden = true; try { localStorage.setItem('kofun:yacht:tut', '1'); } catch { /* 保存できない */ } };
+  $('[data-tut-open]').addEventListener('click', tutOpen);
+  $('[data-tut-prev]').addEventListener('click', () => { page = Math.max(0, page - 1); tutShow(); });
+  $('[data-tut-next]').addEventListener('click', () => { if (page >= PAGES.length - 1) tutClose(); else { page++; tutShow(); } });
+  $('[data-tut]').addEventListener('click', (e) => { if (e.target === e.currentTarget) tutClose(); });
 
   const connect = () => {
     const es = new EventSource(`/games/yacht/r/${RID}/events`);
@@ -120,5 +186,6 @@
   (async () => {
     if (root.dataset.join) { const r = await api('join'); if (!r.ok) hint(r.error, true); }
     connect();
+    try { if (!localStorage.getItem('kofun:yacht:tut')) tutOpen(); } catch { /* 初回表示のみ */ }
   })();
 })();

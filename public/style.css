@@ -981,45 +981,75 @@ body:has(.mj-room) a.fab { display: none; }
 .mj-result[hidden], .mj-room [hidden] { display: none !important; }
 .puyo-count { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 96px; font-weight: 800; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.7); pointer-events: none; z-index: 4; }
 
-/* ---- ヨット(CSS 3Dのサイコロ) ---- */
-.yacht { display: grid; gap: 10px; padding: 8px 4px 24px; max-width: 560px; margin: 0 auto; }
-.yacht-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+/* ---- ヨット(CSS 3Dのサイコロ・木の机と赤いトレイ) ---- */
+.yacht { display: grid; gap: 10px; padding: 8px 4px 24px; max-width: 980px; margin: 0 auto; }
 .yacht [hidden] { display: none !important; }
-.yacht-stage { display: flex; justify-content: space-between; gap: 6px; padding: 30px 8px 24px; border-radius: 16px; background: radial-gradient(ellipse at 50% 30%, #2f6d49, #1b4a31); perspective: 700px; }
-.die-btn { background: none; border: 0; padding: 0; width: 17%; aspect-ratio: 1; position: relative; cursor: pointer; transition: transform .2s; color: inherit; }
-.die-btn:disabled { cursor: default; opacity: 1; }
-.die-btn.held { transform: translateY(-12px); }
-.die-btn .die-tag { position: absolute; left: 0; right: 0; bottom: -18px; font-size: 10px; text-align: center; color: #fff; opacity: 0; transition: opacity .2s; }
-.die-btn.held .die-tag { opacity: .95; }
-.die-btn.idle { opacity: .55; }
-.die { width: 100%; height: 100%; transform: rotateX(-22deg) rotateY(-30deg); transform-style: preserve-3d; }
-.cube { --s: 1; width: 100%; height: 100%; position: relative; transform-style: preserve-3d; }
-.face { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 12%; background: linear-gradient(145deg, #fff, #dcdcdc); border-radius: 16%; border: 1px solid #bbb; backface-visibility: hidden; box-sizing: border-box; }
+.yacht-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.yacht-head button { padding: 4px 12px; }
+.yacht-main { display: grid; gap: 12px; }
+@media (min-width: 780px) { .yacht-main { grid-template-columns: 330px 1fr; } .yacht-sheet { order: -1; } }
+.yacht-table { display: grid; gap: 8px; align-content: start; }
+.yacht-stage { position: relative; width: 100%; max-width: 520px; margin: 0 auto; aspect-ratio: 1; border-radius: 18px; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none;
+  background: repeating-linear-gradient(90deg, #c98d4f 0 38px, #bb7f43 38px 40px, #d09557 40px 90px, #bb7f43 90px 92px), #c98d4f; }
+.y-tray { position: absolute; inset: 4%; border-radius: 12%; background: linear-gradient(145deg, #3b3f47, #1f2227); box-shadow: 0 6px 14px rgba(0,0,0,.45), inset 0 0 0 3px #6c727d; }
+.y-keep { position: absolute; left: 7%; top: 2.5%; font-size: 11px; color: #9aa1ad; letter-spacing: .1em; }
+.y-felt { position: absolute; left: 6%; right: 6%; top: 25%; bottom: 6%; background: radial-gradient(ellipse at 40% 35%, #c83a3a, #8f1f27); border-radius: 6px; box-shadow: inset 0 0 14px rgba(0,0,0,.55); }
+.y-tray::before { content: ''; position: absolute; left: 6%; right: 6%; top: 7%; height: 15%; background: rgba(0,0,0,.4); border-radius: 6px; }
+.y-cup { position: absolute; left: 57%; top: 56%; width: 34%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 50% 50%, #b0262e 0 58%, #2b2c30 60%, #3a3c42 100%); box-shadow: 0 8px 16px rgba(0,0,0,.5); cursor: pointer; z-index: 1; }
+.y-cup.shake { animation: y-shake .5s linear; }
+@keyframes y-shake { 0%, 100% { transform: translate(0); } 15% { transform: translate(-4px, 3px) rotate(-6deg); } 35% { transform: translate(4px, -3px) rotate(6deg); } 55% { transform: translate(-3px, -2px) rotate(-4deg); } 75% { transform: translate(3px, 3px) rotate(4deg); } }
+.y-left { position: absolute; right: 5%; top: 1%; font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.7); z-index: 3; }
+.die-btn { position: absolute; width: 14%; aspect-ratio: 1; padding: 0; border: 0; background: none; cursor: pointer; transition: left .6s cubic-bezier(.2,.8,.25,1), top .6s cubic-bezier(.2,.8,.25,1), transform .3s; z-index: 2; color: inherit; -webkit-tap-highlight-color: transparent; }
+.die-btn:disabled { cursor: default; }
+.die-btn.incup { z-index: 2; transform: scale(.72); }
+.die-btn.tip .die { filter: drop-shadow(0 0 7px #ffd54a) drop-shadow(0 0 3px #ffd54a); }
+.die { width: 100%; height: 100%; transform: rotate(var(--z, 0deg)) rotateX(-30deg) rotateY(-30deg); transform-style: preserve-3d; perspective: 400px; }
+.cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; }
+.face { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 12%; background: linear-gradient(145deg, #fff, #e0e0e0); border-radius: 16%; border: 1px solid #bbb; backface-visibility: hidden; box-sizing: border-box; }
 .face i { display: block; place-self: center; width: 70%; aspect-ratio: 1; border-radius: 50%; }
 .face i.p { background: radial-gradient(circle at 35% 35%, #555, #111); }
 .face.f1 i.p { background: radial-gradient(circle at 35% 35%, #e0566a, #a3162b); }
-.cube .f1 { transform: translateZ(var(--h, 8.5vw)); }
-.cube .f6 { transform: rotateY(180deg) translateZ(var(--h, 8.5vw)); }
-.cube .f2 { transform: rotateX(90deg) translateZ(var(--h, 8.5vw)); }
-.cube .f5 { transform: rotateX(-90deg) translateZ(var(--h, 8.5vw)); }
-.cube .f3 { transform: rotateY(90deg) translateZ(var(--h, 8.5vw)); }
-.cube .f4 { transform: rotateY(-90deg) translateZ(var(--h, 8.5vw)); }
-.yacht-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.yacht .hint.bad, .yacht-bar .bad { color: #d33; }
-.yacht-sheet table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.yacht-sheet th, .yacht-sheet td { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: center; }
-.yacht-sheet th:first-child { text-align: left; font-weight: 600; }
+.cube .f1 { transform: translateZ(var(--h, 30px)); }
+.cube .f6 { transform: rotateY(180deg) translateZ(var(--h, 30px)); }
+.cube .f2 { transform: rotateX(90deg) translateZ(var(--h, 30px)); }
+.cube .f5 { transform: rotateX(-90deg) translateZ(var(--h, 30px)); }
+.cube .f3 { transform: rotateY(90deg) translateZ(var(--h, 30px)); }
+.cube .f4 { transform: rotateY(-90deg) translateZ(var(--h, 30px)); }
+.yacht-bar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.yacht-hint { margin: 0; text-align: center; min-height: 2.6em; }
+.yacht .hint.bad { color: #d33; }
+.yacht-sheet table { width: 100%; border-collapse: collapse; font-size: 14px; background: #fbf7ea; color: #222; border: 2px solid #333; }
+.yacht-sheet th, .yacht-sheet td { border: 1px solid #b9b39c; padding: 5px 4px; text-align: center; }
+.yacht-sheet th:first-child { text-align: left; font-weight: 700; background: #fbf7ea; }
 .yacht-sheet th small { display: block; font-weight: 400; font-size: 10px; opacity: .65; }
-.yacht-sheet th.turn { background: rgba(80, 160, 110, .22); }
-.yacht-sheet th.me::after { content: '(あなた)'; font-size: 10px; font-weight: 400; }
-.yacht-sheet td.done { font-weight: 700; }
-.yacht-sheet td.pick button { width: 100%; min-width: 44px; padding: 4px; background: rgba(80, 160, 110, .18); border: 1px dashed #4a9; color: inherit; border-radius: 8px; }
-.yacht-sheet tr.sum td, .yacht-sheet tr.sum th { font-weight: 800; font-size: 16px; }
+.yacht-sheet thead th { background: #fbf7ea; }
+.yacht-sheet th.who { font-size: 12px; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yacht-sheet th.who.turn { background: #ffe3e3; }
+.yacht-sheet .tn { font-size: 18px; font-weight: 800; }
+.yacht-sheet td.done { font-weight: 800; }
+.yacht-sheet td.mine { background: #ffd54a; }
+.yacht-sheet td.cur { background: #ffe3e3; }
+.yacht-sheet td.pick { background: #ffd54a; padding: 0; }
+.yacht-sheet td.pick button { width: 100%; height: 100%; min-height: 34px; border: 0; background: transparent; color: #7a5a00; font-weight: 700; font-size: 15px; border-radius: 0; }
+.yacht-sheet td.pick.sel { outline: 3px solid #e2552b; outline-offset: -3px; }
+.yacht-sheet td.pick.sel button { color: #e2552b; }
+.yacht-sheet td.rec::after { content: '★'; color: #e2552b; font-size: 10px; margin-left: 2px; }
+.yacht-sheet tr.sub td, .yacht-sheet tr.sub th { background: #3a3a3a; color: #fff; font-size: 12px; }
+.yacht-sheet tr.bonus td, .yacht-sheet tr.bonus th { background: #e8e2cc; font-size: 12px; }
+.yacht-sheet tr.sum td, .yacht-sheet tr.sum th { font-weight: 800; font-size: 16px; background: #3a3a3a; color: #fff; }
+.yacht-sheet tr.gap td, .yacht-sheet tr.gap th { border: 0; padding: 2px; background: transparent; }
 .yacht-result { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; text-align: center; }
 .yacht-result h2 { margin: 0 0 4px; }
+.y-tut { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
+.y-tut-card { background: var(--card); color: var(--text, inherit); border-radius: 16px; padding: 18px; max-width: 460px; width: 100%; max-height: 88dvh; overflow: auto; display: grid; gap: 12px; }
+.y-tut-card h2 { margin: 0 0 6px; font-size: 18px; }
+.y-tut-card p, .y-tut-card li { line-height: 1.7; margin: 4px 0; }
+.y-tut-card ul, .y-tut-card ol { padding-left: 20px; margin: 4px 0; }
+.y-tut-card .ex { display: inline-block; padding: 0 6px; border-radius: 6px; background: rgba(120,120,120,.18); font-weight: 700; }
+.y-tut-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.y-tut-dots i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #aaa; margin: 0 3px; }
+.y-tut-dots i.on { background: #7b5b3c; }
 body:has(.yacht) a.fab { display: none; }
-@media (prefers-reduced-motion: reduce) { .die-btn, .die-btn .die-tag { transition: none; } }
-
-.die-btn.rolling { animation: die-hop .7s ease-out; }
-@keyframes die-hop { 0% { transform: translateY(0); } 25% { transform: translateY(-34px) rotate(-8deg); } 55% { transform: translateY(0) rotate(5deg); } 75% { transform: translateY(-9px); } 100% { transform: translateY(0); } }
-@media (prefers-reduced-motion: reduce) { .die-btn.rolling { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .die-btn { transition: none; } .y-cup.shake { animation: none; } }
+.y-slot { position: absolute; width: 14%; aspect-ratio: 1; border-radius: 10%; background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 2px rgba(255,255,255,.12); }
+.y-tut-card h2 { color: #4a3523; }

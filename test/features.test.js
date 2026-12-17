@@ -1956,3 +1956,17 @@ test('ぷよ落とし: おじゃまは、予告してから降る', () => {
   g.update(700); assert.equal(g.incoming, 0); assert.equal(g.warned, false);
   assert.equal(g.board.flat().filter((x) => x === GARB).length, 8);
 });
+
+test('ヨット: ボーナスとヒント', () => {
+  const { createYacht } = require('../src/yachtrooms');
+  const y = createYacht({ delay: () => 0 });
+  const a = { id: 1, username: 'a' };
+  const r = y.create(a, 'ヨット'); y.join(r, { id: 2, username: 'b' });
+  r.scores[0] = { ones: 3, twos: 6, threes: 9, fours: 12, fives: 15, sixes: 18 };
+  let v = y.view(r, 1); assert.equal(v.upper[0], 63); assert.equal(v.bonus[0], 35); assert.equal(v.totals[0], 98);
+  r.scores[0] = { ones: 2, twos: 6, threes: 9, fours: 12, fives: 15, sixes: 18 }; v = y.view(r, 1); assert.equal(v.bonus[0], 0);
+  y.act(r, 1, { type: 'roll' });
+  assert.equal(y.view(r, 1).tip, null); assert.equal(y.act(r, 1, { type: 'hint' }), null);
+  v = y.view(r, 1); assert.equal(v.tip.hold.length, 5); assert.ok(y.CATS.includes(v.tip.cat));
+  assert.equal(y.view(r, 2).tip, null);
+});

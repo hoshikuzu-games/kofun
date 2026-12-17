@@ -167,12 +167,26 @@ module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht }) =>
     const joinable = r.status === 'wait' && !r.players.some((p) => p?.id === req.me.id);
     render(req, res, 'ヨット', `
       <section class="yacht" data-yacht data-room="${v.esc(r.id)}" data-names='${v.esc(JSON.stringify(yacht.NAMES))}' data-cats='${v.esc(JSON.stringify(yacht.CATS))}' data-help='${v.esc(JSON.stringify(yacht.HELP))}'${joinable ? ' data-join="1"' : ''}>
-        <div class="yacht-head"><b>${v.esc(r.title)}</b><span class="hint" data-status></span></div>
-        <div class="yacht-stage" data-stage></div>
-        <div class="yacht-bar"><button type="button" data-roll>振る</button><span class="hint" data-hint></span></div>
-        <div class="yacht-sheet" data-sheet></div>
+        <div class="yacht-head"><b>${v.esc(r.title)}</b><span class="hint" data-status></span><button type="button" class="secondary" data-tut-open>あそびかた</button></div>
+        <div class="yacht-main">
+          <div class="yacht-table">
+            <div class="yacht-stage" data-stage>
+              <div class="y-tray"><span class="y-keep">キープ</span><div class="y-felt"></div></div>
+              <div class="y-cup" data-cup role="button" aria-label="カップをふる"><i></i></div>
+              <span class="y-left" data-left></span>
+            </div>
+            <div class="yacht-bar">
+              <button type="button" data-roll>カップをふる</button>
+              <button type="button" data-ok hidden>この役に決める</button>
+              <button type="button" class="secondary" data-tip>ヒント</button>
+            </div>
+            <p class="hint yacht-hint" data-hint></p>
+          </div>
+          <div class="yacht-sheet" data-sheet></div>
+        </div>
         <div class="yacht-result" data-result hidden></div>
         <p><button type="button" class="secondary" data-resign hidden>投了</button> <button type="button" class="secondary" data-cancel hidden>募集をやめる</button> <a class="button secondary" href="/games/yacht">ヨットの一覧へ</a></p>
+        <div class="y-tut" data-tut hidden><div class="y-tut-card"><div data-tut-body></div><div class="y-tut-nav"><button type="button" class="secondary" data-tut-prev>もどる</button><span data-tut-dots></span><button type="button" data-tut-next>つぎへ</button></div></div></div>
       </section>
       <script src="/yacht.js?v=${v.ASSET_VERSION}" defer></script>`);
   });
