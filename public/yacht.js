@@ -10,6 +10,7 @@
   const stage = $('[data-stage]'); const cupEl = $('[data-cup]');
   const SLOT = (i) => ({ l: 10.5 + i * 16.2, t: 10.4 });
   const CUP = { cx: 74, cy: 73 };
+  let ready = false; let readyKey = '';
   let off = { l: 0, t: 0, a: 0, amp: 0 }; let lastPt = null;
   let shaking = false; let shakeTimer = 0; let lockUntil = 0;
   let st = null; let prev = null; let busy = false; let dice = null; let sel = null;
@@ -77,7 +78,9 @@
   // ---- 画面全体 ----
   function render(local) {
     if (!dice) buildDice();
-    const turnKey = `${st.round}:${st.turn}`;
+    const turnKey = `${st.id}:${st.round}:${st.turn}:${st.status}`;
+    if (turnKey !== readyKey) { readyKey = turnKey; ready = false; }
+    if (st.rolled) ready = true;
     if (!local && prev && (prev.round !== st.round || prev.turn !== st.turn || prev.rollSeq !== st.rollSeq || prev.status !== st.status)) sel = null;
     if (sel && !(st.options && sel in st.options)) sel = null;
     const rolling = !local && prev && st.rollSeq !== prev.rollSeq && st.rolled;
@@ -108,7 +111,8 @@
     const mine = canAct();
     const roll = $('[data-roll]');
     roll.hidden = !(st.status === 'play' && st.you >= 0);
-    roll.disabled = !(mine && st.rollsLeft > 0);
+    roll.disabled = !(mine && st.rollsLeft > 0) || gated();
+    const nx = $('[data-next]'); nx.hidden = !(st.status === 'play' && gated()); roll.hidden = roll.hidden || nx.hidden === false;
     roll.textContent = st.rolled ? `押さえてふる(あと${st.rollsLeft}回)` : '押さえてふる';
     $('[data-ok]').hidden = !(mine && sel);
     if (sel) $('[data-ok]').textContent = `「${NAMES[sel]}」に決める`;
@@ -120,6 +124,7 @@
       if (st.you < 0) hint(`${st.players[st.turn].name} の番を見ています。`);
       else if (!mine) hint(`${st.players[st.turn].name} の番です。`);
       else if (sel) hint(`「${NAMES[sel]}」に ${st.options[sel]}点 入れます。よければ「決める」を押してください。`);
+      else if (gated()) hint('あなたの番です。「次へ」を押すと、サイコロが振れるようになります。');
       else if (!st.rolled) hint('カップ(か「ふる」ボタン)を押さえている間、サイコロがシャカシャカ振れます。はなすと転がります。はじく・端末を振ってもOKです。');
       else if (st.rollsLeft > 0) hint(st.tip ? (st.tip.hold.every(Boolean) ? 'このままで十分です。★の役を選びましょう。' : '光っているサイコロをキープして、ふり直すのがおすすめです。') : '残したいサイコロをタップすると上の枠に入ります。あとは振り直すか、表の黄色い欄をタップして役を決めます。');
       else hint(st.tip ? `おすすめは「${NAMES[st.tip.cat]}」です(★)。` : 'もう振れません。表の黄色い欄から、点を入れる役を選んでください。点が取れないときは、0点の欄に入れます。');
@@ -138,7 +143,9 @@
   }
 
   // ---- 操作: ボタン・カップ・はじく・端末を振る ----
-  const doRoll = () => { if (canAct() && st.rollsLeft > 0) act({ type: 'roll' }); };
+  // 自分の番がはじまったら、「次へ」を押すまでは振れない(うっかり振らないように)
+  const gated = () => canAct() && !st.rolled && !ready;
+  const doRoll = () => { if (canAct() && st.rollsLeft > 0 && !gated()) act({ type: 'roll' }); };
   const shake = { on: false, last: 0, start() {
     if (this.on) return; this.on = true;
     addEventListener('devicemotion', (e) => {
@@ -150,7 +157,7 @@
   if (typeof DeviceMotionEvent !== 'undefined' && !DeviceMotionEvent.requestPermission) shake.start();
   // カップを押さえている間はずっとシャカシャカ振れて(サイコロには触れない)、はなすと転がり出る
   const shakeStart = () => {
-    if (shaking || !canAct() || st.rollsLeft <= 0 || busy) return;
+    if (shaking || !canAct() || st.rollsLeft <= 0 || busy || gated()) return;
     shaking = true; sel = null; cupEl.classList.add('shaking'); off = { l: 0, t: 0, a: 0, amp: 0 }; lastPt = null;
     dice.forEach((d, i) => { if (st.rolled && st.held[i]) return; d.classList.add('incup'); d.disabled = true; });
     const tick = () => {
@@ -191,6 +198,7 @@
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   };
   holdBtn($('[data-roll]')); holdBtn(cupEl);
+  $('[data-next]').addEventListener('click', () => { ready = true; render(true); });
   $('[data-ok]').addEventListener('click', () => { if (sel) act({ type: 'score', cat: sel }); });
   $('[data-tip]').addEventListener('click', () => act({ type: 'hint' }));
   let sy = null; let sx = null; let moved = false;

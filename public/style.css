@@ -1003,7 +1003,7 @@ body:has(.mj-room) a.fab { display: none; }
 .die-btn:disabled { cursor: default; }
 .die-btn.incup { z-index: 2; transform: scale(.72); }
 .die-btn.tip .die { filter: drop-shadow(0 0 7px #ffd54a) drop-shadow(0 0 3px #ffd54a); }
-.die { width: 100%; height: 100%; transform: rotate(var(--z, 0deg)) rotateX(-30deg) rotateY(-30deg); transform-style: preserve-3d; perspective: 400px; }
+.die { width: 100%; height: 100%; transform: rotate(var(--z, 0deg)) rotateX(-12deg) rotateY(-12deg); transform-style: preserve-3d; perspective: 400px; }
 .cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; }
 .face { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 12%; background: linear-gradient(145deg, #fff, #e0e0e0); border-radius: 16%; border: 1px solid #bbb; backface-visibility: hidden; box-sizing: border-box; }
 .face i { display: block; place-self: center; width: 70%; aspect-ratio: 1; border-radius: 50%; }
@@ -1119,3 +1119,31 @@ body:has(.mawashi) a.fab { display: none; }
 .msg.mine .dm-media { margin-left: auto; }
 .dm-media .media { margin: 0; }
 .chat-form .previews { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ---- ヨット: 横向きの画面(左に点数表、右にトレイ) ---- */
+@media (orientation: landscape) and (max-height: 640px) {
+  body:has(.yacht) header, body:has(.yacht) .tabbar { display: none; }
+  body:has(.yacht) main, body:has(.yacht) .content { padding-top: 4px; padding-bottom: 4px; }
+  .yacht { max-width: none; padding: 4px 8px; gap: 4px; }
+  .yacht-head { gap: 6px; }
+  .yacht-head b { font-size: 13px; }
+  .yacht-main { grid-template-columns: minmax(230px, 34%) 1fr; gap: 10px; align-items: start; }
+  .yacht-sheet { order: -1; max-height: calc(100dvh - 44px); overflow-y: auto; }
+  body:has(.yacht) main { max-width: none; padding: 4px 8px; }
+  .yacht-sheet table { font-size: 10px; line-height: 1.1; }
+  .yacht-sheet th, .yacht-sheet td { padding: 1px 3px; }
+  .yacht-sheet th.who br { display: none; }
+  .yacht-sheet th.who { font-size: 9px; max-width: none; white-space: normal; overflow: visible; vertical-align: middle; height: auto; }
+  .yacht-sheet thead th { height: auto; padding: 2px 3px; }
+  .yacht-sheet .tn { font-size: 12px; }
+  .yacht-sheet tr.sum th, .yacht-sheet tr.sum td { font-size: 12px; }
+  .yacht-sheet tr.gap td { padding: 0; height: 3px; }
+  .yacht-sheet th small { display: none; }
+  .yacht-sheet td.pick button { min-height: 0; padding: 1px 0; font-size: 11px; }
+  .yacht-sheet .tn { font-size: 14px; }
+  .yacht-stage { width: min(100%, calc(100dvh - 100px)); }
+  .yacht-bar { gap: 6px; }
+  .yacht-bar button { padding: 6px 14px; }
+  .yacht-hint { font-size: 12px; min-height: 2.2em; }
+  .yacht > p { margin: 0; }
+}

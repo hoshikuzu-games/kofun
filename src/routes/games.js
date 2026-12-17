@@ -176,6 +176,7 @@ module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht, mawa
               <span class="y-left" data-left></span>
             </div>
             <div class="yacht-bar">
+              <button type="button" data-next hidden>次へ(自分の番をはじめる)</button>
               <button type="button" data-roll>カップをふる</button>
               <button type="button" data-ok hidden>この役に決める</button>
               <button type="button" class="secondary" data-tip>ヒント</button>
