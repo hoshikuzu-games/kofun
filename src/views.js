@@ -195,7 +195,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '' }) 
 <html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(title ? `${title} - ${SITE_NAME}` : SITE_NAME)}</title>
 <link rel="stylesheet" href="/style.css?v=${ASSET_VERSION}">

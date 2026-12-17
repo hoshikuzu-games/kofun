@@ -1,3 +1,5 @@
+// ピンチ・ダブルタップの拡大を止める (iPhone Safari は viewport の指定だけでは拡大できてしまう)
+['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault()));
 // ゲームなどのリアルタイム接続: アプリを閉じたり別タブに行ったりして戻ったとき、つなぎ直して最新の状態をもらう
 (() => {
   const Native = window.EventSource; if (!Native) return;
