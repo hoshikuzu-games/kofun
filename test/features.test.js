@@ -195,6 +195,10 @@ test('金のチェックマーク', async (t) => {
   assert.match((await admin('/u/alice')).text, /<h1>alice<svg class="verified kofun"/);
   assert.doesNotMatch((await admin('/u/alice')).text, /E2A700/);
   await admin(`/admin/users/${await id('alice')}/verify`, { method: 'POST', form: { kind: 'kofun' } });
+  await admin(`/admin/users/${await id('alice')}/verify`, { method: 'POST', form: { kind: 'blue' } });
+  assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 3);
+  assert.match((await admin('/u/alice')).text, /<h1>alice<svg class="verified blue"/);
+  await admin(`/admin/users/${await id('alice')}/verify`, { method: 'POST', form: { kind: 'blue' } });
   assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 0);
 });
 

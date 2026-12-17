@@ -58,12 +58,13 @@ function compactCount(n) {
   return n.toLocaleString('en-US');
 }
 // 金のチェックマーク (verified な人だけ)
-// users.verified: 0=なし 1=金のチェック 2=緑の古墳バッジ
+// users.verified: 0=なし 1=金のチェック 2=緑の古墳バッジ 3=青のチェック
 function check(user) {
   if (!user?.verified) return '';
   if (Number(user.verified) === 2) return `<svg class="verified kofun" viewBox="0 0 24 24" role="img" aria-label="古墳"><title>古墳</title><circle cx="12" cy="12" r="11" fill="#2f9e5e"/><path fill="#fff" d="M12 5.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2zM10 12l-3.2 6.6h10.4L14 12z"/></svg>`;
-  return `<svg class="verified" viewBox="0 0 24 24" role="img" aria-label="認証済み"><title>認証済み</title>
-    <path fill="#E2A700" d="M12 1.5l2.4 1.9 3-.3 1.1 2.8 2.8 1.1-.3 3 1.9 2.4-1.9 2.4.3 3-2.8 1.1-1.1 2.8-3-.3L12 22.5l-2.4-1.9-3 .3-1.1-2.8-2.8-1.1.3-3L1.1 12 3 9.6l-.3-3 2.8-1.1 1.1-2.8 3 .3z"/>
+  const blue = Number(user.verified) === 3;
+  return `<svg class="verified${blue ? ' blue' : ''}" viewBox="0 0 24 24" role="img" aria-label="認証済み"><title>認証済み</title>
+    <path fill="${blue ? '#1d9bf0' : '#E2A700'}" d="M12 1.5l2.4 1.9 3-.3 1.1 2.8 2.8 1.1-.3 3 1.9 2.4-1.9 2.4.3 3-2.8 1.1-1.1 2.8-3-.3L12 22.5l-2.4-1.9-3 .3-1.1-2.8-2.8-1.1.3-3L1.1 12 3 9.6l-.3-3 2.8-1.1 1.1-2.8 3 .3z"/>
     <path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7.5 12.3l3 3 6-6.3"/></svg>`;
 }
 
