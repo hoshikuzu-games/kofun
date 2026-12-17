@@ -1187,7 +1187,7 @@ body:has(.mawashi) a.fab { display: none; }
 @media (prefers-reduced-motion: reduce) { .mj.last { animation: none; } }
 
 /* ---- 麻雀(雀魂風): 卓を斜めから見るCSS 3D ---- */
-.mj3d { position: relative; width: 100%; container-type: inline-size; perspective: 1100px; perspective-origin: 50% 8%; height: 80cqw; }
+.mj3d { position: relative; width: 100%; container-type: inline-size; perspective: 1100px; perspective-origin: 50% 8%; aspect-ratio: 5 / 4; }
 .mj3d-board { position: absolute; left: 4cqw; right: 4cqw; bottom: 3cqw; aspect-ratio: 1; transform: rotateX(54deg); transform-origin: 50% 100%; transform-style: preserve-3d;
   background: radial-gradient(circle at 50% 50%, #3a5fa8 0%, #2c4a86 55%, #1f3868 100%); border-radius: 1.5cqw;
   box-shadow: 0 0 0 2.4cqw #7a5426, 0 0 0 3cqw #4b3114, 0 2.4cqw 0 3cqw #3b2711, 0 6cqw 6cqw 3cqw rgba(0,0,0,.45); }
@@ -1224,3 +1224,30 @@ body:has(.mawashi) a.fab { display: none; }
 .mj-hand { background: none; box-shadow: none; padding: 14px 0 0; margin-bottom: 8px; gap: 2px; }
 .mj-hand .mj { border-top: 7px solid #d8392d; box-shadow: 0 1px 0 #e9e0c0, 0 4px 6px rgba(0,0,0,.35); }
 .mj-hand .mj.sel { transform: translateY(-14px); box-shadow: 0 10px 8px rgba(0,0,0,.4), 0 0 0 3px #1c7ed6; }
+
+/* ---- 麻雀3D 仕上げ: 牌山・リーチ棒・捨て牌の落下・つや・横画面 ---- */
+.mj3d-river { top: 65.5%; }
+.mj3d-wall { position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%); display: flex; gap: .15cqw; transform-style: preserve-3d; }
+.mj3d-wall .wl { display: block; position: relative; width: 3.2cqw; height: 4.4cqw; background: #d8392d; border-radius: .4cqw; transform-style: preserve-3d; transform: translateZ(2.8cqw); }
+.mj3d-wall .wl::before, .mj3d-wall .wl::after { content: ''; position: absolute; inset: 0; border-radius: .4cqw; background: #c43025; transform: translateZ(-1.4cqw); }
+.mj3d-wall .wl::after { background: #2f8f5f; transform: translateZ(-2.8cqw); }
+.mj3d-stick { position: absolute; left: 50%; top: 62.4%; width: 15cqw; height: 1.3cqw; margin-left: -7.5cqw; background: #f4f1e6; border-radius: .6cqw; box-shadow: 0 .4cqw 0 #b9b39c; transform: translateZ(.6cqw); }
+.mj3d-stick::after { content: ''; position: absolute; left: 50%; top: 50%; width: .7cqw; height: .7cqw; margin: -.35cqw; border-radius: 50%; background: #d8392d; }
+.mj3d-board .mj { box-shadow: inset 0 0 0 .2cqw rgba(255,255,255,.7), inset -.6cqw -.8cqw 1.2cqw rgba(120,100,50,.18), inset .5cqw .5cqw .8cqw rgba(255,255,255,.55); }
+.mj3d-board .mj.drop { animation: mjdrop .55s cubic-bezier(.3,.9,.4,1) 1; }
+@keyframes mjdrop { from { translate: 0 -6cqw 16cqw; } 70% { translate: 0 0 -.4cqw; } to { translate: 0 0 0; } }
+.mj3d-board .mj.last { box-shadow: 0 0 2.2cqw 1cqw rgba(255,212,59,.85), inset 0 0 0 .2cqw rgba(255,255,255,.7); }
+.mj3d-board { background: radial-gradient(ellipse at 50% 38%, rgba(255,255,255,.14), transparent 55%), radial-gradient(circle at 50% 50%, #3a5fa8 0%, #2c4a86 55%, #1b3260 100%); }
+.mj-hand { perspective: 620px; }
+.mj-hand .mj { transform-origin: 50% 100%; transform: rotateX(-12deg); border-top-width: 9px; }
+.mj-hand .mj.sel { transform: translateY(-14px) rotateX(-12deg); }
+@media (orientation: landscape) and (max-height: 640px) {
+  body:has(.mj-room) header, body:has(.mj-room) .tabbar { display: none; }
+  body:has(.mj-room) main { max-width: none; padding: 4px 8px; }
+  .mj-room { max-width: none; display: grid; grid-template-columns: min(64vw, calc(108dvh)) 1fr; column-gap: 10px; align-items: start; padding-bottom: 8px; }
+  .mj-room > h1, .mj-room > [data-info] { display: none; }
+  .mj-room > [data-seats] { grid-column: 1; grid-row: 1 / span 5; }
+  .mj-room > :not([data-seats]) { grid-column: 2; }
+  .mj-hand { flex-wrap: wrap; }
+  .mj-hand .mj { flex: 0 0 calc((100% - 28px) / 8); max-width: none; }
+}

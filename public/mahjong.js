@@ -15,7 +15,7 @@
   const send = async (body) => { if (busy) return; busy = true; const r = await api('action', body); busy = false; if (!r.ok) msg(r.error || '操作できません。', true); };
 
   const tn = (t) => (t < 27 ? `${t % 9 + 1}${['萬', '筒', '索'][Math.floor(t / 9)]}` : HON[t - 27]);
-  const river = (rv, dir, isLast) => `<div class="mj-river ${dir}">${rv.map((x, i) => tile(x.t, `sm ${x.r ? 'rch' : ''} ${x.called ? 'called' : ''} ${isLast && i === rv.length - 1 && !x.called ? 'last' : ''}`)).join('')}</div>`;
+  const river = (rv, dir, isLast, drop) => `<div class="mj-river ${dir}">${rv.map((x, i) => tile(x.t, `sm ${x.r ? 'rch' : ''} ${x.called ? 'called' : ''} ${isLast && i === rv.length - 1 && !x.called ? `last${drop ? ' drop' : ''}` : ''}`)).join('')}</div>`;
   // 鳴いた面子(順子・刻子・槓子)。暗槓は両端を伏せる
   const meldHtml = (m) => {
     const ts = m.k === 's' ? [m.t, m.t + 1, m.t + 2] : Array(m.k === 'k' ? 4 : 3).fill(m.t);
@@ -29,10 +29,16 @@
   const backs = (n) => `<div class="mj-backs">${'<span class="mj sm back"></span>'.repeat(Math.min(n, 14))}</div>`;
   // 卓の盤面(雀魂風): 卓を斜めから見たCSS 3D。席ごとに「手前向きの絵」を回して置くので、河や副露は各自の向きになる
   const ROT = [0, -90, 180, 90];
+  let dropKey = '';
   const table = (base) => {
-    const sd = st.seats; const order = [base, (base + 1) % 4, (base + 2) % 4, (base + 3) % 4];
+    const sd = st.seats;
+    const key = sd && st.last != null ? `${st.round.name}:${st.round.honba}:${st.last}:${sd[st.last].river.length}` : ''; const drop = key !== dropKey; dropKey = key;
+    // 牌山: 残りの枚数ぶんの山(2段)を、席の順に並べる
+    const stacks = Math.ceil((st.wall || 0) / 2); const walls = [0, 1, 2, 3].map((i) => Math.min(17, Math.floor((stacks + 3 - i) / 4))); const order = [base, (base + 1) % 4, (base + 2) % 4, (base + 3) % 4];
     const seat = (s, i) => sd ? `<div class="mj3d-seat" style="--r:${ROT[i]}deg;--cz:${-ROT[i]}deg">
-        <div class="mj3d-river">${river(sd[s].river, 'h', st.last === s).replace('class="mj-river h"', 'class="mj-river"')}</div>
+        <div class="mj3d-wall">${'<span class="wl"></span>'.repeat(walls[i])}</div>
+        ${sd[s].riichi ? '<span class="mj3d-stick"></span>' : ''}
+        <div class="mj3d-river">${river(sd[s].river, 'h', st.last === s, drop).replace('class="mj-river h"', 'class="mj-river"')}</div>
         ${sd[s].melds.length ? `<div class="mj3d-melds">${sd[s].melds.map(meldHtml).join('')}</div>` : ''}
         ${i ? `<div class="mj3d-st">${'<span class="st"></span>'.repeat(Math.min(sd[s].count, 14))}</div>` : ''}
         <span class="mj3d-wind ${st.turn === s && st.phase === 'act' ? 'on' : ''}">${WIND[sd[s].wind]}</span>
