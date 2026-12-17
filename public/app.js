@@ -1161,17 +1161,24 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   });
 })();
 
-// 隠し要素: ロゴを10回つづけてタップすると、Helsinki スキンが解放される
+// 隠し要素: ロゴを10回つづけてタップすると、ロゴがくるりと回って Helsinki スキンに変わる (もう一度やると元に戻る)
 (() => {
   let taps = 0; let last = 0; let busy = false;
+  const HEL = '<svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 3.2c-2 0-3.3 1.5-3.3 3.3v1.3h6.6V6.5c0-1.8-1.3-3.3-3.3-3.3zM11.4 1.4h1.2V3h-1.2zM4.6 8.6a1.4 1.4 0 0 1 2.8 0v.6H4.6zM16.6 8.6a1.4 1.4 0 0 1 2.8 0v.6h-2.8zM3.4 10h17.2v1H3.4zM4.6 11.6h14.8V19H4.6zM2.6 19.6h18.8v1.6H2.6z"/></svg>Helsinki';
   document.addEventListener('click', async (e) => {
     const logo = e.target.closest('.logo'); if (!logo) return;
     const now = Date.now(); taps = now - last < 900 ? taps + 1 : 1; last = now;
-    if (taps > 1) e.preventDefault(); // 2回目からは移動しない (最初の1回だけ「ホーム」へ)
+    if (taps > 1 || location.pathname === '/') e.preventDefault(); // 2回目からは移動しない (最初の1回だけ「ホーム」へ)
     if (taps < 10 || busy) return;
     taps = 0; busy = true;
     const j = await fetch('/settings/helsinki/unlock', { method: 'POST', credentials: 'same-origin' }).then((r) => r.json()).catch(() => null);
-    busy = false;
-    if (j && j.ok) { alert(j.fresh ? 'Helsinki を解放しました。設定の「スキン」から切り替えられます。' : 'Helsinki は解放済みです。設定の「スキン」から切り替えられます。'); }
+    if (!j || !j.ok) { busy = false; return; }
+    const root = document.documentElement; const toHel = j.skin === 'helsinki';
+    const cur = () => document.querySelector('.logo') || logo; // ページが差し替わっていても、いまのロゴを使う
+    root.classList.add('skin-fade'); cur().classList.add('spin');
+    setTimeout(() => { // 半分回ったところで、ロゴと色を入れ替える
+      if (toHel) { root.dataset.skin = 'helsinki'; cur().innerHTML = HEL; } else { delete root.dataset.skin; cur().textContent = 'kofun'; }
+    }, 380);
+    setTimeout(() => location.reload(), 1300); // 文言も入れ替わった画面にする
   });
 })();

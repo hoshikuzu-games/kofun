@@ -1294,3 +1294,9 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
   :root[data-skin="helsinki"]:not([data-theme="light"]) { --bg: #0f1722; --card: #162030; --text: #e6edf6; --muted: #93a4ba; --line: #24344a; --accent: #6ea8ff; --accent-ink: #0f1722; }
 }
 :root[data-skin="helsinki"] .rx-chip.on { background: #e3eefc; border-color: #2a6bd1; color: #123f86; }
+
+/* ロゴをくるりと回して、スキンを入れ替える */
+.logo { display: inline-block; }
+.logo.spin { animation: logo-spin .9s cubic-bezier(.45,.05,.3,1); transform-origin: 50% 50%; }
+@keyframes logo-spin { from { transform: perspective(500px) rotateY(0) scale(1); } 50% { transform: perspective(500px) rotateY(180deg) scale(1.35); } to { transform: perspective(500px) rotateY(360deg) scale(1); } }
+html.skin-fade, html.skin-fade body, html.skin-fade .card, html.skin-fade header, html.skin-fade .tabbar, html.skin-fade .fab { transition: background-color .7s ease, color .7s ease, border-color .7s ease; }

@@ -429,10 +429,12 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     res.redirect('/settings');
   });
 
-  // 隠し要素: ロゴを10回タップすると Helsinki スキンが解放される (解放だけ。切り替えは設定から)
+  // 隠し要素: ロゴを10回タップすると、くるりと回って Helsinki スキンになる (設定からも切り替えられる)
   app.post('/settings/helsinki/unlock', async (req, res) => {
-    const fresh = (await db.run('UPDATE users SET helsinki = 1 WHERE id = ? AND helsinki = 0', [req.me.id])).changes > 0;
-    res.set('Cache-Control', 'no-store').json({ ok: true, fresh });
+    // はじめて → そのまま Helsinki になる。解放済みなら、もう一度10回タップするたびに kofun ⇄ Helsinki を切り替える
+    const cur = Number(req.me.helsinki); const next = cur === 2 ? 1 : 2;
+    await db.run('UPDATE users SET helsinki = ? WHERE id = ?', [next, req.me.id]);
+    res.set('Cache-Control', 'no-store').json({ ok: true, fresh: cur === 0, skin: next === 2 ? 'helsinki' : 'kofun' });
   });
   app.post('/settings/skin', async (req, res) => {
     if (!req.me.helsinki) return res.redirect('/settings');

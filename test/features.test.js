@@ -2199,20 +2199,20 @@ test('DM: 画像を送れる。送った2人だけが見られる', async (t) =>
   await post(alice, 'bob', [['body', 'x'], ['images', 'data:image/png;base64,AAAA']]); assert.equal((await db.all('SELECT id FROM messages')).length, 2);
 });
 
-test('隠しスキン Helsinki: 解放するまで切り替えられない・解放後は設定で切り替えでき、ロゴと色が変わる', async (t) => {
+test('隠しスキン Helsinki: 10回タップで切り替わる・設定からも切り替えられる', async (t) => {
   const { db, alice } = await world(t);
   assert.doesNotMatch((await alice('/settings')).text, /action="\/settings\/skin"/);
   await alice('/settings/skin', { method: 'POST', form: { skin: 'helsinki' } }); // 未解放では効かない
   assert.equal((await db.get("SELECT helsinki FROM users WHERE username = 'alice'")).helsinki, 0);
   assert.match((await alice('/')).text, /class="logo" href="\/">kofun</);
-  const j = JSON.parse((await alice('/settings/helsinki/unlock', { method: 'POST' })).text);
-  assert.deepEqual([j.ok, j.fresh], [true, true]);
-  assert.equal(JSON.parse((await alice('/settings/helsinki/unlock', { method: 'POST' })).text).fresh, false);
+  const j = JSON.parse((await alice('/settings/helsinki/unlock', { method: 'POST' })).text); // 10回タップ: はじめては、そのまま Helsinki になる
+  assert.deepEqual([j.ok, j.fresh, j.skin], [true, true, 'helsinki']);
   assert.match((await alice('/settings')).text, /action="\/settings\/skin"/);
-  assert.doesNotMatch((await alice('/')).text, /data-skin/); // 解放しただけでは変わらない
-  await alice('/settings/skin', { method: 'POST', form: { skin: 'helsinki' } });
-  const page = (await alice('/')).text;
+  let page = (await alice('/')).text;
   assert.match(page, /data-skin="helsinki"/); assert.match(page, /logo-mark[^]*Helsinki<\/a>/); assert.match(page, /<title>[^<]*Helsinki/); assert.doesNotMatch(page, /<title>[^<]*kofun/);
+  assert.equal(JSON.parse((await alice('/settings/helsinki/unlock', { method: 'POST' })).text).skin, 'kofun'); // もう一度で元に戻る
+  assert.doesNotMatch((await alice('/')).text, /data-skin/);
+  await alice('/settings/skin', { method: 'POST', form: { skin: 'helsinki' } }); // 設定からも切り替えられる
   // 画面の言葉は言い換えるが、人が書いた投稿は書き換えない
   await alice('/posts', { method: 'POST', form: { body: 'はにわと古墳とkofun' } });
   const home = (await alice('/')).text;
