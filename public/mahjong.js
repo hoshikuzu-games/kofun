@@ -1,0 +1,107 @@
+// 麻雀: 手牌をタップして切る。局面はサーバーから流れてくる。
+(() => {
+  const root = document.querySelector('[data-mj]'); if (!root) return;
+  const RID = root.dataset.mj; const $ = (s) => root.querySelector(s);
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const MAN = '一二三四五六七八九'; const HON = ['東', '南', '西', '北', '白', '發', '中']; const WIND = ['東', '南', '西', '北'];
+  let st = null; let sel = null; let riichiMode = false; let busy = false;
+
+  const tile = (t, cls = '', extra = '') => {
+    if (t < 27) { const su = Math.floor(t / 9); const n = t % 9; return `<span class="mj s${su} ${cls}" ${extra}><i>${su === 0 ? MAN[n] : n + 1}</i><b>${['萬', '筒', '索'][su]}</b></span>`; }
+    return `<span class="mj h h${t - 27} ${cls}" ${extra}><i>${HON[t - 27]}</i></span>`;
+  };
+  const api = (path, body) => fetch(`/games/mahjong/${RID}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json()).catch(() => ({ ok: false, error: '通信に失敗しました。' }));
+  const msg = (t, bad) => { const m = $('[data-msg]'); m.textContent = t || ''; m.classList.toggle('bad', !!bad); };
+  const send = async (body) => { if (busy) return; busy = true; const r = await api('action', body); busy = false; if (!r.ok) msg(r.error || '操作できません。', true); };
+
+  const river = (rv, big) => `<div class="mj-river ${big ? 'big' : ''}">${rv.map((x) => tile(x.t, `${big ? '' : 'sm'} ${x.r ? 'rch' : ''}`)).join('')}</div>`;
+  const seatBox = (s) => {
+    const p = st.players[s]; const sd = st.seats && st.seats[s];
+    const who = `<div class="mj-who ${st.turn === s && st.phase === 'act' ? 'turn' : ''}"><b>${esc(p ? p.name : '空席')}</b>${sd ? `<span class="hint">${WIND[sd.wind]}${st.round.dealer === s ? ' ・ 親' : ''}</span>` : ''}${sd && sd.riichi ? '<span class="mj-rch">リーチ</span>' : ''}<span class="sg-clock">${st.points ? st.points[s] : 25000}</span></div>`;
+    return `<div class="mj-seat">${who}${sd ? river(sd.river) : ''}</div>`;
+  };
+
+  function renderWait() {
+    const el = $('[data-info]'); el.innerHTML = '';
+    $('[data-seats]').innerHTML = '';
+    $('[data-me]').innerHTML = `<div class="mj-lobby">${[0, 1, 2, 3].map((s) => `<div class="mj-who"><b>${st.players[s] ? esc(st.players[s].name) : '空席(CPUが入ります)'}</b></div>`).join('')}</div>`;
+    msg(st.you >= 0 ? '参加者を待っています。開始すると、空いた席はCPUになります。' : '参加すると、席に着きます。');
+    let c = '';
+    if (st.you < 0) c = '<button type="button" data-act="join">参加する</button>';
+    else if (st.host) c = '<button type="button" data-act="start">開始する</button> <button type="button" class="secondary" data-act="cancel">部屋をやめる</button>';
+    else c = '<button type="button" class="secondary" data-act="leave">席を立つ</button>';
+    $('[data-controls]').innerHTML = c; $('[data-result]').hidden = true;
+  }
+  function render() {
+    if (st.status === 'wait') return renderWait();
+    const me = st.you; const base = me >= 0 ? me : 0;
+    $('[data-info]').innerHTML = `<b>${st.round.name}</b> ${st.round.honba ? `${st.round.honba}本場 ` : ''}<span class="hint">残り${st.wall ?? 0}枚 ・ 供託${st.round.sticks}本</span> <span class="mj-dora">ドラ表示 ${(st.dora || []).map((t) => tile(t, 'sm')).join('')}</span>`;
+    const order = [(base + 2) % 4, (base + 3) % 4, (base + 1) % 4];
+    $('[data-seats]').innerHTML = order.map(seatBox).join('');
+    const sd = st.seats && st.seats[base]; let h = '';
+    h += seatBox(base);
+    if (me >= 0 && st.hand) {
+      const mine = st.turn === me && st.phase === 'act';
+      const ok = (t) => !riichiMode || (st.riichiOpts || []).includes(t);
+      const clickable = mine && !st.locked;
+      const tl = (t, extra) => tile(t, `${clickable && !ok(t) ? 'dim' : ''} ${sel === t ? 'sel' : ''} ${extra || ''}`, clickable ? `data-t="${t}"` : '');
+      h += `<div class="mj-hand">${st.hand.map((t) => tl(t)).join('')}${st.drawn != null ? `<span class="mj-gap"></span>${tl(st.drawn, 'drawn')}` : ''}</div>`;
+    }
+    $('[data-me]').innerHTML = h;
+    // メッセージと操作
+    let m = ''; let c = '';
+    if (st.phase === 'act') {
+      if (me >= 0 && st.turn === me) {
+        if (st.locked) m = 'リーチ中です。自動で進みます。';
+        else { m = riichiMode ? 'リーチ: 切る牌を選んでください。' : 'あなたの番です。切る牌をタップしてください。'; }
+        if (st.canTsumo) c += '<button type="button" data-act="tsumo">ツモ</button> ';
+        if (!st.locked && (st.riichiOpts || []).length) c += `<button type="button" class="${riichiMode ? '' : 'secondary'}" data-act="riichi">${riichiMode ? 'リーチをやめる' : 'リーチ'}</button>`;
+      } else m = `${esc(st.players[st.turn]?.name || '')}の番です。`;
+    } else if (st.phase === 'ron') {
+      if (st.canRon) { m = 'ロンできます。'; c = '<button type="button" data-act="ron">ロン</button> <button type="button" class="secondary" data-act="pass">見送る</button>'; } else m = 'ロンの判断を待っています。';
+    } else if (st.phase === 'end') m = '';
+    else if (st.phase === 'over' || st.status === 'done') m = '対局が終わりました。';
+    if (me >= 0 && st.status === 'play') c += ' <button type="button" class="secondary" data-act="leave">席を立つ(CPUに交代)</button>';
+    msg(m); $('[data-controls]').innerHTML = c;
+    // 結果
+    const R = $('[data-result]');
+    if (st.status === 'done') {
+      R.hidden = false;
+      R.innerHTML = `<h2>最終結果</h2>${st.ranking.map((s, i) => `<div class="mj-rank"><b>${i + 1}位</b> ${esc(st.players[s].name)} <span class="sg-clock">${st.points[s]}</span></div>`).join('')}<p><a class="button" href="/games/mahjong">麻雀の一覧へ</a></p>`;
+    } else if (st.result) {
+      const r = st.result; R.hidden = false;
+      let h2 = '';
+      if (r.type === 'draw') h2 = `<h2>流局</h2><p class="hint">聴牌: ${r.tenpai.length ? r.tenpai.map((s) => esc(st.players[s].name)).join('、') : 'なし'}</p>`;
+      else h2 = `<h2>${esc(st.players[r.winner].name)} の${r.type === 'tsumo' ? 'ツモ' : 'ロン'}</h2><div>あがり牌 ${tile(r.winTile, 'sm')}</div><ul class="mj-yaku">${r.yaku.map((y) => `<li>${esc(y[0])}<span>${y[1] >= 13 ? '役満' : `${y[1]}翻`}</span></li>`).join('')}</ul><p><b>${r.yakuman ? '役満' : `${r.han}翻 ${r.fu}符`}</b></p>`;
+      h2 += `<div class="mj-deltas">${r.deltas.map((d, s) => `<span>${esc(st.players[s].name)} <b class="${d > 0 ? 'plus' : d < 0 ? 'minus' : ''}">${d > 0 ? '+' : ''}${d}</b></span>`).join('')}</div>`;
+      h2 += r.hands.map((hd, s) => `<div class="mj-rev"><span class="hint">${esc(st.players[s].name)}</span><div>${hd.map((t) => tile(t, 'sm')).join('')}</div></div>`).join('');
+      const waiting = me >= 0 && !st.ready.includes(me);
+      h2 += waiting ? '<p><button type="button" data-act="next">次の局へ</button></p>' : '<p class="hint">次の局を待っています…</p>';
+      R.innerHTML = h2;
+    } else R.hidden = true;
+  }
+
+  root.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-act]');
+    if (a) {
+      const k = a.dataset.act;
+      if (k === 'join') { const r = await api('join'); if (!r.ok) msg(r.error, true); return; }
+      if (k === 'riichi') { riichiMode = !riichiMode; sel = null; render(); return; }
+      if (k === 'cancel' && !confirm('部屋をやめますか?')) return;
+      if (k === 'leave' && st.status === 'play' && !confirm('席を立つと、CPUが代わりに打ちます。よいですか?')) return;
+      await send({ type: k }); return;
+    }
+    const t = e.target.closest('[data-t]'); if (!t || !st) return;
+    const tt = Number(t.dataset.t);
+    if (riichiMode && !(st.riichiOpts || []).includes(tt)) return;
+    if (sel === tt) { sel = null; const rm = riichiMode; riichiMode = false; await send({ type: 'discard', tile: tt, riichi: rm }); return; }
+    sel = tt; render();
+  });
+  const es = new EventSource(`/games/mahjong/${RID}/events`);
+  es.addEventListener('state', (e) => {
+    const prev = st; st = JSON.parse(e.data);
+    if (!prev || prev.turn !== st.turn || prev.phase !== st.phase) { sel = null; if (st.phase !== 'act') riichiMode = false; }
+    render();
+  });
+  es.addEventListener('gone', () => { es.close(); root.innerHTML = '<p class="empty">この部屋は取り消されました。</p><p><a href="/games/mahjong">麻雀の一覧へ</a></p>'; });
+})();

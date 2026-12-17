@@ -6,6 +6,7 @@ const { createSpaces } = require('./spaces');
 const { createDrawing } = require('./drawing');
 const { createShogi } = require('./shogigames');
 const { createGameRooms } = require('./gamerooms');
+const { createMahjong } = require('./mahjongrooms');
 
 // ユーザー名 (ID): どの言語の文字・数字・_ が使える (1〜20文字)
 const USERNAME_RE = /^[\p{L}\p{M}\p{N}_]{1,20}$/u;
@@ -38,7 +39,7 @@ function safeBack(req, fallback) {
 // プッシュ通知を使わないとき (テストなど) の代わり
 const NO_PUSH = { publicKey: null, toUsers() {}, flush: async () => {} };
 
-function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces(), drawing = createDrawing(), shogi = createShogi(), games = createGameRooms() } = {}) {
+function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces(), drawing = createDrawing(), shogi = createShogi(), games = createGameRooms(), mahjong = createMahjong() } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
@@ -141,7 +142,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // 通る他の人まで巻き込んでしまうので、パスワードを間違え続けたアカウントだけを一時的に止める
   const failures = new Map();
   const ctx = {
-    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces, drawing, shogi, games,
+    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces, drawing, shogi, games, mahjong,
     flash: (res, type, text) =>
       res.cookie('kofun_flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 60_000 }),
     render: (req, res, title, body, status = 200) =>
@@ -226,6 +227,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   app.locals.drawing = drawing;
   app.locals.shogi = shogi;
   app.locals.games = games;
+  app.locals.mahjong = mahjong;
   app.locals.forgetSessions = forgetSessions;
   return app;
 }

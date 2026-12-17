@@ -1,5 +1,5 @@
 // ゲーム: いろいろなボードゲームを、メンバーやCPUと遊ぶ
-module.exports = (app, { v, flash, render, games }) => {
+module.exports = (app, { v, flash, render, games, mahjong }) => {
   const SIDE = { first: '先手', second: '後手', random: 'おまかせ' };
   const label = (r) => ({ wait: '募集中', play: '対局中', done: '終局' }[r.status]);
   const card = (r) => {
@@ -80,6 +80,67 @@ module.exports = (app, { v, flash, render, games }) => {
       </section>
       <script src="/puyo.js?v=${v.ASSET_VERSION}" defer></script>`);
   });
+
+  // ---- 麻雀 ----
+  const mjCard = (r) => `<a class="space-item" href="/games/mahjong/${r.id}"><span class="live shogi-badge">${{ wait: '募集中', play: '対局中', done: '終局' }[r.status]}</span>
+    <span class="grow"><b>${v.esc(r.title)}</b><br><span class="hint">${r.players.filter((p) => p && !p.cpu).map((p) => v.esc(p.name)).join('、')}</span></span></a>`;
+  app.get('/games/mahjong', (req, res) => {
+    const all = mahjong.list(); const mine = mahjong.mineActive(req.me.id);
+    const open = all.filter((r) => r.status === 'wait' && !r.players.some((p) => p?.id === req.me.id));
+    const playing = all.filter((r) => r.status === 'play');
+    render(req, res, '麻雀', `
+      <section class="card narrow">
+        <h1>麻雀</h1>
+        <p class="hint">4人打ちの東風戦(4局)です。空いた席はCPUが入るので、ひとりでも遊べます。リーチ・ツモ・ロンができます。鳴き(ポン・チー・カン)と赤ドラ、裏ドラはありません。</p>
+        ${mine ? `<p><a class="button" href="/games/mahjong/${mine.id}">対局に戻る</a></p>` : `
+        <form method="post" action="/games/mahjong" class="stack">
+          <label>部屋の名前<input name="title" maxlength="30" placeholder="空なら「麻雀」になります"></label>
+          <button>部屋をつくる</button>
+        </form>`}
+        <p><a href="/games">ゲームの一覧へ</a></p>
+      </section>
+      <section class="card narrow"><h1>募集中</h1>${open.length ? open.map(mjCard).join('') : '<p class="empty">募集中の部屋はありません。</p>'}</section>
+      <section class="card narrow"><h1>対局中</h1>${playing.length ? playing.map(mjCard).join('') : '<p class="empty">いま打っている部屋はありません。</p>'}</section>`);
+  });
+  app.post('/games/mahjong', (req, res) => {
+    const mine = mahjong.mineActive(req.me.id);
+    if (mine) return res.redirect(`/games/mahjong/${mine.id}`);
+    const r = mahjong.create(req.me, String(req.body.title || '').trim().slice(0, 30) || '麻雀');
+    if (!r) { flash(res, 'error', 'いまは部屋がいっぱいです。あとでもう一度試してください。'); return res.redirect('/games/mahjong'); }
+    res.redirect(`/games/mahjong/${r.id}`);
+  });
+  app.get('/games/mahjong/:id', (req, res) => {
+    const r = mahjong.get(req.params.id);
+    if (!r) return render(req, res, '麻雀', '<section class="card narrow"><p class="empty">この対局は終了しました。</p><p><a href="/games/mahjong">麻雀の一覧へ</a></p></section>', 404);
+    render(req, res, r.title, `
+      <section class="mj-room" data-mj="${v.esc(r.id)}">
+        <h1>${v.esc(r.title)}</h1>
+        <div data-info class="mj-info"></div>
+        <div data-seats class="mj-seats"></div>
+        <div data-me class="mj-me"></div>
+        <p class="sg-msg" data-msg></p>
+        <div class="draw-row" data-controls></div>
+        <div data-result class="mj-result" hidden></div>
+      </section>
+      <script src="/mahjong.js?v=${v.ASSET_VERSION}" defer></script>`);
+  });
+  app.get('/games/mahjong/:id/events', (req, res) => {
+    const r = mahjong.get(req.params.id);
+    if (!r) return res.status(404).end();
+    req.socket.setTimeout(0);
+    res.set({ 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.flushHeaders();
+    mahjong.connect(r, req.me, res);
+    const beat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* 切れた接続 */ } }, 15_000);
+    res.on('close', () => clearInterval(beat));
+  });
+  const mact = (fn) => (req, res) => {
+    const r = mahjong.get(req.params.id);
+    if (!r) return res.status(404).json({ ok: false, error: 'この対局は終了しました。' });
+    const error = fn(r, req); res.status(error ? 400 : 200).json({ ok: !error, error });
+  };
+  app.post('/games/mahjong/:id/join', mact((r, req) => mahjong.join(r, req.me)));
+  app.post('/games/mahjong/:id/action', mact((r, req) => mahjong.act(r, req.me.id, req.body || {})));
 
   app.get('/games/r/:id', (req, res) => {
     const r = games.get(req.params.id);

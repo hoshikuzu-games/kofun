@@ -1808,3 +1808,39 @@ test('ゲーム: ハサミ将棋・囲碁・ミルズ・ダイヤモンドゲー
   const dm = GAMES.diamond; s = dm.init(); assert.ok(dm.moves(s).length > 10);
   assert.equal(s.board.flat().filter((c) => c === 1).length, 10);
 });
+
+test('麻雀: 役・点数・シャンテン・東風戦が最後まで進む', async (t) => {
+  const m = require('../src/mahjongcore');
+  const T = (s) => { const out = []; let nums = []; for (const ch of s) { if ('mps'.includes(ch)) { const b = { m: 0, p: 9, s: 18 }[ch]; for (const n of nums) out.push(b + n - 1); nums = []; } else if ('東南西北白發中'.includes(ch)) out.push(27 + '東南西北白發中'.indexOf(ch)); else nums.push(+ch); } return out; };
+  const c = (s) => m.toCounts(T(s));
+  let r = m.evaluate(c('23m456p789s234s55m'), 0, { tsumo: true, riichi: true, seat: 27, round: 27, dora: [] });
+  assert.deepEqual([r.han, r.fu, r.basic], [3, 20, 640]); // リーチ・ツモ・平和
+  r = m.evaluate(c('234m34p456s678m55p'), 13, { tsumo: false, riichi: false, seat: 28, round: 27, dora: [] });
+  assert.deepEqual([r.han, r.fu], [2, 30]); // タンヤオ・平和のロン
+  assert.deepEqual(m.settle({ winner: 1, loser: 2, tsumo: false, dealer: 0, basic: r.basic, honba: 0, sticks: 1 }), [0, 3000, -2000, 0]);
+  assert.equal(m.evaluate(c('19m19p19s東南西北白發中'), 33, {}).yakuman, 1); // 国士無双
+  assert.equal(m.evaluate(c('23m456p789s222s99m'), 0, { tsumo: false, riichi: false, seat: 28, round: 27, dora: [] }), null); // 役なし(ロン・門前でも役がない)
+  assert.equal(m.shanten(c('1133m2255p6688s東')), 0);
+  assert.equal(m.waits(c('1112345678999m')).length, 9);
+  // CPUと人間(自動で打つ)で、最後まで進む。持ち点の合計は変わらない
+  const { createMahjong } = require('../src/mahjongrooms');
+  const mj = createMahjong({ delay: () => 0, humanTimeout: 1, ronTimeout: 1, nextTimeout: 1 });
+  const room = mj.create({ id: 1, username: 'a' }, 'x'); mj.connect(room, { id: 1 }, { write() {}, on() {} });
+  assert.equal(mj.act(room, 1, { type: 'start' }), null);
+  const t0 = Date.now();
+  while (room.status !== 'done' && Date.now() - t0 < 60000) { await new Promise((ok) => setTimeout(ok, 20)); JSON.stringify(mj.view(room, 1)); }
+  assert.equal(room.status, 'done');
+  assert.equal(room.g.points.reduce((a, b) => a + b, 0) + room.g.sticks * 1000, 100000);
+});
+
+test('ぷよ落とし: 連鎖・おじゃま・CPU対戦が動く', () => {
+  const P = require('../public/puyo.js');
+  const b = P.newBoard(); for (let y = 9; y < 13; y++) b[y][0] = 1;
+  const r = P.popOnce(b, 0); assert.equal(r.n, 4); assert.equal(b[12][0], 0);
+  const b2 = P.newBoard(); b2[12][0] = 1; b2[12][1] = 1; b2[12][2] = 1; b2[11][3] = 1; b2[12][3] = 2; b2[11][0] = 5; // 隣のおじゃまも消える
+  b2[12][3] = 1; P.gravity(b2); assert.equal(P.resolveAll(b2).chain, 1); assert.equal(b2[11][0], 0);
+  const a = new P.Game(5); const c = new P.Game(5); const ca = new P.Cpu(a, 2); const cc = new P.Cpu(c, 1);
+  a.onSend = (n) => { c.incoming += n; }; c.onSend = (n) => { a.incoming += n; };
+  for (let i = 0; i < 30000 && a.state !== 'over' && c.state !== 'over'; i++) { a.update(16, ca.update(16)); c.update(16, cc.update(16)); }
+  assert.ok(a.placed > 5 && c.placed > 5);
+});
