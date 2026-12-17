@@ -21,12 +21,12 @@ const RULES = [
   ['POST', /^\/posts\/\d+\/(edit|vote)$/, 20, 60, '操作'],
   ['POST', /^\/messages\/[^/]+$/, 30, 60, 'メッセージ'],
   ['POST', /^\/u\/[^/]+\/(follow|block|mute|alerts)$/, 30, 60, 'フォロー・ブロックなど'],
-  ['POST', /^\/(shogi|games|games\/mahjong|games\/puyo\/rooms|draw|spaces|channels)$/, 8, 600, '部屋づくり'],
+  ['POST', /^\/(shogi|games|games\/mahjong|games\/yacht|games\/puyo\/rooms|draw|spaces|channels)$/, 8, 600, '部屋づくり'],
   ['POST', /^\/report$/, 10, 3600, '通報'],
   ['POST', /^\/settings\/(username|profile|password)$/, 10, 600, '設定の変更'],
 ];
 // 高い頻度で届くのが普通なので、全体の上限には数えないもの
-const EXEMPT = /^\/(spaces\/[^/]+\/(signal|action)|draw\/[^/]+\/(stroke|action)|media\/video|push|channels\/[^/]+\/(messages|read)|shogi\/[^/]+\/(move|action)|games\/(r|mahjong|puyo\/r)\/[^/]+\/(move|action|msg)|session-check)/;
+const EXEMPT = /^\/(spaces\/[^/]+\/(signal|action)|draw\/[^/]+\/(stroke|action)|media\/video|push|channels\/[^/]+\/(messages|read)|shogi\/[^/]+\/(move|action)|games\/(r|mahjong|puyo\/r|yacht\/r)\/[^/]+\/(move|action|msg)|session-check)/;
 
 function middleware(limiter, onBlock) {
   return (req, res, next) => {

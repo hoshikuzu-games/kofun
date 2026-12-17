@@ -980,3 +980,42 @@ body:has(.mj-room) a.fab { display: none; }
 .mj-compass .c0 { top: 0; left: 24px; } .mj-compass .c1 { top: 24px; left: 0; } .mj-compass .c2 { top: 24px; right: 0; } .mj-compass .c3 { bottom: 0; left: 24px; }
 .mj-result[hidden], .mj-room [hidden] { display: none !important; }
 .puyo-count { position: absolute; left: 0; right: 0; top: 30%; text-align: center; font-size: 96px; font-weight: 800; color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.7); pointer-events: none; z-index: 4; }
+
+/* ---- ヨット(CSS 3Dのサイコロ) ---- */
+.yacht { display: grid; gap: 10px; padding: 8px 4px 24px; max-width: 560px; margin: 0 auto; }
+.yacht-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.yacht [hidden] { display: none !important; }
+.yacht-stage { display: flex; justify-content: space-between; gap: 6px; padding: 30px 8px 24px; border-radius: 16px; background: radial-gradient(ellipse at 50% 30%, #2f6d49, #1b4a31); perspective: 700px; }
+.die-btn { background: none; border: 0; padding: 0; width: 17%; aspect-ratio: 1; position: relative; cursor: pointer; transition: transform .2s; color: inherit; }
+.die-btn:disabled { cursor: default; opacity: 1; }
+.die-btn.held { transform: translateY(-12px); }
+.die-btn .die-tag { position: absolute; left: 0; right: 0; bottom: -18px; font-size: 10px; text-align: center; color: #fff; opacity: 0; transition: opacity .2s; }
+.die-btn.held .die-tag { opacity: .95; }
+.die-btn.idle { opacity: .55; }
+.die { width: 100%; height: 100%; transform: rotateX(-22deg) rotateY(-30deg); transform-style: preserve-3d; }
+.cube { --s: 1; width: 100%; height: 100%; position: relative; transform-style: preserve-3d; }
+.face { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 12%; background: linear-gradient(145deg, #fff, #dcdcdc); border-radius: 16%; border: 1px solid #bbb; backface-visibility: hidden; box-sizing: border-box; }
+.face i { display: block; place-self: center; width: 70%; aspect-ratio: 1; border-radius: 50%; }
+.face i.p { background: radial-gradient(circle at 35% 35%, #555, #111); }
+.face.f1 i.p { background: radial-gradient(circle at 35% 35%, #e0566a, #a3162b); }
+.cube .f1 { transform: translateZ(var(--h, 8.5vw)); }
+.cube .f6 { transform: rotateY(180deg) translateZ(var(--h, 8.5vw)); }
+.cube .f2 { transform: rotateX(90deg) translateZ(var(--h, 8.5vw)); }
+.cube .f5 { transform: rotateX(-90deg) translateZ(var(--h, 8.5vw)); }
+.cube .f3 { transform: rotateY(90deg) translateZ(var(--h, 8.5vw)); }
+.cube .f4 { transform: rotateY(-90deg) translateZ(var(--h, 8.5vw)); }
+.yacht-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.yacht .hint.bad, .yacht-bar .bad { color: #d33; }
+.yacht-sheet table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.yacht-sheet th, .yacht-sheet td { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: center; }
+.yacht-sheet th:first-child { text-align: left; font-weight: 600; }
+.yacht-sheet th small { display: block; font-weight: 400; font-size: 10px; opacity: .65; }
+.yacht-sheet th.turn { background: rgba(80, 160, 110, .22); }
+.yacht-sheet th.me::after { content: '(あなた)'; font-size: 10px; font-weight: 400; }
+.yacht-sheet td.done { font-weight: 700; }
+.yacht-sheet td.pick button { width: 100%; min-width: 44px; padding: 4px; background: rgba(80, 160, 110, .18); border: 1px dashed #4a9; color: inherit; border-radius: 8px; }
+.yacht-sheet tr.sum td, .yacht-sheet tr.sum th { font-weight: 800; font-size: 16px; }
+.yacht-result { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; text-align: center; }
+.yacht-result h2 { margin: 0 0 4px; }
+body:has(.yacht) a.fab { display: none; }
+@media (prefers-reduced-motion: reduce) { .die-btn, .die-btn .die-tag { transition: none; } }

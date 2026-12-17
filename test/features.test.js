@@ -1907,3 +1907,43 @@ test('ぷよ落とし: ページと部屋づくり', async (t) => {
   const j = await bob(`/games/puyo/r/${id}/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: '{}' }); assert.equal(j.status, 200);
   assert.equal((await alice('/games/puyo/r/nope')).status, 404);
 });
+
+test('ヨット: 点数と部屋の流れ', async () => {
+  const { createYacht, score } = require('../src/yachtrooms');
+  assert.equal(score('full', [2, 2, 3, 3, 3]), 13); assert.equal(score('full', [3, 3, 3, 3, 3]), 0);
+  assert.equal(score('sstr', [1, 2, 3, 4, 6]), 15); assert.equal(score('bstr', [2, 3, 4, 5, 6]), 30); assert.equal(score('bstr', [1, 2, 3, 4, 6]), 0);
+  assert.equal(score('four', [4, 4, 4, 4, 1]), 17); assert.equal(score('four', [4, 4, 4, 1, 1]), 0);
+  assert.equal(score('yacht', [5, 5, 5, 5, 5]), 50); assert.equal(score('sixes', [6, 6, 1, 2, 6]), 18); assert.equal(score('choice', [1, 2, 3, 4, 5]), 15);
+  const y = createYacht({ delay: () => 0 });
+  const a = { id: 1, username: 'a' }; const b = { id: 2, username: 'b' };
+  const r = y.create(a, 'ヨット'); assert.equal(r.status, 'wait');
+  assert.equal(y.join(r, a), 'すでに参加しています。'); assert.equal(y.join(r, b), null); assert.equal(r.status, 'play');
+  assert.equal(y.act(r, 2, { type: 'roll' }), 'あなたの番ではありません。');
+  assert.equal(y.act(r, 1, { type: 'score', cat: 'yacht' }), '先にサイコロを振ってください。');
+  for (let i = 0; i < 3; i++) assert.equal(y.act(r, 1, { type: 'roll' }), null);
+  assert.equal(y.act(r, 1, { type: 'roll' }), 'もう振れません。役を選んでください。');
+  assert.equal(y.act(r, 1, { type: 'score', cat: 'nope' }), 'その役は選べません。');
+  assert.equal(y.act(r, 1, { type: 'score', cat: 'choice' }), null); assert.equal(r.turn, 1); assert.equal(r.rolled, false);
+  assert.ok(r.dice.every((d) => d >= 1 && d <= 6));
+  assert.equal(y.act(r, 2, { type: 'resign' }), null); assert.equal(r.result.winner, 0);
+  // CPU戦は最後まで進む
+  const c = y.create(a, 'cpu', 2); let n = 0;
+  while (c.status === 'play' && n++ < 2000) {
+    await new Promise((ok) => setTimeout(ok, 2));
+    if (c.turn !== 0) continue;
+    if (!c.rolled || c.rollsLeft > 0) y.act(c, 1, { type: 'roll' }); else y.act(c, 1, { type: 'score', cat: y.CATS.find((k) => c.scores[0][k] === undefined) });
+  }
+  assert.equal(c.status, 'done'); assert.equal(Object.keys(c.scores[1]).length, 12);
+});
+
+test('ヨット: ページと部屋づくり', async (t) => {
+  const { alice, bob } = await world(t);
+  assert.match((await alice('/games/yacht')).text, /ヨット/);
+  const made = await alice('/games/yacht', { method: 'POST', form: { title: 'さいころ' } }); assert.match(made.location, /^\/games\/yacht\/r\//);
+  const id = made.location.split('/').pop();
+  assert.match((await bob('/games/yacht')).text, /さいころ/);
+  assert.match((await bob(made.location)).text, /data-join="1"/);
+  assert.equal((await bob(`/games/yacht/r/${id}/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: '{}' })).status, 200);
+  assert.equal((await alice('/games/yacht/r/nope')).status, 404);
+  assert.match((await alice('/games')).text, /\/games\/yacht/);
+});

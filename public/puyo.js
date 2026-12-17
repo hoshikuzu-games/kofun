@@ -109,7 +109,7 @@
   }
 
   // ---- CPU ----
-  const LEVELS = { 1: { every: 330, noise: 60, look: 0 }, 2: { every: 190, noise: 20, look: 1 }, 3: { every: 100, noise: 4, look: 1 } };
+  const LEVELS = { 1: { every: 560, noise: 60, look: 0 }, 2: { every: 380, noise: 20, look: 1 }, 3: { every: 250, noise: 4, look: 1 } };
   function evalBoard(b, res, level) {
     let v = res.chain * res.chain * (level === 1 ? 25 : 70) + res.score / 25;
     const hs = Array(W).fill(0);
