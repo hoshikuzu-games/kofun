@@ -54,6 +54,7 @@
       const was = prev && prev.rolled && prev.held[i] && prev.rollSeq === st.rollSeq - 1;
       const changed = !prev || prev.dice[i] !== st.dice[i];
       setDie(i, st.dice[i], rolling && !was && st.rolled);
+      if (rolling && !was && st.rolled) { dice[i].classList.remove('rolling'); void dice[i].offsetWidth; dice[i].classList.add('rolling'); }
       if (!rolling && !changed) { /* 同じ目のまま */ }
       dice[i].classList.toggle('held', !!st.held[i] && st.rolled);
       dice[i].classList.toggle('idle', !st.rolled);
@@ -67,7 +68,7 @@
     $('[data-status]').textContent = st.status === 'wait' ? 'ほかのメンバーを待っています' : st.status === 'done' ? '終局' : `${st.round}ラウンド目 / 12`;
     if (st.status === 'play') {
       if (st.you < 0) hint(`${st.players[st.turn].name} の番を見ています`);
-      else if (mine) hint(!st.rolled ? 'サイコロを振ってください' : st.rollsLeft > 0 ? 'キープしたい目をタップして振り直すか、下の表で役を選びます' : '表から、点を入れる役を選んでください');
+      else if (mine) hint(!st.rolled ? 'サイコロをはじく、端末を振る、またはボタンで振ってください' : st.rollsLeft > 0 ? 'キープしたい目をタップして、振り直す(はじく・端末を振る・ボタン)か、下の表で役を選びます' : '表から、点を入れる役を選んでください');
       else hint(`${st.players[st.turn].name} の番です`);
     } else if (st.status === 'wait') hint(st.you >= 0 ? '' : '参加すると始まります');
     else hint('');
@@ -84,7 +85,30 @@
     prev = JSON.parse(JSON.stringify(st));
   }
 
-  $('[data-roll]').addEventListener('click', () => act({ type: 'roll' }));
+  const doRoll = () => { if (canAct() && st.rollsLeft > 0) act({ type: 'roll' }); };
+  $('[data-roll]').addEventListener('click', () => {
+    doRoll();
+    // iPhoneは、最初にタップして許可すると、端末を振って転がせる
+    if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission && !shake.on) DeviceMotionEvent.requestPermission().then((r) => { if (r === 'granted') shake.start(); }).catch(() => {});
+  });
+  // 指ではじく(上下にスワイプ)と転がる
+  const stage = $('[data-stage]'); let sy = null; let sx = null; let moved = false;
+  stage.addEventListener('pointerdown', (e) => { sy = e.clientY; sx = e.clientX; moved = false; });
+  stage.addEventListener('pointermove', (e) => { if (sy !== null && Math.hypot(e.clientX - sx, e.clientY - sy) > 36) moved = true; });
+  const end = () => { if (moved) { doRoll(); } sy = null; };
+  stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', () => { sy = null; });
+  stage.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+  stage.style.touchAction = 'pan-y';
+  // 端末を振る
+  const shake = { on: false, last: 0, start() {
+    if (this.on) return; this.on = true;
+    addEventListener('devicemotion', (e) => {
+      const a = e.accelerationIncludingGravity; if (!a) return;
+      const m = Math.abs(a.x || 0) + Math.abs(a.y || 0) + Math.abs(a.z || 0);
+      if (m > 38 && Date.now() - this.last > 1200) { this.last = Date.now(); doRoll(); }
+    });
+  } };
+  if (typeof DeviceMotionEvent !== 'undefined' && !DeviceMotionEvent.requestPermission) shake.start();
   $('[data-resign]').addEventListener('click', () => { if (confirm('投了しますか？')) act({ type: 'resign' }); });
   $('[data-cancel]').addEventListener('click', async () => { const r = await api('action', { type: 'cancel' }); if (r.ok) location.href = '/games/yacht'; });
 

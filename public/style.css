@@ -1019,3 +1019,7 @@ body:has(.mj-room) a.fab { display: none; }
 .yacht-result h2 { margin: 0 0 4px; }
 body:has(.yacht) a.fab { display: none; }
 @media (prefers-reduced-motion: reduce) { .die-btn, .die-btn .die-tag { transition: none; } }
+
+.die-btn.rolling { animation: die-hop .7s ease-out; }
+@keyframes die-hop { 0% { transform: translateY(0); } 25% { transform: translateY(-34px) rotate(-8deg); } 55% { transform: translateY(0) rotate(5deg); } 75% { transform: translateY(-9px); } 100% { transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .die-btn.rolling { animation: none; } }

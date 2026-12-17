@@ -189,7 +189,10 @@
     ctx.fillStyle = '#2b2f3a'; ctx.fillRect(0, top, cv.width, cv.height - top);
     ctx.fillStyle = '#eceff4'; ctx.fillRect(0, 0, cv.width, top);
     // つぎのぷよ
-    g.queue.slice(0, 2).forEach((p, i) => { const bx = s * (0.4 + i * 1.4); drawBlob(ctx, bx, s * 0.15, s * 0.9, p[1]); drawBlob(ctx, bx, s * 1.1, s * 0.9, p[0]); });
+    ctx.fillStyle = '#6b7280'; ctx.font = `bold ${s * 0.38}px sans-serif`; ctx.textAlign = 'left'; ctx.fillText('NEXT', s * 0.2, s * 0.42);
+    g.queue.slice(0, 2).forEach((p, i) => { const k = i ? 0.72 : 1; const sz = s * 0.9 * k; const bx = s * (0.2 + i * 1.5) + (i ? s * 0.12 : 0); const y0 = s * (i ? 1.0 : 0.5);
+      if (!i) { ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(bx - s * 0.1, y0 - s * 0.05, sz + s * 0.2, sz * 2 + s * 0.1); }
+      drawBlob(ctx, bx, y0, sz, p[1]); drawBlob(ctx, bx, y0 + sz, sz, p[0]); });
     // おじゃま予告
     if (g.incoming > 0) { ctx.fillStyle = '#555'; ctx.font = `bold ${s * 0.6}px sans-serif`; ctx.textAlign = 'right'; ctx.fillText(`+${g.incoming}`, cv.width - s * 0.2, s * 0.8); }
     ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fillRect(2 * s, top, s, s * 0.04);
