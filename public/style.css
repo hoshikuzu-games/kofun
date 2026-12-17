@@ -1057,3 +1057,4 @@ body:has(.yacht) a.fab { display: none; }
 @keyframes y-rattle { 0% { transform: translate(-3px, 2px) rotate(-5deg); } 50% { transform: translate(3px, -2px) rotate(5deg); } 100% { transform: translate(-3px, 2px) rotate(-5deg); } }
 .y-cup, [data-roll] { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .die-btn.incup, .die-btn:disabled { pointer-events: none; }
+.y-cup.follow { animation: none; transition: transform .05s linear; }

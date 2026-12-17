@@ -10,6 +10,7 @@
   const stage = $('[data-stage]'); const cupEl = $('[data-cup]');
   const SLOT = (i) => ({ l: 10.5 + i * 16.2, t: 10.4 });
   const CUP = { cx: 74, cy: 73 };
+  let off = { l: 0, t: 0, a: 0, amp: 0 }; let lastPt = null;
   let shaking = false; let shakeTimer = 0; let lockUntil = 0;
   let st = null; let prev = null; let busy = false; let dice = null; let sel = null;
   const spins = [0, 0, 0, 0, 0]; const felt = [null, null, null, null, null]; let cupPos = null;
@@ -150,13 +151,14 @@
   // カップを押さえている間はずっとシャカシャカ振れて(サイコロには触れない)、はなすと転がり出る
   const shakeStart = () => {
     if (shaking || !canAct() || st.rollsLeft <= 0 || busy) return;
-    shaking = true; sel = null; cupEl.classList.add('shaking');
+    shaking = true; sel = null; cupEl.classList.add('shaking'); off = { l: 0, t: 0, a: 0, amp: 0 }; lastPt = null;
     dice.forEach((d, i) => { if (st.rolled && st.held[i]) return; d.classList.add('incup'); d.disabled = true; });
     const tick = () => {
       dice.forEach((d, i) => {
         if (st.rolled && st.held[i]) return;
         d.style.transition = 'left .09s linear, top .09s linear, transform .3s';
-        put(i, { l: CUP.cx - 7 + (Math.random() - 0.5) * 12, t: CUP.cy - 7 + (Math.random() - 0.5) * 12, z: (Math.random() - 0.5) * 120 });
+        const k = 12 + off.amp; off.amp *= 0.6;
+        put(i, { l: CUP.cx - 7 + off.l + (Math.random() - 0.5) * k, t: CUP.cy - 7 + off.t + (Math.random() - 0.5) * k, z: (Math.random() - 0.5) * 120 });
         const cb = d.querySelector('.cube'); const [rx, ry] = FACE[1 + Math.floor(Math.random() * 6)];
         cb.style.transition = 'transform .1s linear'; cb.style.transform = `rotateX(${rx + spins[i] * 360 + Math.random() * 40}deg) rotateY(${ry + spins[i] * 360 + Math.random() * 40}deg)`;
       });
@@ -166,13 +168,23 @@
   };
   const shakeEnd = (cancel) => {
     if (!shaking) return;
-    shaking = false; clearInterval(shakeTimer); cupEl.classList.remove('shaking');
+    shaking = false; clearInterval(shakeTimer); cupEl.classList.remove('shaking', 'follow'); cupEl.style.transform = ''; off = { l: 0, t: 0, a: 0, amp: 0 }; lastPt = null;
     dice.forEach((d) => { d.style.transition = ''; });
     if (cancel || !canAct()) { render(true); return; }
     doRoll(); setTimeout(() => { if (st && !busy) render(true); }, 1500);
   };
   const holdBtn = (el) => {
     el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); askMotion(); shakeStart(); });
+    el.addEventListener('pointermove', (e) => { // カップをぐるぐる回す指に合わせて、カップもサイコロも動く
+      if (!shaking) return;
+      const sr = stage.getBoundingClientRect(); const cx = sr.left + sr.width * CUP.cx / 100; const cy = sr.top + sr.height * CUP.cy / 100;
+      const dx = e.clientX - cx; const dy = e.clientY - cy; const lim = sr.width * 0.07; const d = Math.hypot(dx, dy) || 1; const m = Math.min(d, lim * 3) / 3;
+      const ox = (dx / d) * m; const oy = (dy / d) * m;
+      if (lastPt) off.amp = Math.min(30, off.amp + Math.hypot(e.clientX - lastPt.x, e.clientY - lastPt.y) / sr.width * 140);
+      lastPt = { x: e.clientX, y: e.clientY };
+      off.l = ox / sr.width * 100; off.t = oy / sr.height * 100; off.a = Math.atan2(dy, dx) * 180 / Math.PI;
+      cupEl.classList.add('follow'); cupEl.style.transform = `translate(${ox}px, ${oy}px) rotate(${off.a}deg)`;
+    });
     el.addEventListener('pointerup', () => shakeEnd(false));
     el.addEventListener('pointercancel', () => shakeEnd(true));
     el.addEventListener('click', (e) => { if (e.detail === 0) doRoll(); }); // キーボード操作
