@@ -128,7 +128,7 @@ test('画像つき投稿とアイコン', async (t) => {
   await alice('/settings/avatar', { method: 'POST', form: { avatar: PNG } });
   const me = await db.get("SELECT avatar_media_id FROM users WHERE username = 'alice'");
   assert.ok(me.avatar_media_id);
-  assert.match((await bob('/members')).text, new RegExp(`src="/media/${me.avatar_media_id}"`));
+  assert.match((await bob('/members')).text, new RegExp(`src="/m/${me.avatar_media_id}"`));
 });
 
 test('メッセージ (DM)', async (t) => {
@@ -998,7 +998,7 @@ test('ヘッダー画像: 設定すると、プロフィールに出る。投稿
   await alice('/settings/header', { method: 'POST', form: { header: PNG } });
   const row = await db.get("SELECT header_media_id h FROM users WHERE username = 'alice'");
   assert.ok(row.h);
-  assert.match((await bob('/u/alice')).text, new RegExp(`<div class="banner"><a href="/media/${row.h}" data-zoom[^>]*><img src="/media/${row.h}"`));
+  assert.match((await bob('/u/alice')).text, new RegExp(`<div class="banner"><a href="/m/${row.h}" data-zoom[^>]*><img src="/media/${row.h}"`));
   assert.equal((await bob(`/media/${row.h}`)).status, 200);
   // 投稿を消して画像の掃除が走っても、ヘッダーは消えない
   await alice('/posts', { method: 'POST', form: { body: 'x' } });
@@ -1331,7 +1331,7 @@ test('動画: 2MBずつ送って1本にまとめ、投稿に付けて、部分�
   assert.equal((await db.get("SELECT COUNT(*) n FROM posts WHERE body = 'ずるい'")).n, 0);
   // 動画だけで投稿できる。同じ動画は2回付けられない
   assert.equal((await alice('/posts', { method: 'POST', form: { body: 'うごくはにわ', video: String(id) } })).status, 302); forget();
-  assert.match((await bob('/')).text, new RegExp(`<video src="/media/${id}" controls playsinline`));
+  assert.match((await bob('/')).text, new RegExp(`<video src="/m/${id}" controls playsinline`));
   await alice('/posts', { method: 'POST', form: { body: '二重', video: String(id) } });
   assert.equal((await db.get("SELECT COUNT(*) n FROM posts WHERE body = '二重'")).n, 0);
   // Range: かたまりの境目をまたいでも正しい
@@ -2035,4 +2035,19 @@ test('回り将棋: ページと部屋づくり', async (t) => {
   assert.equal((await bob(`/games/mawashi/r/${id}/join`, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: '{}' })).status, 200);
   assert.equal((await alice('/games/mawashi/r/nope')).status, 404);
   assert.match((await alice('/games')).text, /\/games\/mawashi/);
+});
+
+test('画像: 番号が使い回されても、別人の画像がキャッシュから出ない', async (t) => {
+  const { db, base, alice } = await world(t);
+  await alice('/posts', { method: 'POST', form: new URLSearchParams([['body', 'x'], ['images', PNG]]) });
+  const id = (await db.get('SELECT id FROM media')).id;
+  const get = (path, h = {}) => fetch(`${base}${path}`, { headers: { cookie: alice.cookie(), ...h }, redirect: 'manual' });
+  const a = await get(`/m/${id}`); assert.equal(a.status, 200);
+  assert.equal(a.headers.get('cache-control'), 'private, no-cache'); const etag = a.headers.get('etag'); assert.ok(etag);
+  assert.equal((await get(`/m/${id}`, { 'if-none-match': etag })).status, 304); // 変わっていなければ、中身は送らない
+  // 古い /media/ は、ブラウザに長く覚えさせない
+  assert.equal((await get(`/media/${id}`)).headers.get('cache-control'), 'private, no-store');
+  // 同じ番号に、別の画像が入ったら、ETag が変わる(古い画像を使い回さない)
+  await db.run('UPDATE media SET created_at = created_at + 5 WHERE id = ?', [id]);
+  const b = await get(`/m/${id}`, { 'if-none-match': etag }); assert.equal(b.status, 200); assert.notEqual(b.headers.get('etag'), etag);
 });

@@ -68,7 +68,7 @@ function lockBadge(user) {
 
 function avatar(user, cls = '') {
   if (user.avatar_media_id) {
-    return `<img class="avatar ${cls}" src="/media/${Number(user.avatar_media_id)}" alt="" loading="lazy">`;
+    return `<img class="avatar ${cls}" src="/m/${Number(user.avatar_media_id)}" alt="" loading="lazy">`;
   }
   // アイコン未設定の人は共通の初期アイコン
   return `<img class="avatar ${cls}" src="/default-avatar.png" alt="" loading="lazy">`;
@@ -305,11 +305,11 @@ function composeScreen(me, reply = null, prefill = '') {
 function mediaGrid(mediaIds) {
   const raw = String(mediaIds || '').split(',').filter(Boolean);
   const video = raw.find((x) => x.endsWith('v'));
-  if (video) return `<div class="media media-video"><video src="/media/${Number.parseInt(video, 10)}" controls playsinline preload="metadata"></video></div>`;
+  if (video) return `<div class="media media-video"><video src="/m/${Number.parseInt(video, 10)}" controls playsinline preload="metadata"></video></div>`;
   const ids = raw.map(Number);
   if (!ids.length) return '';
   return `<div class="media media-${ids.length}">${ids.map((id) =>
-    `<a href="/media/${id}" data-zoom="post" aria-label="画像を拡大"><img src="/media/${id}" alt="添付画像" loading="lazy"></a>`).join('')}</div>`;
+    `<a href="/m/${id}" data-zoom="post" aria-label="画像を拡大"><img src="/m/${id}" alt="添付画像" loading="lazy"></a>`).join('')}</div>`;
 }
 
 // 引用元の投稿を小さく埋め込む。本文はリンクなしの短い文字だけにする
@@ -324,7 +324,7 @@ function quoteEmbed(p) {
       <span class="handle">@${esc(p.quote_username)}</span>
       <span class="handle">${formatTime(p.quote_created_at)}</span></div>
     ${text ? `<div class="quote-body">${esc(text)}</div>` : ''}
-    ${p.quote_media_id ? `<img src="/media/${Number(p.quote_media_id)}" alt="" loading="lazy">` : ''}
+    ${p.quote_media_id ? `<img src="/m/${Number(p.quote_media_id)}" alt="" loading="lazy">` : ''}
   </a>`;
 }
 

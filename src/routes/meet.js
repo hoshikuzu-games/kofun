@@ -40,7 +40,7 @@ module.exports = (app, { db, v, flash, render, push }) => {
         AND NOT ${blockedWith('u.id')} AND NOT ${mutedBy('u.id')}
         AND NOT EXISTS (SELECT 1 FROM swipes s WHERE s.user_id = :me AND s.target_id = u.id)
       ORDER BY RANDOM() LIMIT 8`, { me: req.me.id });
-    res.json({ ok: true, users: rows.map((u) => ({ id: u.id, username: u.username, name: u.display_name, bio: u.bio, avatar: u.avatar_media_id ? `/media/${Number(u.avatar_media_id)}` : '/default-avatar.png', verified: !!u.verified, posts: u.posts })) });
+    res.json({ ok: true, users: rows.map((u) => ({ id: u.id, username: u.username, name: u.display_name, bio: u.bio, avatar: u.avatar_media_id ? `/m/${Number(u.avatar_media_id)}` : '/default-avatar.png', verified: !!u.verified, posts: u.posts })) });
   });
 
   app.post('/meet/swipe', async (req, res) => {

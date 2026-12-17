@@ -64,9 +64,9 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
 
   const profileHeader = (user, me) => `
     <section class="card profile">
-      <div class="banner">${user.header_media_id ? `<a href="/media/${user.header_media_id}" data-zoom aria-label="ヘッダー画像を拡大"><img src="/media/${user.header_media_id}" alt=""></a>` : ''}</div>
+      <div class="banner">${user.header_media_id ? `<a href="/m/${user.header_media_id}" data-zoom aria-label="ヘッダー画像を拡大"><img src="/media/${user.header_media_id}" alt=""></a>` : ''}</div>
       <div class="profile-row">
-        <a href="${user.avatar_media_id ? `/media/${user.avatar_media_id}` : '/default-avatar.png'}" data-zoom="round" class="avatar-zoom" aria-label="アイコンを拡大">${v.avatar(user, 'big')}</a>
+        <a href="${user.avatar_media_id ? `/m/${user.avatar_media_id}` : '/default-avatar.png'}" data-zoom="round" class="avatar-zoom" aria-label="アイコンを拡大">${v.avatar(user, 'big')}</a>
         <div class="profile-actions">${actions(user, me)}</div>
       </div>
       <div class="profile-info">
@@ -345,7 +345,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       <section class="card narrow">
         <h1>ヘッダー画像</h1>
         <form method="post" action="/settings/header" class="stack" data-header-form>
-          <div class="banner preview" data-header-preview>${me.header_media_id ? `<img src="/media/${me.header_media_id}" alt="">` : ''}</div>
+          <div class="banner preview" data-header-preview>${me.header_media_id ? `<img src="/m/${me.header_media_id}" alt="">` : ''}</div>
           <input type="hidden" name="header" data-header-value>
           <label class="button secondary">画像を選ぶ<input type="file" accept="image/*" data-header-input hidden></label>
           <button data-header-save hidden>この画像にする</button>

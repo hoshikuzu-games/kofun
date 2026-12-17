@@ -424,7 +424,9 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     res.json({ ok: true });
   });
 
-  app.get('/media/:id', async (req, res) => {
+  // 画像の番号は、消したあとに別の人の画像で使い回されることがある。
+  // 古い /media/ は1年キャッシュされて別人の画像が出てしまうので、新しい /m/ では、毎回「変わっていないか」確認する(ETag)
+  app.get(['/media/:id', '/m/:id'], async (req, res) => {
     // 鍵アカウントの投稿の画像などは、見られる人だけに返す (アイコンは誰でも)
     const m = await db.get(`SELECT mime, CASE WHEN mime LIKE 'video/%' THEN NULL ELSE data END AS data, COALESCE(size, length(data)) AS size, size IS NOT NULL AS chunked FROM media WHERE id = :id
         AND (mime NOT LIKE 'video/%' OR user_id = :me OR EXISTS (SELECT 1 FROM post_media WHERE media_id = media.id))
@@ -433,7 +435,11 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
         WHERE pm.media_id = media.id AND NOT ${canSee('p.user_id', { mute: false })})`,
     { id: Number.parseInt(req.params.id, 10) || 0, me: req.me.id });
     if (!m) return res.status(404).send('Not Found');
-    res.set({ 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    const meta = await db.get('SELECT user_id, created_at FROM media WHERE id = ?', [Number.parseInt(req.params.id, 10)]);
+    const etag = `"${req.params.id}-${meta.user_id}-${meta.created_at}-${m.size}"`;
+    const fresh = req.path.startsWith('/m/');
+    res.set({ 'Cache-Control': fresh ? 'private, no-cache' : 'private, no-store', ETag: etag, 'Content-Security-Policy': "default-src 'none'; sandbox" });
+    if (fresh && req.headers['if-none-match'] === etag) return res.status(304).end();
     if (m.mime.startsWith('video/')) { // Safari などは動画を部分ごとに (Range) 要求する
       const id = Number.parseInt(req.params.id, 10);
       res.set('Accept-Ranges', 'bytes');
