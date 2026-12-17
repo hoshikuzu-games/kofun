@@ -208,6 +208,9 @@ test('絵文字リアクション: つける・外す・数える・変な文字
   assert.deepEqual((await react(alice, '👍')).list, [{ e: '👍', n: 2, mine: true }]);
   await react(bob, '🇯🇵'); await react(bob, '👨‍👩‍👧'); await react(bob, '1️⃣'); await react(bob, '👍🏽');
   assert.deepEqual((await list(alice)).map((x) => [x.e, x.n, x.mine]), [['👍', 2, true], ['🇯🇵', 1, false], ['👨‍👩‍👧', 1, false], ['1️⃣', 1, false], ['👍🏽', 1, false]]);
+  const who = async (u, e) => JSON.parse((await u(`/posts/${post.id}/reactors?emoji=${encodeURIComponent(e)}`)).text).users.map((x) => x.username);
+  assert.equal((await who(alice, '👍')).length, 2);
+  assert.deepEqual(await who(alice, '🇯🇵'), ['bob']);
   assert.equal((await react(bob, '👍')).list.find((x) => x.e === '👍').mine, false); // もう一度押すと外れる
   for (const bad of ['a', 'あ', '👍👍', '<b>', '', '1', '😀x']) assert.equal((await bob(`/posts/${post.id}/react`, { method: 'POST', form: { emoji: bad } })).status, 400, bad);
   // 1人が1つのはにわにつけられるのは10個まで
@@ -217,6 +220,7 @@ test('絵文字リアクション: つける・外す・数える・変な文字
   await alice('/u/bob/block', { method: 'POST' });
   assert.equal((await bob(`/posts/${post.id}/react`, { method: 'POST', form: { emoji: '🎉' } })).status, 404);
   assert.deepEqual(await list(bob), []);
+  assert.equal((await bob(`/posts/${post.id}/reactors?emoji=${encodeURIComponent('👍')}`)).status, 404);
   // はにわを消すと、リアクションも消える
   await alice(`/posts/${post.id}/delete`, { method: 'POST' });
   assert.equal((await db.get('SELECT COUNT(*) n FROM reactions')).n, 0);

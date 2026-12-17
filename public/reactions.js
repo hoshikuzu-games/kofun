@@ -57,13 +57,41 @@
     pop.addEventListener('click', (e) => { const p = e.target.closest('.rx-pick'); if (p) { const em = p.dataset.e; closePop(); toggle(popId, em); } });
     pop.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); const em = new FormData(e.target).get('e').trim(); if (em) { closePop(); toggle(popId, em); } });
   };
+  // 長押し: 誰がつけたか
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  let who = null; let lpTimer = 0; let lpDone = false; let lpStart = null;
+  const closeWho = () => { if (who) { who.remove(); who = null; } };
+  const showWho = async (chip, id, emoji) => {
+    closePop(); closeWho();
+    const j = await fetch(`/posts/${id}/reactors?emoji=${encodeURIComponent(emoji)}`, { credentials: 'same-origin' }).then((r) => r.json()).catch(() => null);
+    if (!j || !j.ok) return;
+    who = document.createElement('div'); who.className = 'rx-pop rx-who'; who.setAttribute('role', 'dialog');
+    who.innerHTML = `<div class="rx-who-h"><span class="e">${esc(emoji)}</span> ${j.users.length}人</div><ul>${j.users.map((u) => `<li><a href="/u/${encodeURIComponent(u.username)}"><img class="avatar" src="${u.avatar_media_id ? `/m/${Number(u.avatar_media_id)}` : '/default-avatar.png'}" alt=""><b>${esc(u.display_name || u.username)}</b> <small>@${esc(u.username)}</small></a></li>`).join('')}</ul>`;
+    document.body.append(who);
+    const r = chip.getBoundingClientRect(); const w = who.offsetWidth; const h = who.offsetHeight;
+    who.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
+    who.style.top = `${r.bottom + h + 12 > innerHeight && r.top > h + 12 ? r.top - h - 6 : r.bottom + 6}px`;
+  };
+  document.addEventListener('pointerdown', (e) => {
+    const chip = e.target.closest('.rx-chip');
+    if (!e.target.closest('.rx-who')) closeWho();
+    if (!chip) return;
+    lpDone = false; lpStart = [e.clientX, e.clientY];
+    clearTimeout(lpTimer);
+    const id = Number(chip.closest('.rx').dataset.rx); const emoji = chip.dataset.e; const at = chip.getBoundingClientRect();
+    lpTimer = setTimeout(() => { lpDone = true; showWho(chip.isConnected ? chip : { getBoundingClientRect: () => at }, id, emoji); }, 450);
+  });
+  const lpCancel = () => clearTimeout(lpTimer);
+  document.addEventListener('pointerup', lpCancel); document.addEventListener('pointercancel', lpCancel);
+  document.addEventListener('pointermove', (e) => { if (lpStart && Math.hypot(e.clientX - lpStart[0], e.clientY - lpStart[1]) > 10) lpCancel(); });
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest('.rx-chip')) { e.preventDefault(); if (!lpDone) { const c = e.target.closest('.rx-chip'); showWho(c, Number(c.closest('.rx').dataset.rx), c.dataset.e); } lpDone = true; } });
   document.addEventListener('click', (e) => {
     const add = e.target.closest('.rx-add');
     if (add) { e.preventDefault(); const id = Number(add.closest('.rx').dataset.rx); if (pop && popId === id) closePop(); else openPop(add, id); return; }
     const chip = e.target.closest('.rx-chip');
-    if (chip) { e.preventDefault(); toggle(Number(chip.closest('.rx').dataset.rx), chip.dataset.e); return; }
+    if (chip) { e.preventDefault(); if (lpDone) { lpDone = false; return; } toggle(Number(chip.closest('.rx').dataset.rx), chip.dataset.e); return; }
     if (pop && !e.target.closest('.rx-pop')) closePop();
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
-  addEventListener('scroll', closePop, { passive: true });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePop(); closeWho(); } });
+  addEventListener('scroll', () => { closePop(); closeWho(); }, { passive: true });
 })();

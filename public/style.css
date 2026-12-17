@@ -1272,3 +1272,9 @@ body:has(.mawashi) a.fab { display: none; }
 .rx-pick { border: 0; background: none; font-size: 22px; padding: 4px 0; border-radius: 8px; cursor: pointer; }
 .rx-pick:hover, .rx-pick:focus-visible { background: var(--bg); }
 .rx-own { display: flex; gap: 6px; } .rx-own input { flex: 1; min-width: 0; } .rx-own button { padding: 4px 12px; }
+
+.rx-chip { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.rx-who { width: min(280px, calc(100vw - 16px)); max-height: 50vh; overflow-y: auto; gap: 4px; }
+.rx-who-h { font-weight: 700; padding: 2px 4px 6px; border-bottom: 1px solid var(--line); } .rx-who-h .e { font-size: 18px; }
+.rx-who ul { list-style: none; margin: 0; padding: 0; } .rx-who li a { display: flex; align-items: center; gap: 8px; padding: 6px 4px; color: var(--text); text-decoration: none; border-radius: 8px; }
+.rx-who li a:hover { background: var(--bg); } .rx-who small { color: var(--muted, #888); } .rx-who .avatar { width: 28px; height: 28px; flex: none; border-radius: 50%; }

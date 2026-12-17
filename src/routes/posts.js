@@ -323,6 +323,18 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const ids = [...new Set(String(req.query.ids || '').split(',').map((x) => Number.parseInt(x, 10)).filter((x) => x > 0))].slice(0, 60);
     res.set('Cache-Control', 'private, no-store').json({ ok: true, map: await reactionsFor(ids, req.me.id) });
   });
+  // 長押しで「誰がつけたか」を見る (投稿が見えない・ブロック関係の人は出さない)
+  app.get('/posts/:id/reactors', async (req, res) => {
+    const id = Number.parseInt(req.params.id, 10);
+    const emoji = String(req.query.emoji || '');
+    res.set('Cache-Control', 'private, no-store');
+    if (!(id > 0) || !emoji) return res.status(400).json({ ok: false });
+    const post = await db.get(`SELECT p.id FROM posts p WHERE p.id = :id AND ${canSee('p.user_id', { mute: false })}`, { id, me: req.me.id });
+    if (!post) return res.status(404).json({ ok: false });
+    const users = await db.all(`SELECT u.username, u.display_name, u.avatar_media_id FROM reactions r JOIN users u ON u.id = r.user_id
+      WHERE r.post_id = :id AND r.emoji = :emoji AND ${canSee('r.user_id', { mute: false })} ORDER BY r.rowid LIMIT 200`, { id, emoji, me: req.me.id });
+    res.json({ ok: true, users });
+  });
   app.post('/posts/:id/react', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10) || 0; const emoji = String(req.body?.emoji || '');
     if (!emoji || emoji.length > 24 || !EMOJI_RE.test(emoji)) return res.status(400).json({ ok: false, error: '絵文字を1つだけ選んでください。' });
