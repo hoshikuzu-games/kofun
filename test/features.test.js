@@ -1947,3 +1947,12 @@ test('ヨット: ページと部屋づくり', async (t) => {
   assert.equal((await alice('/games/yacht/r/nope')).status, 404);
   assert.match((await alice('/games')).text, /\/games\/yacht/);
 });
+
+test('ぷよ落とし: おじゃまは、予告してから降る', () => {
+  const { Game, GARB } = require('../public/puyo.js');
+  const g = new Game(7); g.incoming = 8; g.state = 'pop'; g.cur = null; g.phaseT = 0;
+  g.update(1); assert.equal(g.warned, true); assert.equal(g.incoming, 8);
+  g.update(500); assert.equal(g.incoming, 8);
+  g.update(700); assert.equal(g.incoming, 0); assert.equal(g.warned, false);
+  assert.equal(g.board.flat().filter((x) => x === GARB).length, 8);
+});

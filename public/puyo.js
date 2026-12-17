@@ -88,7 +88,10 @@
         if (send > 0 && this.onSend) this.onSend(send);
         gravity(this.board); this.phaseT = 420; this.lastChainScore = r.score; return;
       }
-      if (this.incoming > 0) this.dropGarbage();
+      if (this.incoming > 0) {
+        if (!this.warned) { this.warned = true; this.phaseT = 1100; return; } // 降る数を見せてから、1秒ほどあとに落とす
+        this.warned = false; this.dropGarbage();
+      }
       this.spawn();
     }
     dropGarbage() {
@@ -194,7 +197,20 @@
       if (!i) { ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(bx - s * 0.1, y0 - s * 0.05, sz + s * 0.2, sz * 2 + s * 0.1); }
       drawBlob(ctx, bx, y0, sz, p[1]); drawBlob(ctx, bx, y0 + sz, sz, p[0]); });
     // おじゃま予告
-    if (g.incoming > 0) { ctx.fillStyle = '#555'; ctx.font = `bold ${s * 0.6}px sans-serif`; ctx.textAlign = 'right'; ctx.fillText(`+${g.incoming}`, cv.width - s * 0.2, s * 0.8); }
+    if (g.incoming > 0) { // おじゃまの数: 小=1個、大=6個、王冠=30個
+      const n = g.incoming; let rest = n; const icons = [];
+      while (rest >= 30 && icons.length < 5) { icons.push(30); rest -= 30; }
+      while (rest >= 6 && icons.length < 7) { icons.push(6); rest -= 6; }
+      while (rest > 0 && icons.length < 8) { icons.push(1); rest--; }
+      let ix = cv.width - s * 0.15;
+      ctx.fillStyle = g.warned ? '#d23' : '#555'; ctx.font = `bold ${s * 0.42}px sans-serif`; ctx.textAlign = 'right'; ctx.fillText(`おじゃま ${n}`, ix, s * 2.25);
+      for (const k of icons.reverse()) {
+        const r = s * (k === 1 ? 0.2 : k === 6 ? 0.32 : 0.4); ix -= r; ctx.fillStyle = g.warned ? '#d23' : '#666';
+        ctx.beginPath(); ctx.arc(ix, s * 1.2, r, 0, Math.PI * 2); ctx.fill();
+        if (k > 1) { ctx.fillStyle = '#fff'; ctx.font = `bold ${r * 0.9}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText(k === 6 ? '6' : '30', ix, s * 1.2 + r * 0.32); ctx.textAlign = 'right'; }
+        ix -= r + s * 0.08;
+      }
+    }
     ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fillRect(2 * s, top, s, s * 0.04);
     for (let y = 1; y < H; y++) for (let x = 0; x < W; x++) { const c = g.board[y][x]; if (c) drawBlob(ctx, x * s, top + (y - 1) * s, s, c, g.board, x, y); }
     if (g.cur) {
@@ -246,7 +262,7 @@
     const f = foe; if (!f) return;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) f.board[y][x] = Number(m.b[y * W + x]) || 0;
     f.cur = m.c ? { x: m.c[0], y: m.c[1], rot: m.c[2], a: m.c[3], b: m.c[4] } : null;
-    f.queue = m.q || f.queue; f.score = m.s || 0; f.incoming = m.i || 0; f.chain = m.ch || 0;
+    f.queue = m.q || f.queue; f.score = m.s || 0; f.incoming = m.i || 0; f.warned = false; f.chain = m.ch || 0;
   }
   function sendSnap(force) {
     const t = Date.now(); if (!force && t - sendT < 90) return; sendT = t;
