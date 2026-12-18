@@ -1491,3 +1491,6 @@ html[data-fx3d="1"] .profile[class*="frame-"].tilting { transition: transform .0
 .kofun-stage.is3d > .kofun-svg { visibility: hidden; }
 .village-stage .empty { margin: 0; padding: 24px 16px; }
 .profile .avatar.big { position: relative; z-index: 2; }
+
+/* キーボードが出ている間は、下のバーと＋ボタンをかくす */
+html.kb-open .tabbar, html.kb-open .fab, html.kb-open .space-mini { display: none; }

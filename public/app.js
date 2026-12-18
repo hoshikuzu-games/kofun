@@ -1137,6 +1137,15 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     }, 50);
   });
 
+  // キーボードが出ている間は、下のバーと＋ボタンをかくす (iPhone で画面の真ん中に浮くのを防ぐ)
+  (() => {
+    const root = document.documentElement; const vv = window.visualViewport;
+    const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '') && !/^(checkbox|radio|button|submit|range|file)$/.test(document.activeElement.type || '');
+    const sync = () => root.classList.toggle('kb-open', (vv && window.innerHeight - vv.height > 120) || typing());
+    document.addEventListener('focusin', sync); document.addEventListener('focusout', () => setTimeout(sync, 80));
+    vv?.addEventListener('resize', sync); vv?.addEventListener('scroll', sync);
+  })();
+
   const initPage = () => { initComposers(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
     if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); document.querySelector('[data-kbtrick]')?.remove(); } };
   initPage();
