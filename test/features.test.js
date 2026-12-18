@@ -998,6 +998,12 @@ test('投票: 1人1票、結果は投票後に見える、自分には投票で�
   let r = await bob(`/posts/${post.id}/vote`, { method: 'POST', form: { option: String(opts[1].id) }, headers: FETCH });
   assert.match(JSON.parse(r.text).html, /100%/);
   assert.doesNotMatch((await bob(`/posts/${post.id}`)).text, /data-vote/);
+  // 投票した人は管理者だけが見られる (「○票」を長押し)
+  assert.equal((await bob(`/posts/${post.id}/voters`)).status, 404);
+  assert.equal((await alice(`/posts/${post.id}/voters`)).status, 404);
+  assert.doesNotMatch((await bob(`/posts/${post.id}`)).text, /data-voters/);
+  assert.match((await admin(`/posts/${post.id}`)).text, /data-voters/);
+  const vt = await admin(`/posts/${post.id}/voters`); assert.equal(vt.status, 200); assert.match(vt.text, /bob/);
   // 2回目は無視される
   await bob(`/posts/${post.id}/vote`, { method: 'POST', form: { option: String(opts[0].id) } });
   assert.equal((await db.get('SELECT COUNT(*) n FROM poll_votes')).n, 1);

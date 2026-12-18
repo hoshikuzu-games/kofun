@@ -180,6 +180,16 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   });
 
   // 投票する。1人1票・自分の投稿には投票できない・締め切り後は不可
+  // 管理者だけ: だれがどれに投票したか (投票の「○票」を長押しで開く)
+  app.get('/posts/:id/voters', async (req, res) => {
+    if (!req.me?.is_admin) return res.status(404).send('Not Found');
+    const id = Number.parseInt(req.params.id, 10);
+    const opts = await db.all('SELECT id, label FROM poll_options WHERE post_id = ? ORDER BY position', [id]);
+    if (!opts.length) return res.status(404).send('Not Found');
+    const votes = await db.all('SELECT o.id AS oid, u.username, u.display_name FROM poll_votes pv JOIN poll_options o ON o.id = pv.option_id JOIN users u ON u.id = pv.user_id WHERE pv.post_id = ? ORDER BY pv.rowid', [id]);
+    res.type('html').send(opts.map((o) => { const vs = votes.filter((x) => x.oid === o.id); return `<p><b>${v.esc(o.label)}</b> <span class="hint">${vs.length}票</span></p>${vs.length ? `<ul class="user-list">${vs.map((x) => `<li><a href="/u/${v.esc(x.username)}">${v.esc(x.display_name)} <span class="hint">@${v.esc(x.username)}</span></a></li>`).join('')}</ul>` : ''}`; }).join(''));
+  });
+
   app.post('/posts/:id/vote', async (req, res) => {
     const id = Number.parseInt(req.params.id, 10);
     const post = await feed.getPost(db, id, req.me.id);

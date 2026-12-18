@@ -1510,3 +1510,4 @@ html.kb-open .tabbar, html.kb-open .fab, html.kb-open .space-mini { display: non
 .dz-cell.given { background: color-mix(in srgb, var(--muted) 18%, var(--card)); } .dz-cell.sel { outline: 3px solid var(--accent); outline-offset: -3px; }
 .dz-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 380px; margin: 12px auto 0; } .dz-pad button { padding: 10px 0; font-size: 16px; }
 .dz-msg { text-align: center; font-weight: 700; min-height: 1.5em; } .dz.is-done .dz-msg { color: var(--accent); }
+.user-list { list-style: none; margin: 0 0 12px; padding: 0; } .user-list li { padding: 6px 0; border-bottom: 1px solid var(--line); }

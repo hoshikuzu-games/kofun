@@ -635,16 +635,16 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
 
   // いいねを長押し (パソコンは右クリック) すると、いいねした人の一覧を下から出す
   let likeHeld = false;
-  const openLikers = async (postId) => {
+  const openLikers = async (postId, { title = skinText('いいねした人'), url = `/posts/${postId}/likes?sheet=1` } = {}) => {
     document.querySelector('.likers')?.remove();
     const el = document.createElement('div');
     el.className = 'likers';
-    el.innerHTML = `<div class="likers-panel" role="dialog" aria-label="${skinText('いいねした人')}"><div class="likers-head"><b>${skinText('いいねした人')}</b><button type="button" class="likers-close" aria-label="閉じる">×</button></div><div class="likers-body"><p class="hint">読み込み中…</p></div></div>`;
+    el.innerHTML = `<div class="likers-panel" role="dialog" aria-label="${title}"><div class="likers-head"><b>${title}</b><button type="button" class="likers-close" aria-label="閉じる">×</button></div><div class="likers-body"><p class="hint">読み込み中…</p></div></div>`;
     document.body.append(el);
     const close = () => el.remove();
     el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('.likers-close') || e.target.closest('a')) close(); });
     try {
-      const r = await fetch(`/posts/${postId}/likes?sheet=1`);
+      const r = await fetch(url);
       el.querySelector('.likers-body').innerHTML = r.ok ? (await r.text()) : '<p class="hint">読み込めませんでした。</p>';
     } catch { el.querySelector('.likers-body').innerHTML = '<p class="hint">読み込めませんでした。</p>'; }
   };
@@ -656,6 +656,14 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     clearTimeout(holdTimer);
     holdTimer = setTimeout(() => { likeHeld = true; navigator.vibrate?.(15); openLikers(id); }, 450);
   });
+  // 投票の「○票」を長押し: 管理者だけ、だれが投票したか見られる
+  let voteTimer = null; let voteHeld = false;
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest?.('[data-voters]'); if (!el || e.button > 0) return; clearTimeout(voteTimer);
+    voteTimer = setTimeout(() => { voteHeld = true; navigator.vibrate?.(15); openLikers(el.dataset.voters, { title: '投票した人 (管理者だけ)', url: `/posts/${el.dataset.voters}/voters` }); }, 450);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) document.addEventListener(ev, () => clearTimeout(voteTimer), true);
+  document.addEventListener('contextmenu', (e) => { const el = e.target.closest?.('[data-voters]'); if (!el) return; e.preventDefault(); if (!voteHeld) openLikers(el.dataset.voters, { title: '投票した人 (管理者だけ)', url: `/posts/${el.dataset.voters}/voters` }); voteHeld = false; });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) document.addEventListener(ev, () => clearTimeout(holdTimer), true);
   document.addEventListener('contextmenu', (e) => { // 長押しのメニューや右クリックメニューを出さずに、一覧を開く
     const btn = e.target.closest?.('.act-like'); if (!btn) return;

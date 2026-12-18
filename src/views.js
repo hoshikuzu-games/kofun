@@ -401,7 +401,7 @@ function pollBlock(p, me) {
   }
   const left = poll.ends - now;
   const when = ended ? '終了' : left >= 86400 ? `残り${Math.floor(left / 86400)}日` : left >= 3600 ? `残り${Math.floor(left / 3600)}時間` : `残り${Math.max(1, Math.ceil(left / 60))}分`;
-  return `<div class="poll" data-poll="${p.id}">${rows}<p class="hint">${total}票 ・ ${when}</p></div>`;
+  return `<div class="poll" data-poll="${p.id}">${rows}<p class="hint"${me?.is_admin ? ` data-voters="${p.id}" title="長押しで、だれが投票したか見られます(管理者だけ)"` : ''}>${total}票 ・ ${when}</p></div>`;
 }
 
 // 編集・固定・削除は、三点リーダーのメニューにまとめる
