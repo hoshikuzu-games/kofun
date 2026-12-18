@@ -1441,3 +1441,52 @@ html[data-fx3d="1"] .profile[class*="frame-"].tilting { transition: transform .0
 .glare3d { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 4; opacity: 0; transition: opacity .3s; background: radial-gradient(circle at var(--gx, 50%) var(--gy, 30%), rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 55%); mix-blend-mode: soft-light; }
 .tilting > .glare3d { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { html[data-fx3d="1"] .plate, html[data-fx3d="1"] .profile[class*="frame-"] { animation: none; } }
+
+/* ===== 古墳ワールド ===== */
+.kofun-head h1 { margin: 0; font-size: 20px; }
+.kofun-who { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.kofun-stage { position: relative; border-radius: 16px; overflow: hidden; aspect-ratio: 8 / 5; background: #cfe8f5; box-shadow: inset 0 0 0 1px var(--line); }
+.kofun-svg { display: block; width: 100%; height: 100%; }
+.kofun-stage canvas.k3d { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+.lv-row { display: grid; gap: 6px; margin: 14px 0 4px; }
+.lv { font-weight: 800; font-size: 18px; }
+.lv-bar { height: 10px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 22%, transparent); overflow: hidden; }
+.lv-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2f9e5e, #e8b923); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); transition: width .6s; }
+.kofun-stats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 0; font-size: 13px; color: var(--muted); }
+.kofun-stats b { color: var(--text); font-size: 16px; }
+.dig-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; margin-bottom: 16px; border-radius: 14px; border: 1px solid var(--line); background: linear-gradient(135deg, color-mix(in srgb, #c4693d 16%, var(--card)), var(--card)); }
+.dig-card p { margin: 2px 0 0; }
+.dig-card.done { background: var(--card); opacity: .85; }
+.dig-btn { flex: none; white-space: nowrap; padding: 14px 28px; font-size: 18px; font-weight: 800; border-radius: 14px; background: linear-gradient(#e08a58, #c4693d); color: #fff; box-shadow: 0 3px 0 #8a4524, 0 8px 16px rgba(196, 105, 61, .35); }
+.dig-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #8a4524; }
+.hn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.hn-card { position: relative; text-align: center; border: 2px solid var(--line); border-radius: 14px; background: var(--card); }
+.hn-card.none { opacity: .55; }
+.hn-card form { margin: 0; }
+.hn-btn, .hn-card.none { display: grid; justify-items: center; gap: 3px; width: 100%; padding: 10px 4px 8px; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.hn-btn.on { background: color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 12px; }
+.hn { width: 52px; height: 52px; }
+.hn-lock { display: block; border-radius: 12px; background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--muted) 25%, transparent) 0 4px, transparent 4px 8px); }
+.hn-card b { font-size: 12px; line-height: 1.3; }
+.hn-card small { color: var(--muted); font-size: 11px; min-height: 1em; }
+.hn-off { position: absolute; top: 2px; right: 4px; }
+.hn-off .link { font-size: 11px; }
+.rar { font-size: 10px; padding: 0 7px; border-radius: 99px; color: #fff; background: #8a8f98; }
+.rar-2 { background: #3f8a4a; } .rar-3 { background: #7c3aed; } .rar-4 { background: linear-gradient(90deg, #e8b923, #ff7a18); }
+.kp-guide, .unlock-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; }
+.unlock-list { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); list-style: none; padding: 0; }
+.unlock-list li { color: var(--muted); } .unlock-list li.ok { color: var(--text); } .unlock-list li.ok::before { content: '\2713  '; color: #2f9e5e; font-weight: 800; }
+.village-stage { position: relative; aspect-ratio: 4 / 5; max-height: 70vh; width: 100%; border-radius: 16px; overflow: hidden; background: linear-gradient(#9fd3f0, #e9f6ec); }
+.village-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.village-stage .vlabel { position: absolute; transform: translate(-50%, -100%); pointer-events: none; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 99px; color: #fff; background: rgba(20, 60, 30, .72); white-space: nowrap; }
+.village-stage .vlabel.me { background: rgba(160, 100, 0, .85); }
+.village-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.village-list li { display: flex; align-items: center; gap: 10px; }
+.village-list .rk { width: 1.6em; text-align: center; color: var(--muted); font-weight: 700; }
+.village-list a.grow small { display: block; color: var(--muted); }
+.village-list .kp { color: var(--muted); font-size: 13px; min-width: 3em; text-align: right; }
+.decor-opt.locked { opacity: .5; cursor: not-allowed; }
+.need-lv { display: block; font-size: 10px; color: var(--muted); }
+
+.kofun-stage.is3d > .kofun-svg { visibility: hidden; }
+.village-stage .empty { margin: 0; padding: 24px 16px; }

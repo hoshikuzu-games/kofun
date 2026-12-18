@@ -7,7 +7,7 @@ const { canSee, isShareable, blockedWith } = require('../visibility');
 
 const { messageFor } = require('../push');
 
-module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, spaces, drawing, forgetSessions }) => {
+module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, spaces, drawing, forgetSessions, kofun }) => {
   const FOLLOWING = 'AND (f.user_id = :me OR f.user_id IN (SELECT followee_id FROM follows WHERE follower_id = :me))';
 
   // ホームには返信を出さない。リポストは3割ほどだけ出す (行ごとに決まっているので、ページをめくっても変わらない)
@@ -151,6 +151,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     stmts.push([`SELECT user_id, type FROM notifications WHERE actor_id = :me AND post_id = ${NEW}`, a]);
     const results = await db.batch(stmts);
     const postId = results[results.length - 2][0].id;
+    kofun.award(req.me.id, 'post').catch(() => {}); // 古墳ポイント
     for (const n of results[results.length - 1]) {
       push.toUsers([n.user_id], messageFor(n.type, req.me, { postId: replyTo && n.type === 'reply' ? replyTo : postId, body: req.me.is_private ? '' : body })); // 鍵アカウントの投稿は、通知に本文を出さない
     }
@@ -301,6 +302,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       const found = results[(on ? t.on : t.off).length];
       if (!found.length) return notFound(req, res, 'はにわ');
       const post = found[0];
+      if (on && kind === 'like' && post.user_id !== req.me.id) kofun.award(post.user_id, 'react').catch(() => {});
       if (on && kind !== 'bookmark' && post.notified > 0) {
         push.toUsers([post.user_id], messageFor(kind, req.me, { postId: post.id, body: post.body }));
       }
@@ -353,6 +355,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       const known = await db.get('SELECT 1 AS x FROM reactions WHERE post_id = ? AND emoji = ? LIMIT 1', [id, emoji]);
       if (!known && (await db.get('SELECT COUNT(DISTINCT emoji) AS n FROM reactions WHERE post_id = ?', [id])).n >= MAX_KINDS) return res.status(400).json({ ok: false, error: `このはにわには、これ以上ちがう絵文字を増やせません (${MAX_KINDS} 種類まで)。` });
       await db.run('INSERT OR IGNORE INTO reactions (post_id, user_id, emoji) VALUES (?, ?, ?)', [id, req.me.id, emoji]);
+      const au = await db.get('SELECT user_id FROM posts WHERE id = ?', [id]); if (au && au.user_id !== req.me.id) kofun.award(au.user_id, 'react').catch(() => {});
     }
     res.json({ ok: true, list: (await reactionsFor([id], req.me.id))[id] });
   });

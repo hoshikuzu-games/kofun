@@ -144,6 +144,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
       if (extended) { const c = sessions.get(req.cookies[COOKIE]); if (c) c.user.session_expires_at = Math.floor(Date.now() / 1000) + extended.seconds; }
       if (extended) res.cookie(COOKIE, req.cookies[COOKIE], { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: extended.maxAgeMs });
     }
+    if (req.me && req.method === 'GET' && !req.path.includes('.')) ctx.kofun.touch(req.me).catch(() => {}); // 1日1回のログインボーナス
     if (req.cookies.kofun_flash) {
       try { req.flash = JSON.parse(req.cookies.kofun_flash); } catch { /* ignore */ }
       res.clearCookie('kofun_flash');
@@ -156,7 +157,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   // 通る他の人まで巻き込んでしまうので、パスワードを間違え続けたアカウントだけを一時的に止める
   const failures = new Map();
   const ctx = {
-    db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces, drawing, shogi, games, mahjong, puyo, yacht, mawashi,
+    db, v, auth, kofun: require('./kofun').create(db), USERNAME_RE, normalizeUsername, COOKIE, forgetSessions, secureCookies, safeBack, push: pusher, spaces, drawing, shogi, games, mahjong, puyo, yacht, mawashi,
     flash: (res, type, text) =>
       res.cookie('kofun_flash', JSON.stringify({ type, text }), { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: 60_000 }),
     render: (req, res, title, body, status = 200) => {
@@ -234,6 +235,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   require('./routes/bookmarkfolders')(app, ctx);
   require('./routes/tierlist')(app, ctx);
   require('./routes/accounts')(app, ctx);
+  require('./routes/kofun')(app, ctx);
 
   app.use((req, res) => ctx.notFound(req, res));
 

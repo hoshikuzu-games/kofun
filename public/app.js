@@ -1199,3 +1199,13 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     setTimeout(() => sp.remove(), 9000);
   }
 }
+
+
+// 発掘の「次まであと◯時間」を毎分更新する
+(() => {
+  const tick = () => document.querySelectorAll('[data-countdown]').forEach((el) => {
+    const end = Number(el.dataset.end || 0) || (el.dataset.end = String(Date.now() + Number(el.dataset.countdown)), Number(el.dataset.end));
+    const m = Math.max(0, Math.ceil((end - Date.now()) / 60000)); el.textContent = `あと ${Math.floor(m / 60)}時間${m % 60}分`;
+  });
+  tick(); setInterval(tick, 30000);
+})();

@@ -7,10 +7,11 @@ const { messageFor } = require('../push');
 const { blockedWith } = require('../visibility');
 
 const { DECOR, valid, pick: pickDecor } = require('../decor');
+const K = require('../kofun');
 // プロフィール上部の動く飾り (点を CSS で漂わせる)
 const fxLayer = (fx) => { const k = pickDecor('fx', fx); return k ? `<canvas class="fx-canvas" data-fx="${k}" aria-hidden="true"></canvas>` : ''; };
 // 設定の「飾り」: 見本を見ながら選ぶ
-const decorSection = (me, v, fx3d) => `<section class="card narrow">
+const decorSection = (me, v, fx3d) => { const lv = me.is_admin ? 99 : K.level(me.kp || 0); return `<section class="card narrow">
         <h1>プロフィールの飾り</h1>
         <form method="post" action="/settings/fx3d" class="theme-choice">
           ${[['1', '3D'], ['0', '2D']].map(([k, t]) => `<button name="mode" value="${k}" class="secondary${(fx3d ? '1' : '0') === k ? ' on' : ''}">${t}</button>`).join('')}
@@ -18,11 +19,11 @@ const decorSection = (me, v, fx3d) => `<section class="card narrow">
         <p class="hint">飾りの見え方を、3D(奥行き・光の反射あり)か2D(軽い)から選べます。この設定は、この端末だけに保存されます。飾りを付ける人が3Dか2Dかではなく、見る人の設定で変わります。</p>
         <form method="post" action="/settings/decor" class="decor-form">
           ${Object.entries(DECOR).map(([kind, g]) => `<fieldset><legend>${g.title}</legend><p class="hint">${g.note}</p><div class="decor-opts">
-            ${g.items.map(([k, t]) => `<label class="decor-opt"><input type="radio" name="${kind}" value="${k}"${(pickDecor(kind, me[kind]) || '') === k ? ' checked' : ''}><span class="decor-sw sw-${kind}${kind === 'frame' && k ? ` frame-${k}` : ''}">${kind === 'deco' ? v.avatar({ ...me, deco: k }) : kind === 'fx' ? (k ? fxLayer(k) : '') : kind === 'plate' ? `<span class="${k ? `plate plate-${k}` : ''}">なまえ</span>` : ''}</span><span class="decor-name">${t}</span></label>`).join('')}
+            ${g.items.map(([k, t]) => `<label class="decor-opt${lv < K.unlockLevel(kind, k) && (me[kind] || '') !== k ? ' locked' : ''}"><input type="radio" name="${kind}" value="${k}"${(pickDecor(kind, me[kind]) || '') === k ? ' checked' : ''}${lv < K.unlockLevel(kind, k) && (me[kind] || '') !== k ? ' disabled' : ''}><span class="decor-sw sw-${kind}${kind === 'frame' && k ? ` frame-${k}` : ''}">${kind === 'deco' ? v.avatar({ ...me, deco: k }) : kind === 'fx' ? (k ? fxLayer(k) : '') : kind === 'plate' ? `<span class="${k ? `plate plate-${k}` : ''}">なまえ</span>` : ''}</span><span class="decor-name">${t}${lv < K.unlockLevel(kind, k) && (me[kind] || '') !== k ? `<small class="need-lv">Lv.${K.unlockLevel(kind, k)}で解放</small>` : ''}</span></label>`).join('')}
           </div></fieldset>`).join('')}
           <button>保存する</button>
         </form>
-      </section>`;
+      </section>`;};
 module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie, respondToggle, push, normalizeUsername, forgetSessions, USERNAME_RE }) => {
   const { dayStart } = require('../newyear');
   const MAX_RENAMES_PER_DAY = 3;
@@ -468,7 +469,9 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
   });
 
   app.post('/settings/decor', async (req, res) => {
-    const get = (k) => (valid(k, String(req.body?.[k] || '')) ? String(req.body[k] || '') : '');
+    const lv = req.me.is_admin ? 99 : K.level((await db.get('SELECT kp FROM users WHERE id = ?', [req.me.id])).kp || 0);
+    // 解放前のものは選べない (すでに選んでいるものは、そのまま使える)
+    const get = (k) => { const x = String(req.body?.[k] || ''); return valid(k, x) && (lv >= K.unlockLevel(k, x) || x === req.me[k]) ? x : req.me[k] || ''; };
     await db.run('UPDATE users SET deco = ?, fx = ?, frame = ?, plate = ? WHERE id = ?', [get('deco'), get('fx'), get('frame'), get('plate'), req.me.id]);
     flash(res, 'ok', 'プロフィールの飾りを保存しました。');
     res.redirect('/settings');

@@ -107,6 +107,16 @@ const SCHEMA = `
     PRIMARY KEY (user_id, channel_id)
   );
   -- 動画は 2MB ずつに分けて保存する (1回の通信とメモリを小さく保つため)
+  -- 古墳ワールド: 古墳ポイントの記録 / 集めたはにわ
+  CREATE TABLE IF NOT EXISTS kofun_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL, pts INTEGER NOT NULL, day TEXT NOT NULL, created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS kofun_log_user_day ON kofun_log(user_id, day, kind);
+  CREATE TABLE IF NOT EXISTS haniwa_owned (
+    user_id INTEGER NOT NULL REFERENCES users(id), item TEXT NOT NULL, qty INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (user_id, item)
+  );
   -- 絵文字リアクション (Discord のように、はにわに絵文字をつける)
   CREATE TABLE IF NOT EXISTS reactions (
     post_id INTEGER NOT NULL REFERENCES posts(id),
@@ -318,6 +328,7 @@ const COLUMNS = [
   ['sessions', 'created_at', 'INTEGER'],
   ['sessions', 'last_seen', 'INTEGER'],
   ['users', 'deco', "TEXT NOT NULL DEFAULT ''"], ['users', 'fx', "TEXT NOT NULL DEFAULT ''"], ['users', 'frame', "TEXT NOT NULL DEFAULT ''"], ['users', 'plate', "TEXT NOT NULL DEFAULT ''"], // プロフィールの飾り
+  ['users', 'kp', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'streak', 'INTEGER NOT NULL DEFAULT 0'], ['users', 'kofun_day', 'TEXT'], ['users', 'dig_day', 'TEXT'], ['users', 'placed', "TEXT NOT NULL DEFAULT '[]'"], // 古墳ワールド
   ['users', 'like_word', 'INTEGER NOT NULL DEFAULT 0'], // 0=いいねを「古墳」と呼ぶ 1=元の「いいね」(ハートのまま)
   ['users', 'helsinki', 'INTEGER NOT NULL DEFAULT 0'], // 隠しスキン Helsinki: 0=未解放 1=解放済み 2=使用中
   ['users', 'group_id', 'INTEGER'], // 同じ人の複数アカウントをまとめる (NULL は自分だけ)

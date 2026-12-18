@@ -2343,6 +2343,7 @@ test('バッジは2つまで付けられる (青チェック + AI)', async (t) =
 
 test('プロフィールの飾り: 選んで保存すると、プロフィールと投稿に出る。知らないキーは保存されない', async (t) => {
   const { db, alice, bob } = await world(t);
+  await db.run("UPDATE users SET kp = 2000 WHERE username = 'alice'"); // 解放済み(Lv.10)にしておく
   const res = await alice('/settings/decor', { method: 'POST', form: { deco: 'gold', fx: 'snow', frame: 'neon', plate: 'sunset' } });
   assert.equal(res.status, 302);
   const row = await db.get("SELECT deco, fx, frame, plate FROM users WHERE username = 'alice'");
@@ -2355,7 +2356,8 @@ test('プロフィールの飾り: 選んで保存すると、プロフィール
   assert.match(home, /class="av-deco deco-gold"/); assert.match(home, /class="name plate plate-sunset"/);
   assert.match((await alice('/settings')).text, /name="plate" value="sunset" checked/);
   await alice('/settings/decor', { method: 'POST', form: { deco: '"><script>', fx: 'nope', frame: '', plate: 'x' } });
-  assert.deepEqual({ ...(await db.get("SELECT deco, fx, frame, plate FROM users WHERE username = 'alice'")) }, { deco: '', fx: '', frame: '', plate: '' });
+  // 知らない値は無視して、いまの設定のまま。空にすると外れる
+  assert.deepEqual({ ...(await db.get("SELECT deco, fx, frame, plate FROM users WHERE username = 'alice'")) }, { deco: 'gold', fx: 'snow', frame: '', plate: 'sunset' });
 });
 
 test('飾りの表示: 3D と 2D を切り替えられる (この端末の設定)', async (t) => {
@@ -2382,4 +2384,44 @@ test('いいねの呼び方: 古墳 / いいね を選べる (本人の画面と
   assert.doesNotMatch((await bob('/')).text, /data-like/);
   await alice('/settings/like-word', { method: 'POST', form: { mode: 'kofun' } });
   assert.equal((await db.get("SELECT like_word FROM users WHERE username = 'alice'")).like_word, 0);
+});
+
+
+test('古墳ワールド: ポイントは上限つき、発掘は1日1回、並べられる数はレベルしだい、飾りはレベルで解放', async (t) => {
+  const { db, alice, bob } = await world(t);
+  const K = require('../src/kofun');
+  const k = K.create(db, () => 0.99); // 乱数を固定 (最後の候補)
+  const uid = (await db.get("SELECT id FROM users WHERE username = 'alice'")).id;
+  assert.equal(K.level(0), 1); assert.equal(K.level(20), 2); assert.equal(K.level(1400), 10); assert.equal(K.level(99999), 10);
+  // 上限: 投稿は1日15まで (3×5回)
+  let total = 0; for (let i = 0; i < 8; i++) total += await k.award(uid, 'post');
+  assert.equal(total, 15);
+  assert.equal((await db.get('SELECT kp FROM users WHERE id = ?', [uid])).kp, 15);
+  // 発掘: はじめては円筒はにわ。同じ日にもう一度は不可
+  const user = await db.get('SELECT * FROM users WHERE id = ?', [uid]);
+  const d1 = await k.dig(user); assert.equal(d1.item.key, 'entou');
+  assert.equal((await k.dig(await db.get('SELECT * FROM users WHERE id = ?', [uid]))).error, 'done');
+  assert.deepEqual(await k.owned(uid), { entou: 1 });
+  // 並べる: 持っている数まで、Lv.1 は3体まで
+  assert.deepEqual((await k.place(await db.get('SELECT * FROM users WHERE id = ?', [uid]), 'entou', true)).placed, ['entou']);
+  assert.equal((await k.place(await db.get('SELECT * FROM users WHERE id = ?', [uid]), 'entou', true)).error, 'no-more');
+  assert.equal((await k.place(await db.get('SELECT * FROM users WHERE id = ?', [uid]), 'kin', true)).error, 'not-owned');
+  // 画面
+  const page = (await alice('/kofun')).text;
+  assert.match(page, /古墳ポイント/); assert.match(page, /data-kofun=/); assert.match(page, /円筒はにわ/);
+  assert.match((await bob(`/kofun/alice`)).text, /aliceの古墳/);
+  assert.match((await bob('/village')).text, /data-village=/);
+  // 飾りの解放: Lv.1 では金の輪は選べない。Lv.3 以上で選べる
+  await alice('/settings/decor', { method: 'POST', form: { deco: 'gold' } });
+  assert.equal((await db.get("SELECT deco FROM users WHERE username = 'alice'")).deco, '');
+  await db.run('UPDATE users SET kp = 120 WHERE id = ?', [uid]);
+  await alice('/settings/decor', { method: 'POST', form: { deco: 'gold' } });
+  assert.equal((await db.get("SELECT deco FROM users WHERE username = 'alice'")).deco, 'gold');
+  // 投稿とリアクションでポイントが入る (いいねをもらった側)
+  const before = (await db.get('SELECT kp FROM users WHERE id = ?', [uid])).kp;
+  await alice('/posts', { method: 'POST', form: { body: 'ポイントのテスト' } });
+  const pid = (await db.get('SELECT MAX(id) AS id FROM posts')).id;
+  await bob(`/posts/${pid}/like`, { method: 'POST', headers: { 'x-requested-with': 'fetch' } });
+  await new Promise((ok) => setTimeout(ok, 100));
+  assert.equal((await db.get('SELECT kp FROM users WHERE id = ?', [uid])).kp, before + 1); // 投稿はこの日の上限に達しているので、いいねの1ポイントだけ
 });

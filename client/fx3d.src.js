@@ -4,7 +4,7 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, Group, Mesh, Points, BufferGeometry, BufferAttribute, InstancedMesh, Object3D, InstancedBufferAttribute,
   TorusGeometry, SphereGeometry, BoxGeometry, PlaneGeometry, ShapeGeometry, Shape, CanvasTexture, ShaderMaterial, MeshStandardMaterial, MeshPhysicalMaterial,
   MeshBasicMaterial, PointsMaterial, AdditiveBlending, BackSide, DoubleSide, AmbientLight, DirectionalLight, HemisphereLight, PMREMGenerator, Euler, Quaternion, Vector3,
-  SRGBColorSpace, ACESFilmicToneMapping, MathUtils, Float32BufferAttribute,
+  SRGBColorSpace, ACESFilmicToneMapping, MathUtils, Float32BufferAttribute, LatheGeometry, ExtrudeGeometry, CylinderGeometry, ConeGeometry, CircleGeometry, RingGeometry, Vector2, Raycaster, TubeGeometry, CatmullRomCurve3, Sprite, SpriteMaterial, FogExp2, Path,
 } from 'three';
 
 const TAU = Math.PI * 2;
@@ -199,6 +199,114 @@ function buildFx(kind, aspect) {
   return { scene, cam, tick: (t, dt) => upd.forEach((f) => f(t, dt)) };
 }
 
+// ---------- 古墳ワールド ----------
+const TERRA = new MeshStandardMaterial({ color: 0xc4693d, roughness: .88 }); const TERRA_D = new MeshStandardMaterial({ color: 0x8a4524, roughness: .9 });
+const GRASS = new MeshStandardMaterial({ color: 0x6cc06a, roughness: .95 }); const GRASS_L = new MeshStandardMaterial({ color: 0x86d884, roughness: .95 });
+const eyes = (g, y, z, r = .045, sx = .11) => { const m = new MeshStandardMaterial({ color: 0x2b1608, roughness: .5 }); [-1, 1].forEach((k) => { const e = new Mesh(new SphereGeometry(r, 8, 6), m); e.position.set(k * sx, y, z); g.add(e); }); };
+function haniwa(key) { // はにわの立体 (丸や筒を組み合わせた、素朴な形)
+  const g = new Group(); const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
+  const cyl = (rt, rb, h, seg = 20) => new CylinderGeometry(rt, rb, h, seg); const sph = (r) => new SphereGeometry(r, 20, 14); const box = (w, h, d) => new BoxGeometry(w, h, d);
+  const person = (body, headMat = body) => { add(cyl(.2, .26, .52), body, 0, .26, 0); add(sph(.17), headMat, 0, .68, 0); eyes(g, .7, .15); add(cyl(.2, .2, .05), TERRA_D, 0, .3, 0); };
+  if (key === 'entou') { add(cyl(.2, .22, .7), TERRA, 0, .35, 0); [.2, .42].forEach((y) => add(new TorusGeometry(.215, .03, 8, 24), TERRA_D, 0, y, 0, Math.PI / 2)); add(cyl(.3, .3, .1), TERRA_D, 0, .05, 0); }
+  else if (key === 'ie') { add(box(.55, .35, .45), TERRA, 0, .18, 0); const r = add(new CylinderGeometry(0, .46, .34, 4), TERRA_D, 0, .52, 0, 0, Math.PI / 4); r.scale.set(1.1, 1, .9); add(box(.12, .2, .02), TERRA_D, 0, .12, .23); }
+  else if (key === 'tate') { const s = new Shape(); s.moveTo(0, 0); s.lineTo(.3, .08); s.lineTo(.3, .6); s.lineTo(0, .8); s.lineTo(-.3, .6); s.lineTo(-.3, .08); s.closePath(); const m = new Mesh(new ExtrudeGeometry(s, { depth: .1, bevelSize: .03, bevelThickness: .03, bevelSegments: 2 }), TERRA); m.position.z = -.05; g.add(m); add(box(.04, .6, .13), TERRA_D, 0, .4, 0); add(box(.5, .04, .13), TERRA_D, 0, .4, 0); }
+  else if (key === 'tori') { add(sph(.26), TERRA, 0, .35, 0).scale.set(1, .8, 1.35); add(sph(.13), TERRA, 0, .62, .22); add(new ConeGeometry(.05, .16, 8), TERRA_D, 0, .6, .38, Math.PI / 2); add(box(.04, .22, .04), TERRA_D, -.07, .12, 0); add(box(.04, .22, .04), TERRA_D, .07, .12, 0); [-1, 1].forEach((k) => add(box(.04, .2, .34), TERRA_D, k * .27, .38, -.02, 0, 0, k * .4)); eyes(g, .66, .31, .025, .06); }
+  else if (key === 'inu') { add(sph(.22), TERRA, 0, .32, 0).scale.set(.9, .8, 1.5); add(sph(.14), TERRA, 0, .5, .3); add(new ConeGeometry(.05, .14, 6), TERRA_D, -.07, .66, .28); add(new ConeGeometry(.05, .14, 6), TERRA_D, .07, .66, .28); [-1, 1].forEach((k) => [-.15, .17].forEach((z) => add(box(.07, .24, .07), TERRA_D, k * .1, .12, z))); add(new CylinderGeometry(.03, .03, .22, 6), TERRA_D, 0, .42, -.36, -.8); eyes(g, .54, .41, .025, .06); }
+  else if (key === 'heishi') { person(TERRA); add(new ConeGeometry(.19, .16, 14), TERRA_D, 0, .84, 0); add(cyl(.025, .025, .9), TERRA_D, .3, .45, 0); add(new ConeGeometry(.05, .14, 6), TERRA_D, .3, .95, 0); add(box(.4, .07, .3), TERRA_D, 0, .42, 0).scale.set(1, 1, .75); }
+  else if (key === 'uma') { add(sph(.26), TERRA, 0, .45, 0).scale.set(1, .75, 1.7); add(cyl(.09, .13, .42), TERRA, 0, .68, .34, .5); add(box(.14, .15, .3), TERRA, 0, .86, .5); [-1, 1].forEach((k) => [-.3, .3].forEach((z) => add(cyl(.045, .05, .35), TERRA_D, k * .13, .17, z))); add(box(.3, .05, .22), TERRA_D, 0, .62, 0); add(new CylinderGeometry(.03, .02, .3, 6), TERRA_D, 0, .55, -.5, -.9); eyes(g, .9, .55, .02, .08); }
+  else if (key === 'miko') { add(new ConeGeometry(.3, .62, 20), TERRA, 0, .31, 0); add(sph(.15), TERRA, 0, .72, 0); add(box(.34, .09, .2), TERRA_D, 0, .83, 0); eyes(g, .74, .13, .035, .07); [-1, 1].forEach((k) => add(cyl(.045, .045, .36), TERRA, k * .22, .42, .1, .6, 0, k * .35)); add(new TorusGeometry(.05, .015, 6, 12), TERRA_D, 0, .52, .27); }
+  else if (key === 'odori') { person(TERRA); [-1, 1].forEach((k) => add(cyl(.05, .05, .42), TERRA, k * .28, .78, 0, 0, 0, -k * .55)); }
+  else if (key === 'rikishi') { add(sph(.34), TERRA, 0, .3, 0).scale.set(1.1, .9, 1); add(sph(.17), TERRA, 0, .68, 0); add(new ConeGeometry(.12, .12, 10), TERRA_D, 0, .88, 0); eyes(g, .7, .15, .035, .07); [-1, 1].forEach((k) => add(sph(.1), TERRA, k * .4, .38, .05)); add(new TorusGeometry(.33, .04, 8, 24), TERRA_D, 0, .22, 0, Math.PI / 2); }
+  else if (key === 'kin') { const gold = new MeshStandardMaterial({ color: 0xffc83d, metalness: 1, roughness: .22, envMapIntensity: 1.5 }); person(gold); add(new ConeGeometry(.19, .16, 14), gold, 0, .84, 0); g.userData.glow = 0xffd75a; }
+  else if (key === 'magatama') { const jade = new MeshPhysicalMaterial({ color: 0x1fb86a, roughness: .1, clearcoat: 1, metalness: .1, envMapIntensity: 1.5 }); const c = new CatmullRomCurve3([new Vector3(.18, .62, 0), new Vector3(0, .78, 0), new Vector3(-.2, .55, 0), new Vector3(-.05, .3, 0), new Vector3(.16, .38, 0)]); add(new TubeGeometry(c, 40, .1, 12), jade, 0, 0, 0); add(sph(.12), jade, .18, .64, 0); g.userData.glow = 0x5ff0a0; g.userData.float = true; }
+  else add(cyl(.2, .22, .6), TERRA, 0, .3, 0);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+  return g;
+}
+function moundGroup(level, { mini = false } = {}) {
+  const g = new Group(); const R = 1.7 + level * .13; const H = .85 + level * .09;
+  const tiers = level >= 6 ? 3 : level >= 3 ? 2 : 1;
+  const radii = [[R], [R, R * .62], [R, R * .74, R * .48]][tiers - 1]; const hs = [[H], [H * .5, H], [H * .4, H * .72, H]][tiers - 1];
+  const pts = [new Vector2(0, H)];
+  for (let k = tiers - 1; k >= 0; k--) { pts.push(new Vector2(radii[k] - .12, hs[k])); pts.push(new Vector2(radii[k] - .02, hs[k] - .07)); pts.push(new Vector2(radii[k] + .1, k ? hs[k - 1] : 0)); }
+  pts.reverse(); const round = new Mesh(new LatheGeometry(pts, 72), GRASS); g.add(round);
+  const keyhole = level >= 5; let Lf = 0;
+  if (keyhole) {
+    Lf = R * .95; const w0 = R * .48; const w1 = R * .82; const x0 = R * .55;
+    const sh = new Shape(); sh.moveTo(x0, -w0); sh.lineTo(x0 + Lf, -w1); sh.lineTo(x0 + Lf, w1); sh.lineTo(x0, w0); sh.closePath();
+    const front = new Mesh(new ExtrudeGeometry(sh, { depth: H * .6, bevelEnabled: true, bevelSize: .14, bevelThickness: .12, bevelSegments: 4 }), GRASS); front.rotation.x = -Math.PI / 2; g.add(front);
+    if (level >= 8) { const sh2 = new Shape(); const a = x0 + Lf * .25; sh2.moveTo(a, -w0 * .7); sh2.lineTo(a + Lf * .6, -w1 * .7); sh2.lineTo(a + Lf * .6, w1 * .7); sh2.lineTo(a, w0 * .7); sh2.closePath(); const f2 = new Mesh(new ExtrudeGeometry(sh2, { depth: H * .28, bevelEnabled: true, bevelSize: .08, bevelThickness: .06, bevelSegments: 2 }), GRASS_L); f2.rotation.x = -Math.PI / 2; f2.position.y = H * .6; g.add(f2); }
+  }
+  const cxo = keyhole ? -(Lf + R * .55 - R) / 2 : 0; // 全体の中心を原点へ
+  g.children.forEach((c) => { c.position.x += cxo; });
+  if (level >= 7 && !mini) { // 堀
+    const rx = R + (keyhole ? (Lf + R * .55 - R) / 2 : 0) + 1.15; const ry = R + 1.1; const out = new Shape(); out.absellipse(0, 0, rx, ry, 0, TAU); const hole = new Path(); hole.absellipse(0, 0, rx - .5, ry - .5, 0, TAU, true); out.holes.push(hole);
+    const water = new Mesh(new ShapeGeometry(out, 64), new MeshStandardMaterial({ color: 0x3ea6e6, roughness: .08, metalness: .25, envMapIntensity: 1.6, transparent: true, opacity: .92 })); water.rotation.x = -Math.PI / 2; water.position.y = .025; g.add(water);
+  }
+  const trees = mini ? Math.min(4, Math.max(0, level - 4)) : level >= 6 ? 4 + (level - 5) * 2 : 0;
+  const rrx = R + (keyhole ? (Lf + R * .55 - R) / 2 : 0) + 2.1; const rry = R + 2.0;
+  for (let i = 0; i < trees; i++) {
+    const a = (i / trees) * TAU + .4; const t = new Group(); const s = .8 + ((i * 37) % 7) / 10;
+    const trunk = new Mesh(new CylinderGeometry(.06, .08, .35, 6), new MeshStandardMaterial({ color: 0x6b4a2b })); trunk.position.y = .17; t.add(trunk);
+    [[.42, .55, .75], [.32, .5, 1.05]].forEach(([r, h, y]) => { const c = new Mesh(new ConeGeometry(r * s * .9, h * s, 8), new MeshStandardMaterial({ color: 0x2f7a3f, roughness: .9 })); c.position.y = y * s * .6 + .18; t.add(c); });
+    t.position.set(Math.cos(a) * rrx, 0, Math.sin(a) * rry); t.scale.setScalar(s * 1.2); g.add(t);
+  }
+  if (level >= 10 && !mini) { // 最大レベル: 金の旗
+    const pole = new Mesh(new CylinderGeometry(.03, .03, 1.6, 8), TERRA_D); pole.position.set(cxo, H + .8, 0); g.add(pole);
+    const flag = new Mesh(new PlaneGeometry(.8, .5), new MeshStandardMaterial({ color: 0xffc83d, metalness: .9, roughness: .3, side: DoubleSide, emissive: 0x553300, envMapIntensity: 1.3 })); flag.position.set(cxo + .42, H + 1.35, 0); g.add(flag); g.userData.flag = flag;
+  }
+  g.userData.dims = { R, H, cxo, keyhole, Lf, radii, hs, rrx, rry };
+  return g;
+}
+const slotsAt = (d) => { // はにわを置く場所 (中心の座標, 高さ)
+  const { R, H, cxo, keyhole, Lf, radii, hs } = d; const out = [];
+  const top = radii[radii.length - 1]; const topH = hs[hs.length - 1];
+  out.push([cxo, topH, 0]);
+  for (let i = 0; i < 3; i++) out.push([cxo + Math.cos(i * TAU / 3 + .5) * top * .6, topH, Math.sin(i * TAU / 3 + .5) * top * .6]);
+  const midR = radii.length > 1 ? (radii[1] + (radii[2] || radii[1] * .6)) / 2 : R * .6; const midH = radii.length > 1 ? hs[hs.length - 2] : H * .85;
+  for (let i = 0; i < 4; i++) out.push([cxo + Math.cos(i * TAU / 4 + 1) * midR, midH, Math.sin(i * TAU / 4 + 1) * midR]);
+  for (let i = 0; i < 6; i++) out.push([cxo + Math.cos(i * TAU / 6 + .2) * (R + .5), 0, Math.sin(i * TAU / 6 + .2) * (R + .5) * .95]);
+  if (keyhole) for (let i = 0; i < 3; i++) out.push([cxo + R * .55 + Lf * (.3 + i * .25), H * .62, (i - 1) * R * .35]);
+  return out;
+};
+function buildKofun(data) {
+  const scene = new Scene(); scene.environment = env; scene.fog = new FogExp2(0xdcefe6, .012);
+  scene.add(new HemisphereLight(0xdff1ff, 0x6a8a55, .55)); const sun = new DirectionalLight(0xfff1d0, 3); sun.position.set(5, 8, 4); scene.add(sun);
+  const g = moundGroup(data.level); scene.add(g); const d = g.userData.dims;
+  const ground = new Mesh(new CircleGeometry(14, 64), new MeshStandardMaterial({ color: 0x558f43, roughness: 1 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -.005; scene.add(ground);
+  const slots = slotsAt(d); const items = [];
+  data.placed.slice(0, slots.length).forEach((key, i) => { const h = haniwa(key); const [x, y, z] = slots[i]; h.position.set(x, y, z); const a = Math.atan2(z, x - d.cxo); h.rotation.y = -a + Math.PI / 2; h.scale.setScalar(1.5); scene.add(h); items.push(h);
+    if (h.userData.glow) { const l = new Sprite(new SpriteMaterial({ map: soft(), color: h.userData.glow, transparent: true, opacity: .75, blending: AdditiveBlending, depthWrite: false })); l.scale.set(1.3, 1.3, 1); l.position.set(0, .5, 0); h.add(l); } });
+  const cam = new PerspectiveCamera(36, 1.6, .1, 80); const span = d.R + (d.keyhole ? d.Lf * .6 : 0) + 3.2;
+  const st = { yaw: .6, pitch: .52, dist: span * 1.75, auto: true, drag: 0 };
+  const tick = (t, dt) => {
+    if (st.auto) st.yaw += dt * .12; else st.drag = Math.max(0, st.drag - dt);
+    cam.position.set(Math.sin(st.yaw) * Math.cos(st.pitch) * st.dist, Math.sin(st.pitch) * st.dist + 1, Math.cos(st.yaw) * Math.cos(st.pitch) * st.dist); cam.lookAt(0, d.H * .45, 0);
+    items.forEach((h, i) => { if (h.userData.float) { h.position.y = slots[i][1] + .12 + Math.sin(t * 2 + i) * .06; h.rotation.y += dt * .8; } });
+    if (g.userData.flag) { g.userData.flag.rotation.y = Math.sin(t * 2.4) * .25; }
+  };
+  return { scene, cam, tick, st };
+}
+function buildVillage(rows) {
+  const scene = new Scene(); scene.environment = env; scene.fog = new FogExp2(0xdcefe6, .005);
+  scene.add(new HemisphereLight(0xdff1ff, 0x6a8a55, .55)); const sun = new DirectionalLight(0xfff1d0, 3); sun.position.set(20, 30, 14); scene.add(sun);
+  const n = rows.length; const gap = 7.2; const R = Math.sqrt(n) * gap * .62 + 9;
+  const ground = new Mesh(new CircleGeometry(R + 18, 80), new MeshStandardMaterial({ color: 0x558f43, roughness: 1 })); ground.rotation.x = -Math.PI / 2; scene.add(ground);
+  const path = new Mesh(new RingGeometry(1, R * .55, 64), new MeshStandardMaterial({ color: 0xcdb98f, roughness: 1, transparent: true, opacity: .0 })); path.rotation.x = -Math.PI / 2; scene.add(path);
+  const hits = []; const labels = []; const golden = Math.PI * (3 - Math.sqrt(5));
+  rows.forEach((r, i) => {
+    const m = moundGroup(r.level, { mini: true }); const rad = gap * Math.sqrt(i + .6) * .78; const a = i * golden;
+    const s = .5 + r.level * .045; m.scale.setScalar(s); m.position.set(Math.cos(a) * rad, 0, Math.sin(a) * rad); m.rotation.y = rnd(0, TAU); scene.add(m);
+    const hit = new Mesh(new CylinderGeometry(m.userData.dims.R * s * 1.4, m.userData.dims.R * s * 1.4, 3, 12), new MeshBasicMaterial({ visible: false })); hit.position.copy(m.position); hit.position.y = 1.5; hit.userData.row = r; scene.add(hit); hits.push(hit);
+    labels.push({ r, pos: new Vector3(m.position.x, m.userData.dims.H * s + .9, m.position.z) });
+    r.placed.slice(0, 1).forEach((k) => { const h = haniwa(k); h.scale.setScalar(.6 * s * 1.3); h.position.set(m.position.x, m.userData.dims.H * s, m.position.z); scene.add(h); });
+  });
+  const cam = new PerspectiveCamera(38, 1, .5, 300);
+  const st = { yaw: .5, pitch: .75, dist: Math.max(24, R * 1.7), auto: true, minD: 8, maxD: R * 3.2 };
+  const tick = (t, dt) => { if (st.auto) st.yaw += dt * .05; cam.position.set(Math.sin(st.yaw) * Math.cos(st.pitch) * st.dist, Math.sin(st.pitch) * st.dist, Math.cos(st.yaw) * Math.cos(st.pitch) * st.dist); cam.lookAt(0, 0, 0); };
+  return { scene, cam, tick, st, hits, labels };
+}
+
 // ---------- 対象の登録・ループ ----------
 const targets = new Set(); let raf = 0; let last = 0;
 function sizeOf(el, scale = 1) { const r = el.getBoundingClientRect(); return { w: Math.max(1, Math.round(r.width * scale)), h: Math.max(1, Math.round(r.height * scale)) }; }
@@ -227,7 +335,64 @@ function addBanner(cv) {
 }
 function render(T, dt) {
   if (!T.w || !T.b) return; T.t += dt;
-  if (T.type === 'ring') { T.b.extra.tick(T.t, dt); draw(T, T.b.scene, T.b.cam); } else { T.b.tick(T.t, dt); draw(T, T.b.scene, T.b.cam); }
+  if (T.type === 'ring') T.b.extra.tick(T.t, dt); else T.b.tick(T.t, dt);
+  if (T.type === 'k' || T.type === 'v') { T.b.cam.aspect = T.w / T.h; T.b.cam.updateProjectionMatrix(); }
+  draw(T, T.b.scene, T.b.cam);
+  if (T.type === 'v') labelsOf(T);
+}
+// 村の名札 (3D の位置を画面の位置に直して、HTML の札を重ねる)
+const _v = new Vector3();
+function labelsOf(T) {
+  const { cam, labels } = T.b; const W = T.w; const H = T.h; let shown = 0;
+  labels.forEach((l) => {
+    _v.copy(l.pos).project(cam); const ok = _v.z < 1 && Math.abs(_v.x) < 1.1 && Math.abs(_v.y) < 1.1;
+    const dist = cam.position.distanceTo(l.pos); const show = ok && dist < T.b.st.dist * 1.15 && shown < 40;
+    if (show) shown++; l.el.style.display = show ? '' : 'none';
+    if (show) l.el.style.transform = `translate(${(_v.x * .5 + .5) * W}px, ${(-_v.y * .5 + .5) * H}px) translate(-50%, -100%)`;
+  });
+}
+function addKofun(stage) {
+  if (stage._k3) return; let data; try { data = JSON.parse(stage.dataset.kofun); } catch { return; }
+  renderer();
+  const cv = document.createElement('canvas'); cv.className = 'k3d'; cv.setAttribute('aria-hidden', 'true'); stage.appendChild(cv);
+  const T = { el: stage, cv, ctx: cv.getContext('2d'), w: 0, h: 0, vis: true, t: 0, type: 'k', b: buildKofun(data) }; stage._k3 = T;
+  const resize = () => { const s = sizeOf(stage); if (!s.w) return; const d = DPR(); T.w = s.w; T.h = s.h; cv.width = Math.round(s.w * d); cv.height = Math.round(s.h * d); };
+  resize(); new ResizeObserver(resize).observe(stage);
+  new IntersectionObserver((e) => { T.vis = e[0].isIntersecting; kick(); }).observe(stage);
+  let down = null;
+  cv.addEventListener('pointerdown', (e) => { down = { x: e.clientX, id: e.pointerId }; });
+  cv.addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - down.x; if (Math.abs(dx) > 2) { T.b.st.auto = false; try { cv.setPointerCapture(e.pointerId); } catch {} } T.b.st.yaw -= dx * .012; down.x = e.clientX; });
+  const up = () => { down = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  stage.classList.add('is3d'); targets.add(T); render(T, 0);
+}
+function addVillage(stage) {
+  if (stage._v3) return; let rows; try { rows = JSON.parse(stage.dataset.village); } catch { return; }
+  renderer(); stage.textContent = '';
+  const cv = document.createElement('canvas'); stage.appendChild(cv);
+  const b = buildVillage(rows);
+  b.labels.forEach((l) => { const el = document.createElement('div'); el.className = `vlabel${l.r.me ? ' me' : ''}`; el.textContent = `${l.r.name} Lv.${l.r.level}`; el.style.cssText = 'left:0;top:0;display:none'; stage.appendChild(el); l.el = el; });
+  const T = { el: stage, cv, ctx: cv.getContext('2d'), w: 0, h: 0, vis: true, t: 0, type: 'v', b }; stage._v3 = T;
+  const resize = () => { const s = sizeOf(stage); if (!s.w) return; const d = DPR(); T.w = s.w; T.h = s.h; cv.width = Math.round(s.w * d); cv.height = Math.round(s.h * d); };
+  resize(); new ResizeObserver(resize).observe(stage);
+  new IntersectionObserver((e) => { T.vis = e[0].isIntersecting; kick(); }).observe(stage);
+  // 操作: ドラッグで回す・つまんで/ホイールで寄る・タップで古墳へ
+  const ptr = new Map(); let moved = 0; let pinch = 0; const ray = new Raycaster();
+  cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0; b.st.auto = false; pinch = 0; });
+  cv.addEventListener('pointermove', (e) => {
+    const p = ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x; const dy = e.clientY - p.y;
+    if (ptr.size === 2) { const [a, c] = [...ptr.values()]; const d0 = Math.hypot(a.x - c.x, a.y - c.y); p.x = e.clientX; p.y = e.clientY; const [a2, c2] = [...ptr.values()]; const d1 = Math.hypot(a2.x - c2.x, a2.y - c2.y); if (d0) b.st.dist = Math.min(b.st.maxD, Math.max(b.st.minD, b.st.dist * (d0 / d1))); moved += 9; return; }
+    p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); b.st.yaw -= dx * .008; b.st.pitch = Math.min(1.25, Math.max(.25, b.st.pitch + dy * .006));
+  });
+  const end = (e) => {
+    const was = ptr.has(e.pointerId); ptr.delete(e.pointerId);
+    if (was && ptr.size === 0 && moved < 8 && e.type === 'pointerup') { // タップ
+      const r = cv.getBoundingClientRect(); ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, b.cam);
+      const hit = ray.intersectObjects(b.hits)[0]; if (hit) location.assign(`/kofun/${encodeURIComponent(hit.object.userData.row.username)}`);
+    }
+  };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); b.st.dist = Math.min(b.st.maxD, Math.max(b.st.minD, b.st.dist * (1 + e.deltaY * .001))); b.st.auto = false; }, { passive: false });
+  targets.add(T); render(T, 0);
 }
 function loop(now) {
   raf = 0; const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; let n = 0;
@@ -255,6 +420,8 @@ function scan() {
   document.querySelectorAll('.av-deco').forEach(addRing);
   document.querySelectorAll('canvas.fx-canvas[data-fx]').forEach(addBanner);
   document.querySelectorAll('.profile[class*="frame-"]').forEach(tiltCard);
+  document.querySelectorAll('.kofun-stage[data-kofun]').forEach(addKofun);
+  document.querySelectorAll('.village-stage[data-village]').forEach(addVillage);
   kick();
 }
 export function start() { renderer(); scan(); let tm = 0; new MutationObserver(() => { clearTimeout(tm); tm = setTimeout(scan, 60); }).observe(document.documentElement, { childList: true, subtree: true }); document.addEventListener('visibilitychange', kick); }
