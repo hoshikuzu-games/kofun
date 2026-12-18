@@ -24,6 +24,8 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       <span class="grow"><b>${v.esc(r.title)}</b><br><span class="hint">${v.esc(r.hostName || '')} ・ ${r.count}人が参加中</span></span></a>`).join('')}</div>`;
   };
 
+  app.get('/milestones', async (req, res) => render(req, res, 'キリ番', await milestone.listPage(db, v)));
+
   app.get('/', async (req, res) => {
     const tab = ['following', 'random'].includes(req.query.tab) ? req.query.tab : 'all';
     const tabs = v.tabs([['all', 'みんな', '/'], ['random', 'おすすめ', '/?tab=random'], ['following', 'フォロー中', '/?tab=following']], tab);

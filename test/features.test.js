@@ -2473,3 +2473,10 @@ test('キリ番: 合計100はにわ目の人と投稿が、電光掲示板に載
   const home = (await alice('/')).text;
   assert.match(home, /100はにわ目/); assert.match(home, /@bob/); assert.match(home, /100番目のはにわ/);
 });
+
+test('キリ番の一覧ページ', async (t) => {
+  const { db, alice, id } = await world(t); const aid = await id('alice');
+  for (let i = 1; i <= 520; i++) await db.run('INSERT INTO posts (user_id, body, created_at, created_ms) VALUES (?, ?, unixepoch(), ?)', [aid, `p${i}`, i]);
+  const home = (await alice('/')).text; assert.match(home, /500はにわ目/); assert.match(home, /100はにわ目/);
+  const page = (await alice('/milestones')).text; assert.match(page, /500はにわ目/); assert.match(page, /p500/);
+});

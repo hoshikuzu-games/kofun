@@ -25,7 +25,17 @@ async function ticker(db, v) {
   const next = MILESTONES.find((m) => m > total);
   if (next) items.push(`<span>次は ${next.toLocaleString('en-US')}はにわ目まで あと ${(next - total).toLocaleString('en-US')}</span>`);
   if (!items.length) return '';
+  items.push('<a href="/milestones">キリ番の一覧</a>');
   const line = items.join('<i aria-hidden="true">◆</i>');
   return `<section class="led" aria-label="キリ番の掲示板"><div class="led-track" style="--dur:${Math.max(18, Math.round(line.replace(/<[^>]+>/g, '').length * .45))}s"><div>${line}</div><div aria-hidden="true">${line}</div></div></section>`;
 }
-module.exports = { MILESTONES, check, ticker };
+// キリ番の一覧ページ (HTML)
+async function listPage(db, v) {
+  const total = await check(db);
+  const rows = await db.all(`SELECT m.n, m.post_id, m.created_at, u.username, u.display_name, p.body FROM milestones m JOIN users u ON u.id = m.user_id LEFT JOIN posts p ON p.id = m.post_id ORDER BY m.n DESC`);
+  const next = MILESTONES.find((m) => m > total);
+  return `<section class="card narrow"><h1>キリ番</h1><p class="hint">みんなのはにわの合計が ${total.toLocaleString('en-US')} になりました。${next ? `次は ${next.toLocaleString('en-US')}はにわ目まで あと ${(next - total).toLocaleString('en-US')}。` : ''}</p>
+    <ul class="dev-list">${rows.map((r) => `<li><b>${r.n.toLocaleString('en-US')}はにわ目</b> <a href="/u/${v.esc(r.username)}">${v.esc(r.display_name)} <span class="hint">@${v.esc(r.username)}</span></a>
+      ${r.body ? `<div><a href="/posts/${r.post_id}">${v.esc([...String(r.body)].slice(0, 60).join(''))}</a></div>` : '<div class="hint">(このはにわは削除されました)</div>'}</li>`).join('') || '<li class="hint">まだありません。</li>'}</ul></section>`;
+}
+module.exports = { MILESTONES, check, ticker, listPage };
