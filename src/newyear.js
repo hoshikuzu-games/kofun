@@ -52,15 +52,15 @@ function rankList(v, rank) {
 function banner(v, winner, now = Math.floor(Date.now() / 1000), rank = []) {
   const open = now - dayStart(now) < WINDOW;
   if (!winner) {
-    return `<div class="card newyear"><div class="ny-title">${v.icon('newyear')} 毎日0時のハッピーニューイヤー</div>
-      <p class="hint">${open ? '0時ぴったりに「ハッピーニューイヤー」と投稿しよう。今日の一番乗りはまだいません。' : '今日は一番乗りがいませんでした。明日の0時に挑戦しよう！ (受付は 0:00〜9:59)'}</p></div>`;
+    return `<details class="card newyear"><summary class="ny-title">${v.icon('newyear')} 毎日0時のハッピーニューイヤー</summary>
+      <p class="hint">${open ? '0時ぴったりに「ハッピーニューイヤー」と投稿しよう。今日の一番乗りはまだいません。' : '今日は一番乗りがいませんでした。明日の0時に挑戦しよう！ (受付は 0:00〜9:59)'}</p></details>`;
   }
-  return `<div class="card newyear"><div class="ny-title">${v.icon('newyear')} 今日のハッピーニューイヤー一番乗り</div>
+  return `<details class="card newyear"><summary class="ny-title">${v.icon('newyear')} 今日のハッピーニューイヤー一番乗り</summary>
     <a class="ny-winner" href="/posts/${winner.post_id}">${v.avatar(winner, 'small')}
       <span class="name">${v.esc(winner.display_name)}${v.check(winner)}</span>
       <span class="handle">@${v.esc(winner.username)}</span>
       <span class="handle">${clock(winner.ms)}</span></a>
-    ${rank.length > 1 ? rankList(v, rank) : ''}</div>`;
+    ${rank.length > 1 ? rankList(v, rank) : ''}</details>`;
 }
 
 module.exports = { WINDOW, dayStart, findWinner, ranking, banner };

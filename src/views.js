@@ -187,7 +187,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
   const logo = `<a class="logo" href="/">${hel ? `<svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${HEL_GLYPH}</svg>` : ''}${esc(SITE)}</a>`;
   const on = (prefix) => (prefix === '/' ? path === '/' : path.startsWith(prefix)) ? ' active' : '';
   const tab = (href, name, label, n = 0) =>
-    `<a href="${href}" class="tab${on(href)}" aria-label="${label}">${icon(name)}${n > 0 ? `<span class="dot">${n > 99 ? '99+' : n}</span>` : ''}</a>`;
+    `<a href="${href}" class="tab${on(href)}" aria-label="${label}">${icon(name)}<span class="nav-label">${label}</span>${n > 0 ? `<span class="dot">${n > 99 ? '99+' : n}</span>` : ''}</a>`;
   const item = (href, name, label) => `<a href="${href}" class="${on(href).trim()}">${icon(name)}${label}</a>`;
   const sub = !['/', '/search', '/notifications', '/messages', '/compose'].includes(path); // 一覧ではないページには、戻るボタンを出す
   const header = me
@@ -207,6 +207,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
             ${item('/tierlist', 'tier', 'ティア表')}
             ${item('/shogi', 'shogi', '将棋')}
             ${item('/kofun', 'mound', '古墳')}
+            ${item('/daily', 'cards', '毎日のパズル')}
             ${item('/games', 'game', 'ゲーム')}
             ${item('/bookmarks', 'bookmark', 'ブックマーク')}
             ${item('/members', 'users', 'メンバー')}
@@ -217,15 +218,30 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
         </details>
         ${sub ? `<a href="/" class="back-btn" data-back aria-label="戻る">${icon('back')}</a>` : ''}
         ${logo}
-        ${sub ? '<span class="header-spacer"></span>' : ''}<span class="header-spacer"></span>
+        ${sub ? '<span class="header-spacer"></span>' : ''}<a class="head-saved" href="/bookmarks" aria-label="ブックマーク">${icon('bookmark')}</a>
       </header>
       <nav class="tabbar" aria-label="メインメニュー">
         ${tab('/', 'home', 'ホーム')}
         ${tab('/search', 'search', '検索')}
         ${tab('/notifications', 'bell', '通知', counts.notifications)}
         ${tab('/messages', 'chat', 'メッセージ', counts.messages)}
+        <div class="nav-extra">
+          ${item('/bookmarks', 'bookmark', 'ブックマーク')}
+          ${item(`/u/${esc(me.username)}`, 'user', 'プロフィール')}
+          ${item('/settings', 'gear', '設定')}
+        </div>
       </nav>
-      ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}</a>`}`
+      <aside class="world-links" aria-label="古墳ワールド">
+        <a href="/kofun" class="world-art"><strong>マイ古墳</strong><span>Lv. ${require('./kofun').level(me.kp || 0)}</span>${icon('back')}</a>
+        <div class="world-menu">
+          ${item('/village', 'mound', 'みんなの村')}
+          ${item('/daily', 'cards', '毎日のパズル')}
+          ${item('/games', 'game', 'ゲーム')}
+          ${item('/spaces', 'mic', 'スペース')}
+          ${item('/channels', 'hash', 'チャンネル')}
+        </div>
+      </aside>
+      ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}<span>はにわを立てる</span></a>`}`
     : `<header><span class="header-spacer"></span>${logo}<span class="header-spacer"></span></header>`;
   const html = `<!DOCTYPE html>
 <html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}${hel ? ' data-skin="helsinki"' : ''}${fx3d ? ' data-fx3d="1"' : ''}${plainLike ? ' data-like="plain"' : ''}>
@@ -238,7 +254,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" href="/icon-192.png">
-<meta name="theme-color" content="${hel ? '#003580' : '#7a5c3e'}">
+<meta name="theme-color" content="${hel ? '#003580' : '#126859'}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${esc(SITE)}">
 ${showSplash ? `<script src="/splash.js?v=${ASSET_VERSION}"></script>` : ''}
@@ -453,7 +469,7 @@ function postCard(p, me, { linkThread = true } = {}) {
       ${mediaGrid(p.media_ids)}
       ${pollBlock(p, me)}
       ${quoteEmbed(p)}
-      <div class="actions">
+      <div class="post-controls"><div class="actions">
         <a href="/compose?reply=${p.id}" class="act act-reply" title="返信">${icon('reply')}${num(p.reply_count)}</a>
         <details class="repost-wrap">
           <summary class="act act-repost${p.reposted ? ' on' : ''}" title="並べる・引用" data-quotes="${Number(p.quote_count) || 0}">${icon('repost')}${num((p.repost_count || 0) + (p.quote_count || 0))}</summary>
@@ -473,6 +489,7 @@ function postCard(p, me, { linkThread = true } = {}) {
         ${moreMenu(p, me, canDelete)}
       </div>
       <div class="rx" data-rx="${p.id}"><button type="button" class="rx-add" title="絵文字でリアクション" aria-label="絵文字でリアクションをつける">${icon('smileplus')}</button></div>
+      </div>
     </div>
     </div>
   </article>`;
