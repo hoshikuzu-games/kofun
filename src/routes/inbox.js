@@ -81,11 +81,19 @@ module.exports = (app, { db, v, flash, render, notFound, push, forgetSessions, n
   app.get('/messages/new', (req, res) => res.redirect(`/messages/${encodeURIComponent(String(req.query.to || ''))}`));
 
   // ブロックしている・されている相手とは、メッセージのやり取りができない
+// 相手が自分をブロックしているなら、見つからないのではなく「ブロックされています」と出す
+const blockedOrNotFound = async (req, res) => {
+  const b = await db.get(`SELECT u.username FROM users u JOIN blocks k ON k.blocker_id = u.id AND k.blocked_id = :me
+    WHERE u.username = :name AND u.is_active = 1`, { me: req.me.id, name: normalizeUsername(req.params.username) });
+  if (!b) return notFound(req, res, '相手');
+  return render(req, res, 'ブロックされています', `<section class="card narrow"><h1>ブロックされています</h1>
+    <p class="empty">@${v.esc(b.username)} さんにブロックされているため、メッセージを送れません。</p><p><a href="/messages">メッセージ一覧へ</a></p></section>`, 403);
+};
 const partner = (req) => db.get(`SELECT * FROM users WHERE username = :name AND is_active = 1 AND id != :me AND NOT ${blockedWith('users.id')}`, { name: normalizeUsername(req.params.username), me: req.me.id });
 
   app.get('/messages/:username', async (req, res) => {
     const other = await partner(req);
-    if (!other) return notFound(req, res, '相手');
+    if (!other) return blockedOrNotFound(req, res);
     const [rows, , [{ n: unread }]] = await db.batch([
       [`SELECT * FROM messages
         WHERE (sender_id = :me AND recipient_id = :o) OR (sender_id = :o AND recipient_id = :me)
@@ -114,7 +122,7 @@ const partner = (req) => db.get(`SELECT * FROM users WHERE username = :name AND 
 
   app.post('/messages/:username', async (req, res) => {
     const other = await partner(req);
-    if (!other) return notFound(req, res, '相手');
+    if (!other) return blockedOrNotFound(req, res);
     const body = String(req.body.body || '').replace(/\r\n/g, '\n').trim();
     const { images, error } = parseImages(req.body.images);
     if (error) flash(res, 'error', error);

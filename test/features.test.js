@@ -796,15 +796,18 @@ test('ブロック: お互いに見えず、フォロー・メッセージ・反
   // プロフィールは中身が見えない
   assert.match((await alice('/u/bob')).text, /ブロックしています/);
   assert.doesNotMatch((await alice('/u/bob')).text, /bobの投稿/);
-  assert.match((await bob('/u/alice')).text, /ブロックされているため/);
+  assert.match((await bob('/u/alice')).text, /ブロックされています/);
+  assert.match((await bob('/u/alice')).text, /blocked-badge/); // フォローの代わりに「ブロックされています」
   assert.doesNotMatch((await bob('/u/alice')).text, /aliceの投稿/);
-  assert.equal((await bob(`/posts/${ap}`)).status, 404);
+  { const r = await bob(`/posts/${ap}`); assert.equal(r.status, 403); assert.match(r.text, /ブロックされています/); }
+  { const r = await bob('/messages/alice'); assert.equal(r.status, 403); assert.match(r.text, /ブロックされています/); }
+  assert.equal((await bob('/messages/nobody')).status, 404); // いない人は、これまで通り「見つかりません」
   // 通知・未読の数にも出ない
   assert.doesNotMatch((await alice('/')).text, unreadDot);
   assert.doesNotMatch((await alice('/notifications')).text, /があなたのはにわに古墳しました/);
   // フォロー・メッセージ・いいねはできない
   assert.equal((await bob('/u/alice/follow', { method: 'POST', headers: FETCH })).status, 403);
-  assert.equal((await bob('/messages/alice')).status, 404);
+  assert.equal((await bob('/messages/alice')).status, 403);
   assert.equal((await alice('/messages/bob')).status, 404);
   await bob('/messages/alice', { method: 'POST', form: { body: 'ひらいて' } });
   assert.equal((await db.get("SELECT COUNT(*) n FROM messages WHERE body = 'ひらいて'")).n, 0);

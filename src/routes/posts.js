@@ -161,7 +161,13 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const id = Number.parseInt(req.params.id, 10);
     // 投稿と返信は同時に取る (返信先の投稿だけ、投稿が分かってから)
     const [post, replies] = await Promise.all([feed.getPost(db, id, req.me.id), feed.getReplies(db, id, req.me.id)]);
-    if (!post) return notFound(req, res, 'はにわ');
+    if (!post) {
+      // 書いた人にブロックされているなら、見つからないのではなく「ブロックされています」と出す
+      const b = await db.get(`SELECT u.username FROM posts p JOIN users u ON u.id = p.user_id JOIN blocks k ON k.blocker_id = p.user_id AND k.blocked_id = :me
+        WHERE p.id = :id`, { me: req.me.id, id });
+      if (b) return render(req, res, 'ブロックされています', `<section class="card narrow"><h1>ブロックされています</h1><p class="empty">@${v.esc(b.username)} さんにブロックされているため、このはにわは見られません。</p></section>`, 403);
+      return notFound(req, res, 'はにわ');
+    }
     const parent = post.reply_to ? await feed.getPost(db, post.reply_to, req.me.id) : null;
     render(req, res, 'はにわ', `
       ${parent ? `<div class="parent">${v.postCard(parent, req.me)}</div>` : ''}

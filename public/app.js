@@ -621,7 +621,10 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
         headers: { 'x-requested-with': 'fetch', 'content-type': 'application/x-www-form-urlencoded' },
         body: `on=${on ? 1 : 0}`,
       });
-      if (!res.ok) throw new Error(res.status);
+      if (!res.ok) {
+        if (res.status === 403) { const j = await res.json().catch(() => null); if (j && j.error === 'blocked') alert('ブロックされています。'); }
+        throw new Error(res.status);
+      }
       forgetPages();
       const data = await res.json();
       if (pending.get(button) === seq) setState(kind, button, data.on, data.count); // 連打したときは最後の結果だけ反映

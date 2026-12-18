@@ -1324,3 +1324,5 @@ html.skin-fade, html.skin-fade body, html.skin-fade .card, html.skin-fade header
 @media (prefers-reduced-motion: reduce) { #splash { display: none; } }
 
 .nosplash #splash { display: none; }
+
+.blocked-badge { display: inline-block; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-weight: 700; font-size: 14px; }

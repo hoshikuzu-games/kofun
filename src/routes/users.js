@@ -46,7 +46,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         <a class="pop-item" href="/report/user/${name}">${v.icon('flag')}通報</a>
       </div></details>`;
     if (user.i_blocked) return `<form method="post" action="/u/${name}/block"><input type="hidden" name="on" value="0"><button class="secondary">ブロック解除</button></form>`;
-    if (user.blocked_me) return '';
+    if (user.blocked_me) return '<span class="blocked-badge">ブロックされています</span>';
     const bell = user.following ? `<form method="post" action="/u/${name}/alerts" class="inline" data-toggle="alert">
       <button class="button secondary bell${user.alerting ? ' on' : ''}" title="${user.alerting ? 'はにわの通知をオフにする' : 'はにわを通知する'}" aria-pressed="${user.alerting ? 'true' : 'false'}">${v.icon('bell')}</button></form>` : '';
     return `<a class="button secondary" href="/messages/${name}">メッセージ</a>${bell}${v.followButton(user, me)}${more}`;
@@ -55,7 +55,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
   // プロフィールの下に出す、見られない理由
   const hiddenNotice = (user, me) => {
     if (user.i_blocked) return `<p class="empty">@${v.esc(user.username)} さんをブロックしています。</p>`;
-    if (user.blocked_me) return `<p class="empty">@${v.esc(user.username)} さんにブロックされているため、はにわを見られません。</p>`;
+    if (user.blocked_me) return `<p class="empty">@${v.esc(user.username)} さんにブロックされています。はにわは見られず、フォローやメッセージもできません。</p>`;
     if (user.is_private && user.id !== me.id && !user.following) {
       return `<p class="empty">${v.icon('lock')} このアカウントは非公開です。${user.requested ? 'フォローリクエストを送信済みです。承認されるとはにわを見られます。' : 'フォローをリクエストして、承認されるとはにわを見られます。'}</p>`;
     }
