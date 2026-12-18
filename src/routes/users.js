@@ -8,16 +8,13 @@ const { blockedWith } = require('../visibility');
 
 const { DECOR, valid, pick: pickDecor } = require('../decor');
 // プロフィール上部の動く飾り (点を CSS で漂わせる)
-const fxLayer = (fx) => {
-  const k = pickDecor('fx', fx); if (!k) return '';
-  return `<div class="fx fx-${k}" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => `<i style="--i:${i};--x:${(i * 37 + 11) % 100}%;--d:${(4 + (i * 7) % 6)}s;--s:${(i * 13) % 5}"></i>`).join('')}</div>`;
-};
+const fxLayer = (fx) => { const k = pickDecor('fx', fx); return k ? `<canvas class="fx-canvas" data-fx="${k}" aria-hidden="true"></canvas>` : ''; };
 // 設定の「飾り」: 見本を見ながら選ぶ
 const decorSection = (me, v) => `<section class="card narrow">
         <h1>プロフィールの飾り</h1>
         <form method="post" action="/settings/decor" class="decor-form">
           ${Object.entries(DECOR).map(([kind, g]) => `<fieldset><legend>${g.title}</legend><p class="hint">${g.note}</p><div class="decor-opts">
-            ${g.items.map(([k, t]) => `<label class="decor-opt"><input type="radio" name="${kind}" value="${k}"${(pickDecor(kind, me[kind]) || '') === k ? ' checked' : ''}><span class="decor-sw sw-${kind}${k ? ` ${kind === 'deco' ? 'deco' : kind === 'fx' ? 'fx' : kind === 'frame' ? 'frame' : 'plate'}-${k}` : ''}">${kind === 'deco' ? v.avatar({ ...me, deco: k }) : kind === 'fx' ? (k ? fxLayer(k) : '') : ''}</span><span class="decor-name">${t}</span></label>`).join('')}
+            ${g.items.map(([k, t]) => `<label class="decor-opt"><input type="radio" name="${kind}" value="${k}"${(pickDecor(kind, me[kind]) || '') === k ? ' checked' : ''}><span class="decor-sw sw-${kind}${kind === 'frame' && k ? ` frame-${k}` : ''}">${kind === 'deco' ? v.avatar({ ...me, deco: k }) : kind === 'fx' ? (k ? fxLayer(k) : '') : kind === 'plate' ? `<span class="${k ? `plate plate-${k}` : ''}">なまえ</span>` : ''}</span><span class="decor-name">${t}</span></label>`).join('')}
           </div></fieldset>`).join('')}
           <button>保存する</button>
         </form>

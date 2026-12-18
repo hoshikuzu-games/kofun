@@ -5,7 +5,7 @@ const SITE_NAME = process.env.SITE_NAME || 'kofun';
 // CSS・JS の中身から作る版番号。変わったときだけ新しく取りに行き、それ以外はブラウザの保存分を使う (通信ゼロ)
 const ASSET_VERSION = (() => {
   const h = require('node:crypto').createHash('sha1');
-  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'meet.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'splash.js']) {
+  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'meet.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'effects.js', 'splash.js']) {
     try { h.update(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', f))); } catch { /* 無ければ無視 */ }
   }
   return h.digest('hex').slice(0, 10);
@@ -92,12 +92,14 @@ function lockBadge(user) {
 const { pick: pickDecor } = require('./decor');
 const plateClass = (k) => (pickDecor('plate', k) ? ` plate plate-${pickDecor('plate', k)}` : '');
 function avatar(user, cls = '') {
-  const d = pickDecor('deco', user.deco); if (d) cls = `${cls} deco-${d}`;
+  const d = pickDecor('deco', user.deco);
+  // アイコンの飾りがある人だけ、輪を描くための外枠で包む
+  const wrap = (img) => (d ? `<span class="av-deco deco-${d}${/\bbig\b/.test(cls) ? ' av-big' : ''}">${img}</span>` : img);
   if (user.avatar_media_id) {
-    return `<img class="avatar ${cls}" src="/m/${Number(user.avatar_media_id)}" alt="" loading="lazy">`;
+    return wrap(`<img class="avatar ${cls}" src="/m/${Number(user.avatar_media_id)}" alt="" loading="lazy">`);
   }
   // アイコン未設定の人は共通の初期アイコン
-  return `<img class="avatar ${cls}" src="/default-avatar.png" alt="" loading="lazy">`;
+  return wrap(`<img class="avatar ${cls}" src="/default-avatar.png" alt="" loading="lazy">`);
 }
 
 // 線画アイコン (24x24)
@@ -238,6 +240,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
 ${showSplash ? `<script src="/splash.js?v=${ASSET_VERSION}"></script>` : ''}
 <script src="/app.js?v=${ASSET_VERSION}" defer></script>
 <script src="/reactions.js?v=${ASSET_VERSION}" defer></script>
+<script src="/effects.js?v=${ASSET_VERSION}" defer></script>
 ${me ? `<script src="/space.js?v=${ASSET_VERSION}" defer></script>` : ''}
 </head>
 <body class="${me ? 'signed-in' : ''}">

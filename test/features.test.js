@@ -2348,11 +2348,11 @@ test('プロフィールの飾り: 選んで保存すると、プロフィール
   const row = await db.get("SELECT deco, fx, frame, plate FROM users WHERE username = 'alice'");
   assert.deepEqual({ ...row }, { deco: 'gold', fx: 'snow', frame: 'neon', plate: 'sunset' });
   const page = (await bob('/u/alice')).text;
-  assert.match(page, /class="card profile frame-neon"/); assert.match(page, /class="fx fx-snow"/);
-  assert.match(page, /class="plate plate-sunset"/); assert.match(page, /class="avatar big deco-gold"/);
+  assert.match(page, /class="card profile frame-neon"/); assert.match(page, /class="fx-canvas" data-fx="snow"/);
+  assert.match(page, /class="plate plate-sunset"/); assert.match(page, /class="av-deco deco-gold av-big"/);
   await alice('/posts', { method: 'POST', form: { body: '飾りのテスト' } });
   const home = (await bob('/')).text;
-  assert.match(home, /class="avatar\s+deco-gold"/); assert.match(home, /class="name plate plate-sunset"/);
+  assert.match(home, /class="av-deco deco-gold"/); assert.match(home, /class="name plate plate-sunset"/);
   assert.match((await alice('/settings')).text, /name="plate" value="sunset" checked/);
   await alice('/settings/decor', { method: 'POST', form: { deco: '"><script>', fx: 'nope', frame: '', plate: 'x' } });
   assert.deepEqual({ ...(await db.get("SELECT deco, fx, frame, plate FROM users WHERE username = 'alice'")) }, { deco: '', fx: '', frame: '', plate: '' });
