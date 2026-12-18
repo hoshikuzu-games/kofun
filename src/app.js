@@ -44,7 +44,7 @@ function safeBack(req, fallback) {
 // プッシュ通知を使わないとき (テストなど) の代わり
 const NO_PUSH = { publicKey: null, toUsers() {}, flush: async () => {} };
 
-function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces(), drawing = createDrawing(), shogi = createShogi(), games = createGameRooms(), mahjong = createMahjong(), puyo = createPuyoRooms(), yacht = createYacht({ store: require('./roomstore')(db, 'yacht') }), mawashi = createMawashi() } = {}) {
+function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', pusher = NO_PUSH, spaces = createSpaces(), drawing = createDrawing(), shogi = createShogi({ store: require('./roomstore')(db, 'shogi') }), games = createGameRooms({ store: require('./roomstore')(db, 'games') }), mahjong = createMahjong({ store: require('./roomstore')(db, 'mahjong') }), puyo = createPuyoRooms(), yacht = createYacht({ store: require('./roomstore')(db, 'yacht') }), mawashi = createMawashi({ store: require('./roomstore')(db, 'mawashi') }) } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
@@ -265,7 +265,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   app.locals.mahjong = mahjong;
   app.locals.puyo = puyo;
   app.locals.yacht = yacht;
-  yacht.restore?.().catch((e) => console.error(e)); // 再起動のまえの部屋を戻す
+  for (const g of [yacht, shogi, games, mahjong, mawashi]) g.restore?.().catch((e) => console.error(e)); // 再起動のまえの部屋を戻す
   app.locals.mawashi = mawashi;
   app.locals.forgetSessions = forgetSessions;
   return app;

@@ -6,7 +6,8 @@ const { toCounts, evaluate, waits, shanten, settle, isWin } = core;
 const WINDS = ['東', '南', '西', '北'];
 const MAX_ROOMS = 60;
 
-function createMahjong({ now = () => Date.now(), delay = () => 450 + Math.random() * 550, humanTimeout = 45_000, ronTimeout = 15_000, nextTimeout = 14_000, callTimeout = 12_000 } = {}) {
+function createMahjong({ now = () => Date.now(), delay = () => 450 + Math.random() * 550, humanTimeout = 45_000, ronTimeout = 15_000, nextTimeout = 14_000, callTimeout = 12_000, store = null } = {}) {
+  const keep = require('./roomstore').persister(store);
   const rooms = new Map();
 
   const sorted = (a) => a.slice().sort((x, y) => x - y);
@@ -42,7 +43,7 @@ function createMahjong({ now = () => Date.now(), delay = () => 450 + Math.random
     if (h.phase === 'end') { out.result = h.result; out.ready = [...h.ready]; }
     return out;
   };
-  const broadcast = (r) => { for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
+  const broadcast = (r) => { keep.persist(r); for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
   const later = (r, ms, fn) => { clearTimeout(r.timer); r.timer = setTimeout(() => { try { fn(); } catch (e) { console.error('mahjong', e); } }, ms); r.timer.unref?.(); };
 
   // ---- 局の進行 ----
@@ -247,6 +248,19 @@ function createMahjong({ now = () => Date.now(), delay = () => 450 + Math.random
   }
 
   const api = {
+    // 再起動のまえの部屋を戻す。止まっていた局面に合わせて、続きのタイマーを掛け直す
+    async restore() {
+      for (const r of await keep.load()) {
+        if (rooms.has(r.id)) continue;
+        rooms.set(r.id, r);
+        if (r.status !== 'play' || !r.g?.h) continue;
+        const h = r.g.h;
+        if (h.phase === 'act') scheduleTurn(r);
+        else if (h.phase === 'ron') later(r, ronTimeout, () => { for (const x of Object.values(r.g.h.ron || {})) if (x.decision == null) x.decision = 'pass'; resolveRon(r); });
+        else if (h.phase === 'call') later(r, callTimeout, () => { for (const x of Object.values(r.g.h.calls || {})) if (!x.decision) x.decision = { kind: 'pass' }; resolveCall(r); });
+        else if (h.phase === 'end') later(r, 1500, () => nextHand(r));
+      }
+    },
     WINDS,
     create(user, title) {
       if (rooms.size >= MAX_ROOMS) return null;
@@ -281,11 +295,11 @@ function createMahjong({ now = () => Date.now(), delay = () => 450 + Math.random
       if (t === 'cancel') {
         if (r.status !== 'wait' || r.hostId !== uid) return '取り消せません。';
         for (const c of r.conns) { try { c.res.write('event: gone\ndata: {}\n\n'); c.res.end(); } catch { /* 切れた接続 */ } }
-        rooms.delete(r.id); return null;
+        rooms.delete(r.id); keep.forget(r.id); return null;
       }
       if (t === 'leave') {
         if (r.status === 'wait' && s > 0) { r.players[s] = null; broadcast(r); return null; }
-        if (r.status === 'play' && s >= 0) { r.players[s] = { id: -1 - s, name: `${r.players[s].name}(CPU)`, cpu: true }; const h = r.g.h; if (h.phase === 'ron' && h.ron?.[s]) { h.ron[s].decision = 'ron'; } if (h.phase === 'call' && h.calls?.[s] && !h.calls[s].decision) { h.calls[s].decision = { kind: 'pass' }; resolveCallIfDone(r); } else if (h.phase === 'ron') resolveRonIfDone(r); else if (h.phase === 'act' && h.turn === s) scheduleTurn(r); broadcast(r); if (r.players.every((p) => p.cpu)) rooms.delete(r.id); return null; }
+        if (r.status === 'play' && s >= 0) { r.players[s] = { id: -1 - s, name: `${r.players[s].name}(CPU)`, cpu: true }; const h = r.g.h; if (h.phase === 'ron' && h.ron?.[s]) { h.ron[s].decision = 'ron'; } if (h.phase === 'call' && h.calls?.[s] && !h.calls[s].decision) { h.calls[s].decision = { kind: 'pass' }; resolveCallIfDone(r); } else if (h.phase === 'ron') resolveRonIfDone(r); else if (h.phase === 'act' && h.turn === s) scheduleTurn(r); broadcast(r); if (r.players.every((p) => p.cpu)) { rooms.delete(r.id); keep.forget(r.id); } return null; }
         return '抜けられません。';
       }
       if (s < 0 || r.status !== 'play') return '対局中ではありません。';

@@ -25,8 +25,9 @@ const MAX_GAMES = 100;
 const CPU_ID = -1;
 const CPU_LEVELS = { 1: '入門', 2: '初級', 3: '中級', 4: '上級' };
 
-function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.random() * 700 } = {}) {
+function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.random() * 700, store = null } = {}) {
   const games = new Map();
+  const keep = require('./roomstore').persister(store);
 
   const snap = (g) => ({ board: g.board.map((r) => r.map((p) => (p ? { ...p } : null))), hands: g.hands.map((h) => ({ ...h })), lnl: !!g.lnl });
   const notate = (before, mv, last, variant) => {
@@ -70,6 +71,7 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
   };
 
   const broadcast = (r) => {
+    keep.persist(r);
     for (const c of r.conns) {
       try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ }
     }
@@ -111,12 +113,20 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
   const sweep = () => {
     for (const [id, r] of games) {
       const idle = now() - (r.endedAt || r.updatedAt);
-      if (!r.conns.size && (r.status === 'done' ? idle > 10 * 60_000 : idle > 6 * 3600_000)) { clearTimeout(r.timer); games.delete(id); }
+      if (!r.conns.size && (r.status === 'done' ? idle > 10 * 60_000 : idle > 6 * 3600_000)) { clearTimeout(r.timer); games.delete(id); keep.forget(id); }
     }
   };
 
   const api = {
     MODES, CPU_LEVELS, VARIANTS,
+    // 再起動のまえの部屋を戻す。持ち時間は、止まっていた間は減らさない (戻した時点から数え直す)
+    async restore() {
+      for (const r of await keep.load()) {
+        if (games.has(r.id)) continue;
+        games.set(r.id, r);
+        if (r.status === 'play') { r.turnAt = now(); arm(r); cpuTurn(r); }
+      }
+    },
     create(user, title, mode, side, cpu = 0, variant = 'std') {
       sweep();
       if (games.size >= MAX_GAMES) return null;
@@ -190,7 +200,7 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
         if (r.status !== 'wait' || r.hostId !== uid) return '取り消せません。';
         clearTimeout(r.timer);
         for (const c of r.conns) { try { c.res.write('event: gone\ndata: {}\n\n'); c.res.end(); } catch { /* 切れた接続 */ } }
-        games.delete(r.id); return null;
+        games.delete(r.id); keep.forget(r.id); return null;
       }
       return '不明な操作です。';
     },

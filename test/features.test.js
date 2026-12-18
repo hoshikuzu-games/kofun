@@ -2274,3 +2274,39 @@ test('管理画面: どの端末・ブラウザ・IPからログインしたか�
   await admin(`/admin/users/${aid}/devices/${target.rid}/logout`, { method: 'POST' });
   assert.equal((await db.all('SELECT 1 FROM sessions WHERE rowid = ?', [target.rid])).length, 0);
 });
+
+test('将棋・ボードゲーム・まわり将棋・麻雀: サーバーが再起動しても、部屋と局面が残る', async (t) => {
+  const { db } = await world(t);
+  const roomStore = require('../src/roomstore'); const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const U = { id: 1, username: 'a' };
+  // 将棋 (CPU戦。先手で1手指す)
+  { const { createShogi } = require('../src/shogigames');
+    const a = createShogi({ cpuDelay: () => 1e9, store: roomStore(db, 'shogi') });
+    const r = a.create(U, 'x', 'casual', 'sente', 1); const mv = { f: [2, 6], t: [2, 5] }; assert.equal(a.move(r, 1, mv), null);
+    await wait(500);
+    const b = createShogi({ cpuDelay: () => 1e9, store: roomStore(db, 'shogi') }); await b.restore();
+    const back = b.get(r.id); assert.ok(back); assert.equal(back.status, 'play'); assert.equal(back.moves.length, 1); assert.equal(back.g.turn, 1); assert.equal(back.cpu, 1);
+    assert.equal(back.conns.size, 0); }
+  // ボードゲーム (リバーシ。CPU戦で1手)
+  { const { createGameRooms } = require('../src/gamerooms');
+    const a = createGameRooms({ cpuDelay: () => 1e9, store: roomStore(db, 'games') });
+    const r = a.create(U, 'reversi', 'x', 'first', 1); const first = a.view(r, 1).legal[0]; assert.equal(a.move(r, 1, { t: first.t }), null);
+    await wait(500);
+    const b = createGameRooms({ cpuDelay: () => 1e9, store: roomStore(db, 'games') }); await b.restore();
+    const back = b.get(r.id); assert.ok(back); assert.equal(back.count, 1); assert.deepEqual(back.state, JSON.parse(JSON.stringify(r.state))); }
+  // まわり将棋
+  { const { createMawashi } = require('../src/mawashirooms');
+    const a = createMawashi({ delay: () => 1e9, turnMs: 1e9, store: roomStore(db, 'mawashi') });
+    const r = a.create(U, 'x', 2); a.act(r, 1, { type: 'cpu' }); a.act(r, 1, { type: 'start' });
+    await wait(500);
+    const b = createMawashi({ delay: () => 1e9, turnMs: 1e9, store: roomStore(db, 'mawashi') }); await b.restore();
+    const back = b.get(r.id); assert.ok(back); assert.equal(back.size, 2); assert.equal(back.status, r.status); }
+  // 麻雀 (Set を含む状態も戻る)
+  { const { createMahjong } = require('../src/mahjongrooms'); const opts = { delay: () => 1e9, humanTimeout: 1e9, ronTimeout: 1e9, nextTimeout: 1e9, callTimeout: 1e9 };
+    const a = createMahjong({ ...opts, store: roomStore(db, 'mahjong') });
+    const r = a.create(U, 'x'); a.join(r, { id: 2, username: 'b' }); assert.equal(a.act(r, 1, { type: 'start' }), null);
+    await wait(500);
+    const b = createMahjong({ ...opts, store: roomStore(db, 'mahjong') }); await b.restore();
+    const back = b.get(r.id); assert.ok(back); assert.equal(back.status, 'play'); assert.deepEqual(back.g.h.hands, JSON.parse(JSON.stringify(r.g.h.hands)));
+    assert.ok(back.g.h.ready instanceof Set); assert.equal(b.view(back, 1).you, 0); }
+});

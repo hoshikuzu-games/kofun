@@ -6,7 +6,8 @@ const RING = 32; const MAX_ROOMS = 60; const TURN_MS = 45_000;
 const COLORS = ['#d33', '#2a7ad8', '#2f9e54', '#e0a300'];
 const startsFor = (n) => (n === 2 ? [0, 16] : n === 3 ? [0, 8, 16] : [0, 8, 16, 24]);
 
-function createMawashi({ now = () => Date.now(), delay = () => 900, turnMs = TURN_MS } = {}) {
+function createMawashi({ now = () => Date.now(), delay = () => 900, turnMs = TURN_MS, store = null } = {}) {
+  const keep = require('./roomstore').persister(store);
   const rooms = new Map();
   const toss = () => Array.from({ length: 5 }, () => crypto.randomInt(0, 2) === 1); // true = 歩(表)
   const pos = (r, s) => (r.starts[s] + r.prog[s]) % RING;
@@ -16,7 +17,7 @@ function createMawashi({ now = () => Date.now(), delay = () => 900, turnMs = TUR
     players: r.players.map((p, i) => p && { name: p.name, cpu: !!p.cpu, color: COLORS[i] }), starts: r.starts, prog: r.prog, turn: r.turn,
     last: r.last, log: r.log.slice(-6), winner: r.winner, deadline: r.status === 'play' ? r.deadline : null,
   });
-  const broadcast = (r) => { for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
+  const broadcast = (r) => { keep.persist(r); for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
   const say = (r, t) => { r.log.push(t); };
 
   function arm(r) {
@@ -53,10 +54,14 @@ function createMawashi({ now = () => Date.now(), delay = () => 900, turnMs = TUR
     r.starts = startsFor(r.size); r.prog = Array(r.size).fill(0); r.turn = 0; r.status = 'play'; r.updatedAt = now(); say(r, humans > 1 ? 'はじめ!' : 'CPUと対戦です。はじめ!');
     arm(r); broadcast(r);
   };
-  const sweep = () => { for (const [id, r] of rooms) { const idle = now() - (r.endedAt || r.updatedAt); if (!r.conns.size && (r.status === 'done' ? idle > 10 * 60_000 : idle > 3 * 3600_000)) { clearTimeout(r.timer); rooms.delete(id); } } };
+  const sweep = () => { for (const [id, r] of rooms) { const idle = now() - (r.endedAt || r.updatedAt); if (!r.conns.size && (r.status === 'done' ? idle > 10 * 60_000 : idle > 3 * 3600_000)) { clearTimeout(r.timer); rooms.delete(id); keep.forget(id); } } };
 
   return {
     RING, COLORS,
+    // 再起動のまえの部屋を戻す。時間切れの数え直しもする
+    async restore() {
+      for (const r of await keep.load()) { if (rooms.has(r.id)) continue; rooms.set(r.id, r); if (r.status === 'play') arm(r); }
+    },
     create(user, title, size = 4) {
       sweep(); if (rooms.size >= MAX_ROOMS) return null;
       const n = [2, 3, 4].includes(Number(size)) ? Number(size) : 4; const id = crypto.randomBytes(5).toString('hex');
@@ -79,7 +84,7 @@ function createMawashi({ now = () => Date.now(), delay = () => 900, turnMs = TUR
       if (t === 'cancel') {
         if (r.status !== 'wait' || r.hostId !== uid) return '取り消せません。';
         for (const c of r.conns) { try { c.res.write('event: gone\ndata: {}\n\n'); c.res.end(); } catch { /* 切れた接続 */ } }
-        rooms.delete(r.id); return null;
+        rooms.delete(r.id); keep.forget(r.id); return null;
       }
       if (t === 'start') { if (r.status !== 'wait' || r.hostId !== uid) return 'はじめられません。'; begin(r); return null; }
       if (s < 0 || r.status !== 'play') return '対戦中ではありません。';

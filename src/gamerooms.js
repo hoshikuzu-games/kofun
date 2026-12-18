@@ -28,8 +28,9 @@ function matchMove(game, state, input) {
   return c[0];
 }
 
-function createGameRooms({ now = () => Date.now(), cpuDelay = () => 400 + Math.random() * 500 } = {}) {
+function createGameRooms({ now = () => Date.now(), cpuDelay = () => 400 + Math.random() * 500, store = null } = {}) {
   const rooms = new Map();
+  const keep = require('./roomstore').persister(store);
 
   const view = (r, uid) => {
     const g = GAMES[r.game];
@@ -46,6 +47,7 @@ function createGameRooms({ now = () => Date.now(), cpuDelay = () => 400 + Math.r
     return out;
   };
   const broadcast = (r) => {
+    keep.persist(r);
     for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } }
   };
   const finish = (r, winner, reason) => { r.status = 'done'; r.result = { winner, reason }; r.endedAt = now(); broadcast(r); };
@@ -69,11 +71,19 @@ function createGameRooms({ now = () => Date.now(), cpuDelay = () => 400 + Math.r
   const sweep = () => {
     for (const [id, r] of rooms) {
       const idle = now() - (r.endedAt || r.updatedAt);
-      if (!r.conns.size && (r.status === 'done' ? idle > 10 * 60_000 : idle > 6 * 3600_000)) rooms.delete(id);
+      if (!r.conns.size && (r.status === 'done' ? idle > 10 * 60_000 : idle > 6 * 3600_000)) { rooms.delete(id); keep.forget(id); }
     }
   };
 
   const api = {
+    // 再起動のまえの部屋を戻す。CPUの番なら続きを指す
+    async restore() {
+      for (const r of await keep.load()) {
+        if (rooms.has(r.id)) continue;
+        rooms.set(r.id, r);
+        if (r.status === 'play') cpuTurn(r);
+      }
+    },
     GAMES, CPU_LEVELS,
     create(user, game, title, side, cpu = 0) {
       sweep();
@@ -123,7 +133,7 @@ function createGameRooms({ now = () => Date.now(), cpuDelay = () => 400 + Math.r
       if (body.type === 'cancel') {
         if (r.status !== 'wait' || r.hostId !== uid) return '取り消せません。';
         for (const c of r.conns) { try { c.res.write('event: gone\ndata: {}\n\n'); c.res.end(); } catch { /* 切れた接続 */ } }
-        rooms.delete(r.id); return null;
+        rooms.delete(r.id); keep.forget(r.id); return null;
       }
       return '不明な操作です。';
     },
