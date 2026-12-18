@@ -1332,3 +1332,19 @@ html.skin-fade, html.skin-fade body, html.skin-fade .card, html.skin-fade header
 .hours { display: flex; gap: 2px; align-items: flex-end; height: 64px; margin: 6px 0 2px; }
 .hours .hr { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; font-size: 10px; color: var(--muted); }
 .hours .hr i { display: block; width: 100%; background: var(--accent); border-radius: 2px 2px 0 0; min-height: 1px; opacity: .85; }
+
+/* ヨット: 役がそろったときの演出 */
+.y-fx { position: absolute; inset: 0; z-index: 8; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.y-fx[hidden] { display: none; }
+.y-fx-text { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); text-align: center; animation: yfx-pop .55s cubic-bezier(.2,1.4,.4,1) both; white-space: nowrap; }
+.y-fx-text b { display: block; font-size: clamp(26px, 9vw, 44px); font-weight: 900; letter-spacing: .04em; color: #fff; text-shadow: 0 2px 0 #7a5c3e, 0 0 18px rgba(0,0,0,.55); -webkit-text-stroke: 1px rgba(0,0,0,.25); }
+.y-fx-text small { display: block; margin-top: 4px; font-size: 14px; font-weight: 700; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+.y-fx.yacht { background: radial-gradient(circle at 50% 46%, rgba(255,214,102,.55), rgba(255,214,102,0) 62%); animation: yfx-flash 2.6s ease-out both; }
+.y-fx.yacht .y-fx-text b { font-size: clamp(40px, 15vw, 76px); color: #ffd23f; -webkit-text-stroke: 0; text-shadow: 0 3px 0 #a86400, 0 6px 0 #6b3d00, 0 0 22px rgba(255,200,60,.9), 0 8px 18px rgba(0,0,0,.5); paint-order: stroke fill; animation: yfx-glow 1s ease-in-out infinite alternate; }
+.y-fx.bstr .y-fx-text b { color: #ffe08a; } .y-fx.full .y-fx-text b, .y-fx.four .y-fx-text b { color: #bfe5ff; } .y-fx.sstr .y-fx-text b { color: #d7f5d0; }
+.y-fx i { position: absolute; top: -12px; width: 9px; height: 14px; border-radius: 2px; animation: yfx-fall 2s ease-in forwards; }
+@keyframes yfx-pop { from { transform: translate(-50%, -50%) scale(.2); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+@keyframes yfx-glow { from { transform: scale(1); } to { transform: scale(1.06); } }
+@keyframes yfx-flash { 0% { opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes yfx-fall { to { transform: translate(var(--dx), 118vh) rotate(var(--r)); opacity: .9; } }
+@media (prefers-reduced-motion: reduce) { .y-fx-text { animation: none; } }

@@ -76,15 +76,37 @@
   }
 
   // ---- 画面全体 ----
+  // ---- 役がそろったときの演出 (ヨットは紙ふぶき) ----
+  const fx = (() => { const d = document.createElement('div'); d.className = 'y-fx'; d.hidden = true; stage.append(d); return d; })();
+  let fxTimer = 0;
+  const celebrate = (vals) => {
+    const cnt = [0, 0, 0, 0, 0, 0, 0]; vals.forEach((v) => { cnt[v] += 1; });
+    const has = (a) => a.every((n) => cnt[n] > 0);
+    let kind = null;
+    if (cnt.some((c) => c === 5)) kind = { id: 'yacht', text: 'ヨット!', sub: '5つとも同じ目!', confetti: 56 };
+    else if (has([1, 2, 3, 4, 5]) || has([2, 3, 4, 5, 6])) kind = { id: 'bstr', text: 'ビッグストレート!', sub: '5つ連続', confetti: 26 };
+    else if (cnt.some((c) => c === 4)) kind = { id: 'four', text: 'フォーダイス!', sub: '同じ目が4つ', confetti: 0 };
+    else if (cnt.some((c) => c === 3) && cnt.some((c) => c === 2)) kind = { id: 'full', text: 'フルハウス!', sub: '3つ + 2つ', confetti: 0 };
+    else if (has([1, 2, 3, 4]) || has([2, 3, 4, 5]) || has([3, 4, 5, 6])) kind = { id: 'sstr', text: 'スモールストレート', sub: '4つ連続', confetti: 0 };
+    if (!kind) return;
+    clearTimeout(fxTimer);
+    const colors = ['#e2a700', '#d6336c', '#2f9e5e', '#2a6bd1', '#fff'];
+    const bits = reduce ? '' : Array.from({ length: kind.confetti }, () => `<i style="left:${Math.random() * 100}%;background:${colors[Math.floor(Math.random() * colors.length)]};--dx:${(Math.random() - 0.5) * 120}px;--r:${Math.floor(Math.random() * 720)}deg;animation-delay:${(Math.random() * 0.5).toFixed(2)}s;animation-duration:${(1.5 + Math.random() * 1.2).toFixed(2)}s"></i>`).join('');
+    fx.className = `y-fx ${kind.id}`; fx.hidden = false;
+    fx.innerHTML = `${bits}<div class="y-fx-text"><b>${kind.text}</b><small>${kind.sub}</small></div>`;
+    fxTimer = setTimeout(() => { fx.hidden = true; fx.innerHTML = ''; }, kind.id === 'yacht' ? 2800 : 1900);
+  };
+
+  root._celebrate = celebrate; // 動作確認用
   function render(local) {
     if (!dice) buildDice();
-    const turnKey = `${st.id}:${st.round}:${st.turn}:${st.status}`;
+    // 振るたびに「次へ」を押すまで、次は振れない (キープしようとして、うっかり振ってしまわないように)
+    const turnKey = `${st.id}:${st.round}:${st.turn}:${st.status}:${st.rollSeq}`;
     if (turnKey !== readyKey) { readyKey = turnKey; ready = false; }
-    if (st.rolled) ready = true;
     if (!local && prev && (prev.round !== st.round || prev.turn !== st.turn || prev.rollSeq !== st.rollSeq || prev.status !== st.status)) sel = null;
     if (sel && !(st.options && sel in st.options)) sel = null;
     const rolling = !local && prev && st.rollSeq !== prev.rollSeq && st.rolled;
-    if (rolling) { lockUntil = Date.now() + 1100; setTimeout(() => render(true), 1150); }
+    if (rolling) { lockUntil = Date.now() + 1100; const seq = st.rollSeq; setTimeout(() => { render(true); if (st && st.rollSeq === seq) celebrate(st.dice); }, 1150); }
     const newTurn = !local && (!prev || prev.round !== st.round || prev.turn !== st.turn);
     if (newTurn && !st.rolled) { cupPos = newCup(); felt.fill(null); }
     for (let i = 0; i < 5; i++) {
@@ -112,7 +134,7 @@
     const roll = $('[data-roll]');
     roll.hidden = !(st.status === 'play' && st.you >= 0);
     roll.disabled = !(mine && st.rollsLeft > 0) || gated();
-    const nx = $('[data-next]'); nx.hidden = !(st.status === 'play' && gated()); roll.hidden = roll.hidden || nx.hidden === false;
+    const nx = $('[data-next]'); nx.hidden = !(st.status === 'play' && gated()); nx.textContent = st.rolled ? `次へ(ふり直す・あと${st.rollsLeft}回)` : '次へ(自分の番をはじめる)'; roll.hidden = roll.hidden || nx.hidden === false;
     roll.textContent = st.rolled ? `押さえてふる(あと${st.rollsLeft}回)` : '押さえてふる';
     $('[data-ok]').hidden = !(mine && sel);
     if (sel) $('[data-ok]').textContent = `「${NAMES[sel]}」に決める`;
@@ -124,7 +146,7 @@
       if (st.you < 0) hint(`${st.players[st.turn].name} の番を見ています。`);
       else if (!mine) hint(`${st.players[st.turn].name} の番です。`);
       else if (sel) hint(`「${NAMES[sel]}」に ${st.options[sel]}点 入れます。よければ「決める」を押してください。`);
-      else if (gated()) hint('あなたの番です。「次へ」を押すと、サイコロが振れるようになります。');
+      else if (gated()) hint(st.rolled ? '残したいサイコロをタップしてキープ。決まったら「次へ」を押すと、ふり直せます。' : 'あなたの番です。「次へ」を押すと、サイコロが振れるようになります。');
       else if (!st.rolled) hint('カップ(か「ふる」ボタン)を押さえている間、サイコロがシャカシャカ振れます。はなすと転がります。はじく・端末を振ってもOKです。');
       else if (st.rollsLeft > 0) hint(st.tip ? (st.tip.hold.every(Boolean) ? 'このままで十分です。★の役を選びましょう。' : '光っているサイコロをキープして、ふり直すのがおすすめです。') : '残したいサイコロをタップすると上の枠に入ります。あとは振り直すか、表の黄色い欄をタップして役を決めます。');
       else hint(st.tip ? `おすすめは「${NAMES[st.tip.cat]}」です(★)。` : 'もう振れません。表の黄色い欄から、点を入れる役を選んでください。点が取れないときは、0点の欄に入れます。');
@@ -144,7 +166,7 @@
 
   // ---- 操作: ボタン・カップ・はじく・端末を振る ----
   // 自分の番がはじまったら、「次へ」を押すまでは振れない(うっかり振らないように)
-  const gated = () => canAct() && !st.rolled && !ready;
+  const gated = () => canAct() && st.status === 'play' && st.rollsLeft > 0 && !ready;
   const doRoll = () => { if (canAct() && st.rollsLeft > 0 && !gated()) act({ type: 'roll' }); };
   const shake = { on: false, last: 0, start() {
     if (this.on) return; this.on = true;
