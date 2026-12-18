@@ -128,10 +128,17 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   });
 
   // セッション → req.me
+  const seenAt = new Map();
   app.use(async (req, res, next) => {
     req.cookies = parseCookies(req.headers.cookie);
     req.me = await lookupSession(req.cookies[COOKIE]);
     if (req.me) {
+      // 使っている端末の最後の様子 (10分に1回だけ記録)
+      const tk = req.cookies[COOKIE]; const nowMs = Date.now();
+      if (nowMs - (seenAt.get(tk) || 0) > 600_000) {
+        seenAt.set(tk, nowMs); if (seenAt.size > 2000) seenAt.clear();
+        db.run('UPDATE sessions SET last_seen = ?, ip = ?, ua = ? WHERE token = ?', [Math.floor(nowMs / 1000), req.ip || null, String(req.get('user-agent') || '').slice(0, 300), tk]).catch(() => {});
+      }
       const extended = await auth.extendSession(db, req.cookies[COOKIE], req.me);
       if (extended) { const c = sessions.get(req.cookies[COOKIE]); if (c) c.user.session_expires_at = Math.floor(Date.now() / 1000) + extended.seconds; }
       if (extended) res.cookie(COOKIE, req.cookies[COOKIE], { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: extended.maxAgeMs });
@@ -160,7 +167,10 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
       ctx.render(req, res, '見つかりません', `<p class="empty">${what}が見つかりません。</p>`, 404),
     requireAdmin: (req, res, next) => (req.me?.is_admin ? next() : res.status(404).send('Not Found')),
     setSessionCookie: async (res, userId) => {
-      const s = await auth.createSession(db, userId);
+      const req = res.req; const ip = req.ip || null; const ua = String(req.get('user-agent') || '').slice(0, 300);
+      const s = await auth.createSession(db, userId, { ip, ua });
+      const kind = req.path.startsWith('/register') ? '新規登録' : req.path.startsWith('/accounts') ? 'アカウント切り替え・追加' : req.path.startsWith('/login') ? 'ログイン' : req.path.startsWith('/settings') ? 'パスワード変更' : '復活・その他';
+      await db.run('INSERT INTO login_log (user_id, kind, ip, ua) VALUES (?, ?, ?, ?)', [userId, kind, ip, ua]);
       res.cookie(COOKIE, s.token, { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: s.maxAgeMs });
     },
     tooMany: (ip) => {

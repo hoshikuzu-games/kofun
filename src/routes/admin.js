@@ -1,5 +1,6 @@
 // 管理者: 招待コードとメンバー管理
 const crypto = require('node:crypto');
+const { describeUA } = require('../device');
 
 module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
   app.get('/admin', requireAdmin, async (req, res) => {
@@ -7,6 +8,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
       SELECT i.*,
         (SELECT group_concat(username, ' @') FROM users u WHERE u.invite_code = i.code OR (u.invite_code IS NULL AND u.id = i.used_by)) AS used_names
       FROM invites i ORDER BY i.created_at DESC LIMIT 100`);
+    const recent = await db.all(`SELECT l.*, u.username FROM login_log l JOIN users u ON u.id = l.user_id ORDER BY l.id DESC LIMIT 30`);
     const users = await db.all(`SELECT u.*, (SELECT COUNT(*) FROM posts WHERE user_id = u.id AND repost_of IS NULL) AS post_count,
       (SELECT COUNT(*) FROM users x WHERE COALESCE(x.group_id, x.id) = COALESCE(u.group_id, u.id)) AS same_person,
       (SELECT username FROM users g WHERE g.id = u.group_id AND u.group_id <> u.id) AS made_by
@@ -26,6 +28,13 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
           ${r.post_body ? `<blockquote class="hint">${v.esc(r.post_body.slice(0, 120))}</blockquote>` : ''}${r.note ? `<p class="hint">${v.esc(r.note)}</p>` : ''}
           <div class="draw-row"><form method="post" action="/admin/reports/${r.id}/done" class="inline"><button class="secondary">対応済みにする</button></form>
           ${r.kind === 'post' ? `<form method="post" action="/posts/${v.esc(r.target)}/delete" class="inline" data-confirm="このはにわを削除しますか？"><button class="secondary danger">はにわを削除</button></form>` : ''}</div></div>`).join('') : '<p class="empty">未対応の通報はありません。</p>'}
+      </section>
+      <section class="card">
+        <h1>最近のログイン</h1>
+        <p class="hint">いつ・どのアカウントが・どの端末とブラウザ・どのIPから入ったか (新しい順 30件)。身元の分からない人は、ここやメンバー管理の「端末を見る」で調べられます。</p>
+        <ul class="dev-list">${recent.map((l) => { const d = describeUA(l.ua); return `<li><b>${v.esc(d.device)}</b> <span class="hint">${v.esc(d.browser)}</span>
+          <div><a href="/admin/users/${l.user_id}/devices">@${v.esc(l.username)}</a> · ${v.esc(l.kind)} · <code>${v.esc(l.ip || '不明')}</code></div>
+          <div class="hint">${v.formatDate(l.created_at)}</div></li>`; }).join('') || '<li class="empty">まだ記録がありません (この機能の導入後のログインから記録されます)</li>'}</ul>
       </section>
       <section class="card">
         <h1>招待コードを発行</h1>
@@ -63,6 +72,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
             <td>${u.post_count}</td>
             <td>${u.is_active ? '有効' : u.purged_at ? '削除済み(完全)' : u.deleted_at ? '本人が削除' : '停止中'}</td>
             <td class="nowrap">
+              <a href="/admin/users/${u.id}/devices">端末・ログインを見る</a><br>
               <form method="post" action="/admin/users/${u.id}/verify" class="inline"><button class="link">${u.verified === 1 ? '金チェックを外す' : '金チェックを付ける'}</button></form><br>
               <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="kofun"><button class="link">${u.verified === 2 ? '古墳バッジを外す' : '古墳バッジ(緑)を付ける'}</button></form><br>
               <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="blue"><button class="link">${u.verified === 3 ? '青チェックを外す' : '青チェックを付ける'}</button></form><br>
@@ -73,6 +83,46 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
           </tr>`).join('')}</tbody>
         </table>
       </section>`);
+  });
+
+  // そのアカウントに入っている端末 (いまログイン中のもの) と、ログインの記録
+  app.get('/admin/users/:id/devices', requireAdmin, async (req, res) => {
+    const user = await db.get('SELECT * FROM users WHERE id = ?', [Number.parseInt(req.params.id, 10)]);
+    if (!user) return res.status(404).send('Not Found');
+    const [sessions, log] = await Promise.all([
+      db.all('SELECT rowid AS rid, ip, ua, created_at, last_seen, expires_at FROM sessions WHERE user_id = ? AND expires_at > unixepoch() ORDER BY COALESCE(last_seen, 0) DESC', [user.id]),
+      db.all('SELECT * FROM login_log WHERE user_id = ? ORDER BY id DESC LIMIT 100', [user.id]),
+    ]);
+    // 同じIPから入ったことのある、ほかのアカウント (同じ家・同じ人かの手がかり)
+    const ips = [...new Set([...sessions, ...log].map((r) => r.ip).filter(Boolean))].slice(0, 20);
+    const others = {};
+    for (const ip of ips) {
+      const rows = await db.all(`SELECT DISTINCT u.username FROM (SELECT user_id FROM login_log WHERE ip = :ip UNION SELECT user_id FROM sessions WHERE ip = :ip) x JOIN users u ON u.id = x.user_id WHERE u.id <> :id`, { ip, id: user.id });
+      others[ip] = rows.map((r) => r.username);
+    }
+    const ipCell = (ip) => `<code>${v.esc(ip || '不明')}</code>${others[ip]?.length ? `<br><span class="hint">同じIP: ${others[ip].map((n) => `@${v.esc(n)}`).join(' ')}</span>` : ''}`;
+    render(req, res, '端末・ログイン', `
+      <section class="card">
+        <h1>@${v.esc(user.username)} の端末とログイン</h1>
+        <p><a href="/admin">← 管理に戻る</a></p>
+        <p class="hint">いまログインしたままの端末です。身に覚えのない端末は「ログアウトさせる」で締め出せます (パスワードの再設定もあわせてどうぞ)。IPは回線の住所のようなもので、同じIPなら同じ家・同じ回線の可能性があります。</p>
+        <ul class="dev-list">${sessions.map((s) => { const d = describeUA(s.ua); return `<li><b>${v.esc(d.device)}</b> <span class="hint">${v.esc(d.browser)}</span>
+          <div>${ipCell(s.ip)}</div>
+          <div class="hint">最後に使った: ${s.last_seen ? v.formatDate(s.last_seen) : '記録なし'} ・ 最初のログイン: ${s.created_at ? v.formatDate(s.created_at) : '記録なし'}</div>
+          <form method="post" action="/admin/users/${user.id}/devices/${s.rid}/logout" class="inline" data-confirm="この端末をログアウトさせますか？"><button class="link danger">ログアウトさせる</button></form></li>`; }).join('') || '<li class="empty">ログイン中の端末はありません</li>'}</ul>
+      </section>
+      <section class="card">
+        <h1>ログインの記録 (新しい順 100件)</h1>
+        <ul class="dev-list">${log.map((l) => { const d = describeUA(l.ua); return `<li><b>${v.esc(d.device)}</b> <span class="hint">${v.esc(d.browser)}</span>
+          <div>${ipCell(l.ip)}</div><div class="hint">${v.formatDate(l.created_at)} ・ ${v.esc(l.kind)}</div></li>`; }).join('') || '<li class="empty">記録はまだありません</li>'}</ul>
+        <p class="hint">この機能の導入より前のログインは記録されていません。</p>
+      </section>`);
+  });
+  app.post('/admin/users/:id/devices/:rid/logout', requireAdmin, async (req, res) => {
+    const uid = Number.parseInt(req.params.id, 10);
+    await db.run('DELETE FROM sessions WHERE rowid = ? AND user_id = ?', [Number.parseInt(req.params.rid, 10), uid]);
+    flash(res, 'ok', 'その端末をログアウトさせました。');
+    res.redirect(`/admin/users/${uid}/devices`);
   });
 
   app.post('/admin/invites', requireAdmin, async (req, res) => {

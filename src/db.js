@@ -26,6 +26,16 @@ const SCHEMA = `
     user_id INTEGER NOT NULL REFERENCES users(id),
     expires_at INTEGER NOT NULL
   );
+  -- ログインの記録 (いつ・どのIP・どの端末から。管理者だけが見る)
+  CREATE TABLE IF NOT EXISTS login_log (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL,
+    ip TEXT,
+    ua TEXT,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+  CREATE INDEX IF NOT EXISTS login_log_user ON login_log(user_id, id);
   CREATE TABLE IF NOT EXISTS posts (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id),
@@ -302,6 +312,10 @@ const COLUMNS = [
   ['posts', 'quote_of', 'INTEGER REFERENCES posts(id)'], // 引用元の投稿
   ['users', 'is_private', 'INTEGER NOT NULL DEFAULT 0'], // 鍵アカウント
   ['users', 'swipe_on', 'INTEGER NOT NULL DEFAULT 0'], // 1 のとき、スワイプ交流に出る(参加した人だけ)
+  ['sessions', 'ip', 'TEXT'], // ログインした端末の情報 (管理者が身元不明のログインを調べる用)
+  ['sessions', 'ua', 'TEXT'],
+  ['sessions', 'created_at', 'INTEGER'],
+  ['sessions', 'last_seen', 'INTEGER'],
   ['users', 'helsinki', 'INTEGER NOT NULL DEFAULT 0'], // 隠しスキン Helsinki: 0=未解放 1=解放済み 2=使用中
   ['users', 'group_id', 'INTEGER'], // 同じ人の複数アカウントをまとめる (NULL は自分だけ)
   ['bookmarks', 'folder_id', 'INTEGER'], // ブックマークのフォルダ (NULL = 未分類)

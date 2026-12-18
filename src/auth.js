@@ -36,10 +36,11 @@ function inviteCode() {
   return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
 }
 
-async function createSession(db, userId) {
+async function createSession(db, userId, info = {}) {
   const token = randomToken();
   const expires = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400;
-  await db.run('INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)', [token, userId, expires]);
+  const now = Math.floor(Date.now() / 1000);
+  await db.run('INSERT INTO sessions (token, user_id, expires_at, ip, ua, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?)', [token, userId, expires, info.ip || null, info.ua || null, now, now]);
   return { token, maxAgeMs: SESSION_DAYS * 86400 * 1000 };
 }
 

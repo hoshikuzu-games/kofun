@@ -1326,3 +1326,5 @@ html.skin-fade, html.skin-fade body, html.skin-fade .card, html.skin-fade header
 .nosplash #splash { display: none; }
 
 .blocked-badge { display: inline-block; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-weight: 700; font-size: 14px; }
+.table-wrap { overflow-x: auto; }
+.dev-list { list-style: none; margin: 0; padding: 0; } .dev-list li { padding: 10px 0; border-top: 1px solid var(--line); } .dev-list li:first-child { border-top: 0; } .dev-list code { word-break: break-all; }

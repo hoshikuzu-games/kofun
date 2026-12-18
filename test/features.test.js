@@ -2235,3 +2235,26 @@ test('起動画面: ホームのページには入っていて、出すかは /s
   assert.doesNotMatch((await alice('/', { headers: { 'x-requested-with': 'pjax' } })).text, /id="splash"/);
   assert.doesNotMatch((await alice('/search')).text, /id="splash"/);
 });
+
+test('管理画面: どの端末・ブラウザ・IPからログインしたか分かる。端末ごとにログアウトさせられる', async (t) => {
+  const { db, base, admin, alice, id } = await world(t);
+  const { client } = require('./helpers');
+  const phone = client(base);
+  const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+  await phone('/login', { method: 'POST', form: { username: 'alice', password: 'password1' }, headers: { 'user-agent': UA } });
+  const aid = await id('alice');
+  const row = await db.get('SELECT ua, ip, created_at FROM login_log WHERE user_id = ? ORDER BY id DESC LIMIT 1', [aid]);
+  assert.match(row.ua, /iPhone/); assert.ok(row.ip);
+  const top = (await admin('/admin')).text;
+  assert.match(top, /最近のログイン/); assert.match(top, /iPhone \(iOS 17\)/); assert.match(top, /Safari 17/);
+  const page = await admin(`/admin/users/${aid}/devices`);
+  assert.equal(page.status, 200); assert.match(page.text, /iPhone \(iOS 17\)/); assert.match(page.text, /ログアウトさせる/);
+  // 一般メンバーは見られない
+  assert.equal((await alice(`/admin/users/${aid}/devices`)).status, 404);
+  // 端末を締め出すと、その端末はログアウトされる
+  const before = await db.all('SELECT rowid AS rid, ua FROM sessions WHERE user_id = ?', [aid]);
+  const target = before.find((s) => /iPhone/.test(s.ua || ''));
+  assert.ok(target);
+  await admin(`/admin/users/${aid}/devices/${target.rid}/logout`, { method: 'POST' });
+  assert.equal((await db.all('SELECT 1 FROM sessions WHERE rowid = ?', [target.rid])).length, 0);
+});
