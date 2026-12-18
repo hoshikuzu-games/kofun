@@ -2368,3 +2368,18 @@ test('飾りの表示: 3D と 2D を切り替えられる (この端末の設定
   await alice('/settings/fx3d', { method: 'POST', form: { mode: '1' } });
   assert.match((await alice('/')).text, /data-fx3d="1"/);
 });
+
+test('いいねの呼び方: 古墳 / いいね を選べる (本人の画面と通知の題名だけ)', async (t) => {
+  const { db, alice, bob } = await world(t);
+  assert.match((await alice('/settings')).text, /name="mode" value="kofun" class="secondary on"/);
+  assert.doesNotMatch((await alice('/')).text, /data-like/);
+  await alice('/settings/like-word', { method: 'POST', form: { mode: 'plain' } });
+  assert.equal((await db.get("SELECT like_word FROM users WHERE username = 'alice'")).like_word, 1);
+  assert.match((await alice('/')).text, /<html[^>]* data-like="plain"/);
+  // 本人の画面は「いいね」のまま、ほかの人は「古墳」のまま
+  await bob('/posts', { method: 'POST', form: { body: 'ぼくの投稿' } });
+  assert.match((await alice('/')).text, /いいね/);
+  assert.doesNotMatch((await bob('/')).text, /data-like/);
+  await alice('/settings/like-word', { method: 'POST', form: { mode: 'kofun' } });
+  assert.equal((await db.get("SELECT like_word FROM users WHERE username = 'alice'")).like_word, 0);
+});

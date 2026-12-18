@@ -33,8 +33,8 @@ function createPusher(db, keys, { send } = {}) {
     if (!ids.length) return;
     const subs = await db.all('SELECT * FROM push_subscriptions WHERE user_id IN (SELECT value FROM json_each(?))', [JSON.stringify(ids)]);
     // 受け取る人のスキンに合わせて題名の定型文を言い換える (名前や本文は人が書いたものなので触らない)
-    const skins = new Map((await db.all('SELECT id, helsinki FROM users WHERE id IN (SELECT value FROM json_each(?))', [JSON.stringify(ids)])).map((u) => [u.id, Number(u.helsinki) === 2]));
-    const titleFor = (uid) => (rest === undefined ? message.title : `${who} ${skins.get(uid) ? say(rest, true) : say(rest, false)}`);
+    const skins = new Map((await db.all('SELECT id, helsinki, like_word FROM users WHERE id IN (SELECT value FROM json_each(?))', [JSON.stringify(ids)])).map((u) => [u.id, Number(u.helsinki) === 2 ? 'hel' : Number(u.like_word) === 1 ? 'plain' : '']));
+    const titleFor = (uid) => (rest === undefined ? message.title : `${who} ${say(rest, skins.get(uid) === 'hel', skins.get(uid) === 'plain')}`);
     await Promise.all(subs.map(async (s) => {
       const payload = JSON.stringify({ ...message, title: titleFor(s.user_id) });
       try {

@@ -179,7 +179,7 @@ function splash(hel) {
 <g class="sp-g" style="transform-origin:50px ${oy}px"><path d="M-400-400H500V500H-400Z${outline}" fill="${c.bg}" fill-rule="evenodd"/><path class="sp-fill" d="${outline}" fill="${c.fill}"/><path d="${outline}" fill="none" stroke="${c.line}" stroke-width="2.4" stroke-linejoin="round"/></g></svg></div>`;
 }
 
-function layout({ title, me, body, flash, counts = {}, path = '', theme = '', skin = '', splash: showSplash = false, fx3d = false }) {
+function layout({ title, me, body, flash, counts = {}, path = '', theme = '', skin = '', splash: showSplash = false, fx3d = false, plainLike = false }) {
   const hel = skin === 'helsinki';
   const SITE = hel ? 'Helsinki' : SITE_NAME;
   const logo = `<a class="logo" href="/">${hel ? `<svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${HEL_GLYPH}</svg>` : ''}${esc(SITE)}</a>`;
@@ -224,7 +224,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
       ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}</a>`}`
     : `<header><span class="header-spacer"></span>${logo}<span class="header-spacer"></span></header>`;
   const html = `<!DOCTYPE html>
-<html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}${hel ? ' data-skin="helsinki"' : ''}${fx3d ? ' data-fx3d="1"' : ''}>
+<html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}${hel ? ' data-skin="helsinki"' : ''}${fx3d ? ' data-fx3d="1"' : ''}${plainLike ? ' data-like="plain"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
@@ -252,7 +252,7 @@ ${body}
 </main>
 </body>
 </html>`;
-  return require('./skin').localize(html, hel);
+  return require('./skin').localize(html, hel, plainLike);
 }
 
 function tabs(items, active) {

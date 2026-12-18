@@ -1,5 +1,5 @@
 // Helsinki スキンのときは、画面に出す「はにわ」を Helsinki と言い換える (人が書いた文章には使わない)
-window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ? s.replace(/はにわる/g, 'Helsinkiする').replace(/はにわ/g, 'Helsinki').replace(/古墳/g, 'ヘルシンキ').replace(/kofun/g, 'Helsinki').replace(/いいね/g, 'Moi') : s.replace(/いいね/g, '古墳'));
+window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ? s.replace(/はにわる/g, 'Helsinkiする').replace(/はにわ/g, 'Helsinki').replace(/古墳/g, 'ヘルシンキ').replace(/kofun/g, 'Helsinki').replace(/いいね/g, 'Moi') : document.documentElement.dataset.like === 'plain' ? s : s.replace(/いいね/g, '古墳'));
 // ピンチ・ダブルタップの拡大を止める (iPhone Safari は viewport の指定だけでは拡大できてしまう)
 ['gesturestart', 'gesturechange', 'gestureend'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault()));
 // ゲームなどのリアルタイム接続: アプリを閉じたり別タブに行ったりして戻ったとき、つなぎ直して最新の状態をもらう

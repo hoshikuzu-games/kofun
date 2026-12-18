@@ -162,7 +162,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
     render: (req, res, title, body, status = 200) => {
       // 起動画面: ホームを(ページごと)開いたときに入れておく。出すかどうかは /splash.js が決める (アプリを落としてから開いたときだけ)
       const splash = !!req.me && req.method === 'GET' && req.path === '/' && req.get('x-requested-with') !== 'pjax';
-      return res.status(status).type('html').send(v.layout({ title, me: req.me, body, flash: req.flash, counts: req.counts, path: req.path, theme: req.cookies?.kofun_theme, skin: Number(req.me?.helsinki) === 2 ? 'helsinki' : '', splash, fx3d: req.cookies?.kofun_fx3d !== '0' }));
+      return res.status(status).type('html').send(v.layout({ title, me: req.me, body, flash: req.flash, counts: req.counts, path: req.path, theme: req.cookies?.kofun_theme, skin: Number(req.me?.helsinki) === 2 ? 'helsinki' : '', splash, fx3d: req.cookies?.kofun_fx3d !== '0', plainLike: Number(req.me?.like_word) === 1 }));
     },
     notFound: (req, res, what = 'ページ') =>
       ctx.render(req, res, '見つかりません', `<p class="empty">${what}が見つかりません。</p>`, 404),

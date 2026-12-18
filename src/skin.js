@@ -9,7 +9,7 @@ const WORDS = [[/いいね/g, 'Moi'], [/はにわる/g, 'Helsinkiする'], [/は
 const KOFUN_ICON = '<path d="M12 3.2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM8.4 12.4 3.6 20.8h16.8l-4.8-8.4"/>';
 const KOFUN_WORDS = [[/いいね/g, '古墳']];
 let words = WORDS;
-const say = (s, hel) => (hel === undefined ? words : hel ? WORDS : KOFUN_WORDS).reduce((t, [a, b]) => t.replace(a, b), s);
+const say = (s, hel, plain = false) => (hel === undefined ? words : hel ? WORDS : plain ? [] : KOFUN_WORDS).reduce((t, [a, b]) => t.replace(a, b), s);
 const UGC = /\b(?:body|cm-body|bubble|bio|name|dname|handle|note|quote-body)\b/; // 人が書いた文章が入る要素のクラス
 const RAW = new Set(['script', 'style', 'textarea']);
 const VOID = new Set(['br', 'img', 'input', 'meta', 'link', 'hr', 'source', 'path', 'circle', 'rect', 'use']);
@@ -47,5 +47,5 @@ function helsinkiText(html, kofun = false) {
   }
   return out.join('');
 }
-const localize = (html, hel) => helsinkiText(html, !hel); // スキンに合わせて言葉と絵を入れ替える
+const localize = (html, hel, plain = false) => (!hel && plain ? html : helsinkiText(html, !hel)); // スキンに合わせて言葉と絵を入れ替える
 module.exports = { helsinkiText, localize, say };

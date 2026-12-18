@@ -359,6 +359,13 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         </form>
         <p class="hint">「システムに従う」は、端末のライト・ダークの設定に合わせて自動で切り替わります。この設定は、この端末だけに保存されます。</p>
       </section>
+      <section class="card narrow">
+        <h1>いいねの呼び方</h1>
+        <form method="post" action="/settings/like-word" class="theme-choice">
+          ${[['kofun', '古墳'], ['plain', 'いいね']].map(([k, t]) => `<button name="mode" value="${k}" class="secondary${(Number(me.like_word) === 1 ? 'plain' : 'kofun') === k ? ' on' : ''}">${t}</button>`).join('')}
+        </form>
+        <p class="hint">ボタンの名前と、押したときの絵・通知の言葉が変わります。「いいね」にすると、ハートのままになります。あなたの画面だけの設定です。Helsinki スキンのときは、スキンの言葉が優先されます。</p>
+      </section>
       ${decorSection(me, v, req.cookies?.kofun_fx3d !== '0')}
       ${me.helsinki ? `<section class="card narrow">
         <h1>スキン</h1>
@@ -464,6 +471,11 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     const get = (k) => (valid(k, String(req.body?.[k] || '')) ? String(req.body[k] || '') : '');
     await db.run('UPDATE users SET deco = ?, fx = ?, frame = ?, plate = ? WHERE id = ?', [get('deco'), get('fx'), get('frame'), get('plate'), req.me.id]);
     flash(res, 'ok', 'プロフィールの飾りを保存しました。');
+    res.redirect('/settings');
+  });
+
+  app.post('/settings/like-word', async (req, res) => {
+    await db.run('UPDATE users SET like_word = ? WHERE id = ?', [req.body?.mode === 'plain' ? 1 : 0, req.me.id]);
     res.redirect('/settings');
   });
 
