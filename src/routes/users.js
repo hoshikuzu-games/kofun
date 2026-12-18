@@ -11,8 +11,7 @@ const K = require('../kofun');
 // プロフィール上部の動く飾り (点を CSS で漂わせる)
 const fxLayer = (fx) => { const k = pickDecor('fx', fx); return k ? `<canvas class="fx-canvas" data-fx="${k}" aria-hidden="true"></canvas>` : ''; };
 // 設定の「飾り」: 見本を見ながら選ぶ
-const decorSection = (me, v, fx3d) => { const lv = me.is_admin ? 99 : K.level(me.kp || 0); return `<section class="card narrow">
-        <h1>プロフィールの飾り</h1>
+const decorSection = (me, v, fx3d) => { const lv = me.is_admin ? 99 : K.level(me.kp || 0); return `<div>
         <form method="post" action="/settings/fx3d" class="theme-choice">
           ${[['1', '3D'], ['0', '2D']].map(([k, t]) => `<button name="mode" value="${k}" class="secondary${(fx3d ? '1' : '0') === k ? ' on' : ''}">${t}</button>`).join('')}
         </form>
@@ -23,7 +22,7 @@ const decorSection = (me, v, fx3d) => { const lv = me.is_admin ? 99 : K.level(me
           </div></fieldset>`).join('')}
           <button>保存する</button>
         </form>
-      </section>`;};
+      </div>`;};
 module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie, respondToggle, push, normalizeUsername, forgetSessions, USERNAME_RE }) => {
   const { dayStart } = require('../newyear');
   const MAX_RENAMES_PER_DAY = 3;
@@ -304,8 +303,15 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
   app.get('/settings', async (req, res) => {
     const me = req.me;
     render(req, res, '設定', `
-      <section class="card narrow" id="profile">
-        <h1>プロフィール</h1>
+      <div class="control-center">
+      <h1>設定</h1>
+      <p class="center-sub">${v.avatar(me, 'small')}<span class="handle">@${v.esc(me.username)}</span><a href="/u/${v.esc(me.username)}">プロフィールを見る</a></p>
+      <label class="pref-find" hidden>${v.icon('search')}<input type="search" aria-label="設定項目を検索" placeholder="設定項目を検索" autocomplete="off"></label>
+      <p class="empty" data-no-pref hidden>一致する項目がありません。</p>
+      <section class="pref-group"><h2>プロフィールと表示</h2>
+      <details class="pref" id="profile">
+        <summary>${v.icon('user')}<span><b>プロフィール</b><small>アイコン・ヘッダー画像・名前・自己紹介・誕生日</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
         <div class="set-sub"><h2>アイコン</h2>
         <form method="post" action="/settings/avatar" class="avatar-form" data-avatar-form>
           <span data-avatar-preview>${v.avatar(me, 'big')}</span>
@@ -343,9 +349,45 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
           <button>保存</button>
         </form>
         </div>
+        </div>
+      </details>
+      <details class="pref" id="theme">
+        <summary>${v.icon('image')}<span><b>見た目</b><small>ライト・ダーク・システムに従う</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
+        <form method="post" action="/settings/theme" class="theme-choice">
+          ${[['auto', 'システムに従う'], ['light', 'ライト'], ['dark', 'ダーク']].map(([k, t]) => `<button name="theme" value="${k}" class="secondary${(req.cookies?.kofun_theme || 'auto') === k ? ' on' : ''}">${t}</button>`).join('')}
+        </form>
+        <p class="hint">「システムに従う」は、端末のライト・ダークの設定に合わせて自動で切り替わります。この設定は、この端末だけに保存されます。</p>
+        </div>
+      </details>
+      <details class="pref" id="decor">
+        <summary>${v.icon('pen')}<span><b>プロフィールの飾り</b><small>アイコンの輪・フレーム・ネームプレート・3D</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">${decorSection(me, v, req.cookies?.kofun_fx3d !== '0')}
+        </div>
+      </details>
+      <details class="pref" id="like-word">
+        <summary>${v.icon('mound')}<span><b>いいねの呼び方</b><small>古墳といいねの表示を切り替え</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
+        <form method="post" action="/settings/like-word" class="theme-choice">
+          ${[['kofun', '古墳'], ['plain', 'いいね']].map(([k, t]) => `<button name="mode" value="${k}" class="secondary${(Number(me.like_word) === 1 ? 'plain' : 'kofun') === k ? ' on' : ''}">${t}</button>`).join('')}
+        </form>
+        <p class="hint">ボタンの名前と、押したときの絵・通知の言葉が変わります。「いいね」にすると、ハートのままになります。あなたの画面だけの設定です。Helsinki スキンのときは、スキンの言葉が優先されます。</p>
+        </div>
+      </details>
+      ${me.helsinki ? `<details class="pref" id="skin">
+        <summary>${v.icon('gear')}<span><b>スキン</b><small>Helsinki に切り替え</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
+        <form method="post" action="/settings/skin" class="theme-choice">
+          ${[['kofun', 'ko&#8203;fun'], ['helsinki', 'Helsinki']].map(([k, t]) => `<button name="skin" value="${k}" class="secondary${(Number(me.helsinki) === 2 ? 'helsinki' : 'kofun') === k ? ' on' : ''}">${t}</button>`).join('')}
+        </form>
+        <p class="hint">Helsinki を解放しました。ロゴ・色・バッジ・初期アイコンが Helsinki になります。このアカウントに保存され、どの端末でも同じです。</p>
+        </div>
+      </details>` : ''}
       </section>
-      <section class="card narrow" id="push">
-        <h1>スマホに通知</h1>
+      <section class="pref-group"><h2>通知と公開範囲</h2>
+      <details class="pref" id="push">
+        <summary>${v.icon('bell')}<span><b>スマホに通知</b><small>プッシュ通知の設定・テスト通知</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
         <p class="hint">いいね・返信・メンション・フォロー・メッセージが来たら、この端末に通知します。端末ごとに設定します。</p>
         <div data-push-panel>
           <p data-push-status class="push-status">確認中…</p>
@@ -364,9 +406,24 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
             <li>設定 → このボタンで通知をオン</li>
           </ol>
         </div>
+        </div>
+      </details>
+      <details class="pref" id="privacy">
+        <summary>${v.icon('lock')}<span><b>プライバシー</b><small>非公開・フォローリクエスト・ブロック・ミュート</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
+        <form method="post" action="/settings/privacy" class="stack">
+          <label class="check"><input type="checkbox" name="private" value="1"${me.is_private ? ' checked' : ''}> 非公開アカウント (鍵)にする</label>
+          <p class="hint">オンにすると、フォローが承認された人だけがあなたのはにわを見られます。フォローは「リクエスト」になり、あなたが承認します。今のフォロワーはそのままです。オフに戻すと、リクエストはすべて承認されます。</p>
+          <button>保存</button>
+        </form>
+        <p><a href="/follow-requests">フォローリクエスト${me.pending_requests ? ` (${me.pending_requests})` : ''}</a> ・ <a href="/settings/blocks">ブロック・ミュート</a></p>
+        </div>
+      </details>
       </section>
-      <section class="card narrow">
-        <h1>ID (ユーザー名)</h1>
+      <section class="pref-group"><h2>アカウント</h2>
+      <details class="pref" id="username">
+        <summary>${v.icon('hash')}<span><b>ID (ユーザー名)</b><small>プロフィールのURLを変更</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
         <form method="post" action="/settings/username" class="stack">
           <label>新しいID <span class="hint">(どの言語の文字・数字・_ が使えます。1〜20文字)</span>
             <input name="username" maxlength="20" required autocomplete="off" value="${v.esc(me.username)}"></label>
@@ -374,54 +431,30 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
             変えると、古いプロフィールのURLは使えなくなり、過去のはにわの @${v.esc(me.username)} はあなたを指さなくなります。</p>
           <button>IDを変更</button>
         </form>
-      </section>
-      <section class="card narrow">
-        <h1>アカウントを削除</h1>
-        <form method="post" action="/settings/delete" class="stack" data-confirm="アカウントを削除しますか？ すぐにログアウトされ、プロフィールや投稿が見えなくなります。">
-          <p class="hint">削除すると、プロフィールも投稿も見えなくなります。<b>30日以内</b>なら、ログイン画面の「削除したアカウントを復活」から、アカウントID (@${v.esc(me.username)}) とパスワードで元に戻せます。30日たつと、投稿やメッセージも含めて完全に消えます。</p>
-          ${me.is_admin ? '<p class="hint">管理者のアカウントは削除できません。</p>' : `<label>パスワード<input name="password" type="password" autocomplete="current-password" required></label>
-          <button class="danger">アカウントを削除</button>`}
-        </form>
-      </section>
-      <section class="card narrow">
-        <h1>見た目</h1>
-        <form method="post" action="/settings/theme" class="theme-choice">
-          ${[['auto', 'システムに従う'], ['light', 'ライト'], ['dark', 'ダーク']].map(([k, t]) => `<button name="theme" value="${k}" class="secondary${(req.cookies?.kofun_theme || 'auto') === k ? ' on' : ''}">${t}</button>`).join('')}
-        </form>
-        <p class="hint">「システムに従う」は、端末のライト・ダークの設定に合わせて自動で切り替わります。この設定は、この端末だけに保存されます。</p>
-      </section>
-      <section class="card narrow">
-        <h1>いいねの呼び方</h1>
-        <form method="post" action="/settings/like-word" class="theme-choice">
-          ${[['kofun', '古墳'], ['plain', 'いいね']].map(([k, t]) => `<button name="mode" value="${k}" class="secondary${(Number(me.like_word) === 1 ? 'plain' : 'kofun') === k ? ' on' : ''}">${t}</button>`).join('')}
-        </form>
-        <p class="hint">ボタンの名前と、押したときの絵・通知の言葉が変わります。「いいね」にすると、ハートのままになります。あなたの画面だけの設定です。Helsinki スキンのときは、スキンの言葉が優先されます。</p>
-      </section>
-      ${decorSection(me, v, req.cookies?.kofun_fx3d !== '0')}
-      ${me.helsinki ? `<section class="card narrow">
-        <h1>スキン</h1>
-        <form method="post" action="/settings/skin" class="theme-choice">
-          ${[['kofun', 'ko&#8203;fun'], ['helsinki', 'Helsinki']].map(([k, t]) => `<button name="skin" value="${k}" class="secondary${(Number(me.helsinki) === 2 ? 'helsinki' : 'kofun') === k ? ' on' : ''}">${t}</button>`).join('')}
-        </form>
-        <p class="hint">Helsinki を解放しました。ロゴ・色・バッジ・初期アイコンが Helsinki になります。このアカウントに保存され、どの端末でも同じです。</p>
-      </section>` : ''}
-      <section class="card narrow">
-        <h1>プライバシー</h1>
-        <form method="post" action="/settings/privacy" class="stack">
-          <label class="check"><input type="checkbox" name="private" value="1"${me.is_private ? ' checked' : ''}> 非公開アカウント (鍵)にする</label>
-          <p class="hint">オンにすると、フォローが承認された人だけがあなたのはにわを見られます。フォローは「リクエスト」になり、あなたが承認します。今のフォロワーはそのままです。オフに戻すと、リクエストはすべて承認されます。</p>
-          <button>保存</button>
-        </form>
-        <p><a href="/follow-requests">フォローリクエスト${me.pending_requests ? ` (${me.pending_requests})` : ''}</a> ・ <a href="/settings/blocks">ブロック・ミュート</a></p>
-      </section>
-      <section class="card narrow">
-        <h1>パスワード変更</h1>
+        </div>
+      </details>
+      <details class="pref" id="password">
+        <summary>${v.icon('shield')}<span><b>パスワード変更</b><small>現在のパスワードと新しいパスワード</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
         <form method="post" action="/settings/password" class="stack">
           <label>現在のパスワード<input name="current" type="password" required autocomplete="current-password"></label>
           <label>新しいパスワード<input name="next" type="password" minlength="8" required autocomplete="new-password"></label>
           <button>変更</button>
         </form>
-      </section>`);
+        </div>
+      </details>
+      <details class="pref" id="delete">
+        <summary>${v.icon('trash')}<span><b>アカウントを削除</b><small>削除と復活の条件を確認</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
+        <form method="post" action="/settings/delete" class="stack" data-confirm="アカウントを削除しますか？ すぐにログアウトされ、プロフィールや投稿が見えなくなります。">
+          <p class="hint">削除すると、プロフィールも投稿も見えなくなります。<b>30日以内</b>なら、ログイン画面の「削除したアカウントを復活」から、アカウントID (@${v.esc(me.username)}) とパスワードで元に戻せます。30日たつと、投稿やメッセージも含めて完全に消えます。</p>
+          ${me.is_admin ? '<p class="hint">管理者のアカウントは削除できません。</p>' : `<label>パスワード<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="danger">アカウントを削除</button>`}
+        </form>
+        </div>
+      </details>
+      </section>
+    </div>`);
   });
 
   // アイコンの差し替え (保存・付け替え・古い画像の削除を1回でまとめて行う)

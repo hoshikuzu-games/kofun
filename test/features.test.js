@@ -2503,3 +2503,17 @@ test('ロール: 管理者が作って付けると、プロフィールに出る
   await admin(`/admin/roles/${role.id}/delete`, { method: 'POST', form: {} });
   assert.doesNotMatch((await bob('/u/alice')).text, /長老/);
 });
+
+test('設定・管理の項目を分け、通知・通報への直接リンクと管理権限を保つ', async (t) => {
+  const { admin, alice } = await world(t);
+  const settings = (await alice('/settings')).text;
+  assert.match(settings, /id="push">[^]*?data-push-panel/);
+  assert.match(settings, /id="profile">[^]*?data-avatar-form/);
+  assert.match(settings, /id="decor">[^]*?action="\/settings\/decor"/);
+  assert.doesNotMatch(settings, /data-member-filter/);
+  const dashboard = (await admin('/admin')).text;
+  assert.match(dashboard, /id="members">[^]*?data-member-filter/);
+  assert.match(dashboard, /id="reports">/);
+  assert.match(dashboard, /id="invites">[^]*?action="\/admin\/invites"/);
+  assert.doesNotMatch((await alice('/admin')).text, /data-member-filter/);
+});

@@ -72,7 +72,7 @@ function badge(v) {
   if (!v) return '';
   const user = { verified: v };
   if (Number(user.verified) === 4) return `<svg class="verified ai" viewBox="0 0 24 24" role="img" aria-label="AI"><title>AI アカウント</title><rect x="1.5" y="1.5" width="21" height="21" rx="6.5" fill="#7c3aed"/><text x="12" y="16.3" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="800" fill="#fff" letter-spacing="-.3">AI</text></svg>`;
-  if (Number(user.verified) === 2) return `<svg class="verified kofun" viewBox="0 0 24 24" role="img" aria-label="古墳"><title>古墳</title><circle cx="12" cy="12" r="11" fill="#2f9e5e"/><path fill="#fff" d="M12 5.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2zM10 12l-3.2 6.6h10.4L14 12z"/></svg>${HEL_BADGE}`;
+  if (Number(user.verified) === 2) return `<svg class="verified kofun" viewBox="0 0 24 24" role="img" aria-label="古墳"><title>古墳</title><circle cx="12" cy="12" r="11" fill="#2f9e5e"/><path fill="#fff" d="M9 12a4.4 4.4 0 1 1 6 0l1.6 6.4H7.4Z"/></svg>${HEL_BADGE}`;
   const blue = Number(user.verified) === 3;
   return `<svg class="verified${blue ? ' blue' : ''}" viewBox="0 0 24 24" role="img" aria-label="認証済み"><title>認証済み</title>
     <path fill="${blue ? '#1d9bf0' : '#E2A700'}" d="M12 1.5l2.4 1.9 3-.3 1.1 2.8 2.8 1.1-.3 3 1.9 2.4-1.9 2.4.3 3-2.8 1.1-1.1 2.8-3-.3L12 22.5l-2.4-1.9-3 .3-1.1-2.8-2.8-1.1.3-3L1.1 12 3 9.6l-.3-3 2.8-1.1 1.1-2.8 3 .3z"/>
@@ -142,7 +142,7 @@ const ICON_PATHS = {
   shogi: '<path d="M12 3l6 3 2 14H4L6 6z"/><path d="M12 9v6M9.5 12h5"/>',
   share: '<path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
   tier: '<path d="M4 5h16M4 12h11M4 19h6"/>',
-  mound: '<path d="M12 3.2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM8.4 12.4 3.6 20.8h16.8l-4.8-8.4"/>',
+  mound: '<path d="M8.1 12.4a5.7 5.7 0 1 1 7.8 0L18 21H6Z"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   hash: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>',
@@ -256,8 +256,8 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
 <title>${esc(title ? `${title} - ${SITE}` : SITE)}</title>
 <link rel="stylesheet" href="/style.css?v=${ASSET_VERSION}">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
-<link rel="icon" href="/icon-192.png?v=2">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
+<link rel="icon" href="/icon-192.png?v=3">
 <meta name="theme-color" content="${hel ? '#003580' : '#126859'}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${esc(SITE)}">

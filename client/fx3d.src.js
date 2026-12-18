@@ -240,7 +240,7 @@ function moundGroup(level, { mini = false } = {}) {
   const tiers = level >= 6 ? 3 : level >= 3 ? 2 : 1;
   const radii = [[R], [R, R * .62], [R, R * .74, R * .48]][tiers - 1]; const hs = [[H], [H * .5, H], [H * .4, H * .72, H]][tiers - 1];
   const keyhole = level >= 5; let Lf = 0; let w0 = 0; let w1 = 0; let x0 = 0;
-  if (keyhole) { Lf = R * .95; w0 = R * .48; w1 = R * .82; x0 = R * .55; }
+  if (keyhole) { Lf = R * 1.61; w0 = R * .65; w1 = R * 1.05; x0 = R * .55; }
   const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const heightFn = (x, z) => {
     const r = Math.hypot(x, z); let h = 0;
@@ -264,8 +264,17 @@ function moundGroup(level, { mini = false } = {}) {
   const cxo = keyhole ? -(Lf + R * .55 - R) / 2 : 0; // 全体の中心を原点へ
   g.children.forEach((c) => { c.position.x += cxo; });
   if (level >= 7 && !mini) { // 堀
-    const rx = R + (keyhole ? (Lf + R * .55 - R) / 2 : 0) + 1.15; const ry = R + 1.1; const out = new Shape(); out.absellipse(0, 0, rx, ry, 0, TAU); const hole = new Path(); hole.absellipse(0, 0, rx - .5, ry - .5, 0, TAU, true); out.holes.push(hole);
-    const water = new Mesh(new ShapeGeometry(out, 64), new MeshStandardMaterial({ color: 0x3ea6e6, roughness: .08, metalness: .25, envMapIntensity: 1.6, transparent: true, opacity: .92 })); water.rotation.x = -Math.PI / 2; water.position.y = .025; g.add(water);
+    // 後円部を半円で囲み、前方部の両脇は直線、正面は平らにする。
+    const shore = (path, gap) => {
+      const end = cxo + x0 + Lf + gap;
+      path.absarc(cxo, 0, R + gap, Math.PI / 2, 3 * Math.PI / 2);
+      path.lineTo(end, -w1 - gap);
+      path.lineTo(end, w1 + gap);
+      path.closePath();
+    };
+    const out = new Shape(); const hole = new Path();
+    shore(out, 1.1); shore(hole, .38); out.holes.push(hole);
+    const water = new Mesh(new ShapeGeometry(out, 64), new MeshStandardMaterial({ color: 0x28675f, roughness: .08, metalness: .25, envMapIntensity: 1.6, transparent: true, opacity: .92 })); water.rotation.x = -Math.PI / 2; water.position.y = .025; g.add(water);
   }
   const trees = mini ? Math.min(4, Math.max(0, level - 4)) : level >= 6 ? 4 + (level - 5) * 2 : 0;
   const rrx = R + (keyhole ? (Lf + R * .55 - R) / 2 : 0) + 2.1; const rry = R + 2.0;
@@ -378,7 +387,7 @@ function buildKofun(data) {
   const fm = new PointsMaterial({ map: soft(), color: sky.P.night ? 0xe8ff7a : 0xfff3b0, size: sky.P.night ? .35 : .22, transparent: true, opacity: .95, blending: AdditiveBlending, depthWrite: false }); const fly = new Points(fg, fm); fly.frustumCulled = false; scene.add(fly);
   const fs = Array.from({ length: FN }, () => ({ a: rnd(0, TAU), r: rnd(3, FLAT + 6), y: rnd(.6, 3), sp: rnd(.2, .6), ph: rnd(0, TAU) }));
   const cam = new PerspectiveCamera(34, 1.6, .1, 160); const span = d.R + (d.keyhole ? d.Lf * .6 : 0) + 3.2;
-  const st = { yaw: .6, pitch: .46, dist: span * 1.8, auto: true, drag: 0 };
+  const st = { yaw: d.keyhole ? 1.47 : .6, pitch: d.keyhole ? 1.05 : .46, dist: span * (d.keyhole ? 2.45 : 1.8), auto: true, drag: 0 };
   const tick = (t, dt) => {
     if (st.auto) st.yaw += dt * .1;
     const bob = Math.sin(t * .5) * .15;

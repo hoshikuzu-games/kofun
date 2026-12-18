@@ -1104,7 +1104,10 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
 
   // 戻る・進む: 前に見たときの位置に戻す
   history.scrollRestoration = 'manual';
-  window.addEventListener('popstate', (e) => go(location.href, { push: false, scroll: e.state?.scroll || 0 }));
+  window.addEventListener('popstate', (e) => {
+    if (document.querySelector('.control-center')?.dataset.path === location.pathname && openPanel()) return;
+    go(location.href, { push: false, scroll: e.state?.scroll || 0 });
+  });
   window.addEventListener('pagehide', () => history.replaceState({ ...history.state, scroll: window.scrollY }, ''));
   window.addEventListener('load', () => { if (history.state?.scroll) window.scrollTo(0, history.state.scroll); });
 
@@ -1164,16 +1167,71 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   // 設定・管理画面で「保存」などを押したあと、先頭へ飛ばさず、押したときの位置に戻す。結果のメッセージは画面の上に浮かせて出す
   document.addEventListener('submit', (e) => {
     const a = e.target.getAttribute?.('action') || '';
-    if (/^\/(settings|admin)(\/|$)/.test(a)) sessionStorage.setItem('kofun_scroll', JSON.stringify({ path: location.pathname + location.search, y: window.scrollY, t: Date.now() }));
+    if (!/^\/(settings|admin)(\/|$)/.test(a)) return;
+    try {
+      sessionStorage.setItem('kofun_scroll', JSON.stringify({
+        path: location.pathname + location.search, y: window.scrollY, t: Date.now(),
+        panel: e.target.closest('.pref')?.id,
+      }));
+    } catch { /* 保存できなくても送信は続ける */ }
   }, true);
+  // 設定・管理の検索は端末内だけで行う。通報本文や招待コードは検索対象にしない。
+  const initCenter = () => {
+    const root = document.querySelector('.control-center');
+    if (!root) return;
+    const normalize = s => s.normalize('NFKC').toLowerCase().trim();
+    const filter = root.querySelector('.pref-find input');
+    filter.parentElement.hidden = false;
+    const groups = [...root.querySelectorAll('.pref-group')];
+    const apply = () => {
+      const q = normalize(filter.value);
+      for (const group of groups) {
+        const rows = [...group.querySelectorAll('.pref, .pref-link')];
+        for (const row of rows) {
+          const title = row.querySelector('summary') || row;
+          row.hidden = !normalize([group.firstElementChild.textContent, title.textContent, row.id, row.id === 'like-word' ? 'いいね 古墳' : '',
+            ...Array.from(row.querySelectorAll('legend'), x => x.textContent)].join(' ')).includes(q);
+        }
+        group.hidden = rows.every(row => row.hidden);
+      }
+      root.querySelector('[data-no-pref]').hidden = groups.some(group => !group.hidden);
+    };
+    filter.addEventListener('input', apply);
+    const member = root.querySelector('[data-member-filter]');
+    if (member) {
+      member.hidden = false;
+      const rows = [...root.querySelectorAll('#members tbody tr')];
+      member.addEventListener('input', () => {
+        const q = normalize(member.value);
+        for (const row of rows) {
+          const user = row.cells[0];
+          row.hidden = !normalize(user.querySelector('a').textContent + ' ' + user.querySelector('.handle').textContent).includes(q);
+        }
+        root.querySelector('[data-no-member]').hidden = rows.some(row => !row.hidden);
+      });
+    }
+    root.dataset.path = location.pathname;
+    openPanel();
+  };
+  function openPanel() {
+    const target = document.getElementById(location.hash.slice(1));
+    if (!target?.matches('.pref')) return false;
+    target.open = true;
+    target.scrollIntoView({ block: 'start' });
+    return true;
+  }
   const restoreScroll = () => {
     let s; try { s = JSON.parse(sessionStorage.getItem('kofun_scroll') || 'null'); } catch { s = null; }
     if (!s) return; sessionStorage.removeItem('kofun_scroll');
     if (Date.now() - s.t > 30000 || s.path !== location.pathname + location.search) return;
     const f = document.querySelector('.flash'); if (f) { f.classList.add('flash-float'); setTimeout(() => f.classList.add('gone'), 3500); } // 先に流れから外してから位置を戻す
-    window.scrollTo(0, s.y);
+    const panel = s.panel && document.getElementById(s.panel);
+    if (panel?.matches('.pref')) {
+      panel.open = true;
+      panel.scrollIntoView({ block: 'start' });
+    } else window.scrollTo(0, s.y);
   };
-  const initPage = () => { initComposers(); restoreScroll(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
+  const initPage = () => { initComposers(); initCenter(); restoreScroll(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
     if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); document.querySelector('[data-kbtrick]')?.remove(); } };
   initPage();
 
