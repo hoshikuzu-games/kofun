@@ -1286,20 +1286,28 @@ html.skin-fade, html.skin-fade body, html.skin-fade .card, html.skin-fade header
 :root:not([data-skin]) { --like: #2f9e5e; }
 :root:not([data-skin]) .mv-pill.like.on { color: #2f9e5e; }
 
-/* 起動画面: 小さな古墳が現れ、そのかたち全体が窓になって広がり、ホームへ進む (app.js が描画の準備ができてから .go を付ける) */
-#splash { position: fixed; inset: 0; z-index: 100000; touch-action: none; animation: sp-fail .01s 8s forwards; }
-#splash svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#splash .sp-g { transform: scale(.22); }
-#splash .sp-fill { opacity: 0; }
-#splash.go { animation: sp-out 3.2s linear forwards; }
-#splash.go .sp-g { animation: sp-zoom 3.2s linear forwards; }
-#splash.go .sp-fill { animation: sp-fill 3.2s linear forwards; }
-@keyframes sp-zoom { 0% { transform: scale(.22); animation-timing-function: cubic-bezier(.2,.9,.3,1.12); } 28% { transform: scale(.6); } 48% { transform: scale(.64); animation-timing-function: cubic-bezier(.6,0,.85,.55); } 100% { transform: scale(14); } }
-@keyframes sp-fill { 0% { opacity: 0; } 10% { opacity: 1; } 48% { opacity: 1; } 74% { opacity: 0; } 100% { opacity: 0; } }
-@keyframes sp-out { 0%, 96% { opacity: 1; visibility: visible; pointer-events: auto; } 100% { opacity: 0; visibility: hidden; pointer-events: none; } }
-@keyframes sp-fail { to { visibility: hidden; pointer-events: none; } }
+/* 最初の描画から開始。通信や画像の読み込みを待たず、JSが止まっても消える */
+#splash {
+  position: fixed; inset: 0; z-index: 100000; overflow: hidden;
+  display: grid; place-items: center; touch-action: none;
+  --launch: 1050ms;
+  animation: sp-out var(--launch) linear forwards;
+}
+#splash svg { width: clamp(88px, 28vmin, 138px); overflow: visible; }
+#splash .sp-g { transform-origin: 50px 50px; animation: sp-zoom var(--launch) forwards; }
+html[data-skin="helsinki"] #splash .sp-g { transform-origin: 50px 70px; }
+#splash .sp-fill { animation: sp-fill var(--launch) forwards; }
+@keyframes sp-zoom {
+  0%, 35% { transform: scale(1); animation-timing-function: cubic-bezier(.35,0,.5,1); }
+  54% { transform: scale(.84); animation-timing-function: cubic-bezier(.81,0,.89,.36); }
+  100% { transform: scale(48) translateY(16px); }
+}
+@keyframes sp-fill { 0%, 58% { opacity: 1; } 79%, 100% { opacity: 0; } }
+@keyframes sp-out {
+  0%, 80% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; pointer-events: none; }
+}
 @media (prefers-reduced-motion: reduce) { #splash { display: none; } }
-
 .nosplash #splash { display: none; }
 
 .blocked-badge { display: inline-block; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-weight: 700; font-size: 14px; }
@@ -1535,7 +1543,9 @@ header { padding-block: calc(11px + env(safe-area-inset-top)) 11px; }
 .logo { font-size: 25px; line-height: 36px; font-weight: 850; letter-spacing: -.045em; color: var(--accent); }
 html:not([data-skin]) .logo::before {
   content: ''; display: inline-block; width: 27px; height: 27px; margin-right: 7px; vertical-align: -5px;
-  background: currentColor; clip-path: path("M 9 16 A 8.5 8.5 0 1 1 18 16 L 25 26 H 2 Z M 11 9 A 2.5 2.5 0 1 0 16 9 A 2.5 2.5 0 1 0 11 9");
+  background: currentColor;
+  -webkit-mask: url(/kofun-mark.svg) center/contain no-repeat;
+  mask: url(/kofun-mark.svg) center/contain no-repeat;
 }
 .head-saved { display: grid; place-items: center; width: 36px; height: 36px; color: var(--text); }
 .menu-panel { width: min(330px,88vw); padding-inline: 14px; }

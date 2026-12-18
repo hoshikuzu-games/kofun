@@ -1227,12 +1227,15 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
 // 起動画面は、終わったら取り除く (CSSだけでも見えなくなる)
 {
   const sp = document.getElementById('splash');
-  if (sp && document.documentElement.classList.contains('nosplash')) sp.remove();
-  else if (sp) {
-    // 読み込みの重い作業が終わって、画面が落ち着いてから動かし始める (カクつき防止)
-    const go = () => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => sp.classList.add('go'), 120)));
-    if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
-    setTimeout(() => sp.remove(), 9000);
+  if (sp) {
+    const remove = () => sp.remove();
+    if (getComputedStyle(sp).display === 'none') remove();
+    else {
+      sp.addEventListener('animationend', (event) => {
+        if (event.target === sp) remove();
+      });
+      setTimeout(remove, 1600);
+    }
   }
 }
 

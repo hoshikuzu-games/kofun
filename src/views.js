@@ -5,7 +5,7 @@ const SITE_NAME = process.env.SITE_NAME || 'kofun';
 // CSS・JS の中身から作る版番号。変わったときだけ新しく取りに行き、それ以外はブラウザの保存分を使う (通信ゼロ)
 const ASSET_VERSION = (() => {
   const h = require('node:crypto').createHash('sha1');
-  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'effects.js', 'fx3d.js', 'splash.js', 'daily.js']) {
+  for (const f of ['style.css', 'kofun-mark.svg', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'effects.js', 'fx3d.js', 'splash.js', 'daily.js']) {
     try { h.update(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', f))); } catch { /* 無ければ無視 */ }
   }
   return h.digest('hex').slice(0, 10);
@@ -169,16 +169,20 @@ function accountSwitcher(me) {
   </div>`;
 }
 
-// 起動画面: 茶色(Helsinki は青)の画面の真ん中に、小さな古墳(Helsinki は大聖堂)が現れる。
-// そのかたち全体が窓になって大きく広がり、中にホームが見えて、そのまま画面いっぱいに進む
+// アプリアイコンと同じ輪郭でホームを切り抜く。外側の長方形は横長画面にも対応。
+const markPath = require('node:fs').readFileSync(
+  require('node:path').join(__dirname, '../public/kofun-mark.svg'), 'utf8'
+).match(/<path[^>]* d="([^"]+)"/)[1];
+
 function splash(hel) {
   const outline = hel
     ? 'M18 86V58H22V50a4.5 4.5 0 0 1 9 0V58H38V44a12 12 0 0 1 24 0V58H69V50a4.5 4.5 0 0 1 9 0V58H82V86Z'
-    : 'M12 86 37.5 45.52A17 17 0 1 1 62.5 45.52L88 86Z';
-  const oy = hel ? 72 : 62; // ここへ向かって近づく
-  const c = hel ? { bg: '#003580', fill: '#ffffff', line: '#9db8e0' } : { bg: '#7a5c3e', fill: '#2f5e3e', line: '#c49a6c' };
-  return `<div id="splash" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" focusable="false">
-<g class="sp-g" style="transform-origin:50px ${oy}px"><path d="M-400-400H500V500H-400Z${outline}" fill="${c.bg}" fill-rule="evenodd"/><path class="sp-fill" d="${outline}" fill="${c.fill}"/><path d="${outline}" fill="none" stroke="${c.line}" stroke-width="2.4" stroke-linejoin="round"/></g></svg></div>`;
+    : markPath;
+  return `<div id="splash" aria-hidden="true"><svg viewBox="0 0 100 100" focusable="false">
+    <g class="sp-g">
+      <path d="M-2600-2600H2700V2700H-2600Z${outline}" fill="${hel ? '#003580' : '#126859'}" fill-rule="evenodd"/>
+      <path class="sp-fill" d="${outline}" fill="white" fill-rule="evenodd"/>
+    </g></svg></div>`;
 }
 
 function layout({ title, me, body, flash, counts = {}, path = '', theme = '', skin = '', splash: showSplash = false, fx3d = false, plainLike = false }) {
@@ -252,8 +256,8 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
 <title>${esc(title ? `${title} - ${SITE}` : SITE)}</title>
 <link rel="stylesheet" href="/style.css?v=${ASSET_VERSION}">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="icon" href="/icon-192.png?v=2">
 <meta name="theme-color" content="${hel ? '#003580' : '#126859'}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${esc(SITE)}">
