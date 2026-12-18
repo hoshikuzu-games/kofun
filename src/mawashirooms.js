@@ -7,6 +7,7 @@ const COLORS = ['#d33', '#2a7ad8', '#2f9e54', '#e0a300'];
 const startsFor = (n) => (n === 2 ? [0, 16] : n === 3 ? [0, 8, 16] : [0, 8, 16, 24]);
 
 function createMawashi({ now = () => Date.now(), delay = () => 900, turnMs = TURN_MS, store = null } = {}) {
+  let endHook = null; // 対局が終わったら呼ぶ (古墳ポイント用)
   const keep = require('./roomstore').persister(store);
   const rooms = new Map();
   const toss = () => Array.from({ length: 5 }, () => crypto.randomInt(0, 2) === 1); // true = 歩(表)
@@ -17,7 +18,7 @@ function createMawashi({ now = () => Date.now(), delay = () => 900, turnMs = TUR
     players: r.players.map((p, i) => p && { name: p.name, cpu: !!p.cpu, color: COLORS[i] }), starts: r.starts, prog: r.prog, turn: r.turn,
     last: r.last, log: r.log.slice(-6), winner: r.winner, deadline: r.status === 'play' ? r.deadline : null,
   });
-  const broadcast = (r) => { keep.persist(r); for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
+  const broadcast = (r) => { if (r.status === 'done' && !r.rewarded && endHook) { r.rewarded = true; try { endHook(r); } catch { /* ポイントの失敗でゲームを止めない */ } } keep.persist(r); for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
   const say = (r, t) => { r.log.push(t); };
 
   function arm(r) {
@@ -57,6 +58,7 @@ function createMawashi({ now = () => Date.now(), delay = () => 900, turnMs = TUR
   const sweep = () => { for (const [id, r] of rooms) { const idle = now() - (r.endedAt || r.updatedAt); if (!r.conns.size && (r.status === 'done' ? idle > 10 * 60_000 : idle > 3 * 3600_000)) { clearTimeout(r.timer); rooms.delete(id); keep.forget(id); } } };
 
   return {
+    setOnEnd(f) { endHook = f; },
     RING, COLORS,
     // 再起動のまえの部屋を戻す。時間切れの数え直しもする
     async restore() {

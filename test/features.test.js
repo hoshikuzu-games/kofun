@@ -2425,3 +2425,17 @@ test('古墳ワールド: ポイントは上限つき、発掘は1日1回、並�
   await new Promise((ok) => setTimeout(ok, 100));
   assert.equal((await db.get('SELECT kp FROM users WHERE id = ?', [uid])).kp, before + 1); // 投稿はこの日の上限に達しているので、いいねの1ポイントだけ
 });
+
+test('対局が終わると、遊んだ人に古墳ポイントが入る (CPU相手に投了しても、遊んだぶんだけ)', async (t) => {
+  const { db } = await world(t);
+  const K = require('../src/kofun'); const k = K.create(db);
+  const a = (await db.get("SELECT id FROM users WHERE username = 'alice'")).id;
+  const { createYacht } = require('../src/yachtrooms');
+  const yacht = createYacht({ delay: () => 1e9 });
+  require('../src/gamereward').attach(k, { yacht });
+  const r = yacht.create({ id: a, username: 'alice', display_name: 'alice' }, 'x', 1);
+  assert.equal(yacht.act(r, a, { type: 'resign' }), null);
+  await new Promise((ok) => setTimeout(ok, 200));
+  assert.equal((await db.get('SELECT kp FROM users WHERE id = ?', [a])).kp, 5); // 遊んだ分だけ (負けなので勝ちポイントは無し)
+  assert.equal(r.rewarded, true);
+});

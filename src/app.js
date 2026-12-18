@@ -236,6 +236,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
   require('./routes/tierlist')(app, ctx);
   require('./routes/accounts')(app, ctx);
   require('./routes/kofun')(app, ctx);
+  require('./gamereward').attach(ctx.kofun, { shogi, games, mahjong, puyo, yacht, mawashi }); // 対局が終わったらポイント
 
   app.use((req, res) => ctx.notFound(req, res));
 

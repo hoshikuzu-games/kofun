@@ -26,6 +26,7 @@ const CPU_ID = -1;
 const CPU_LEVELS = { 1: '入門', 2: '初級', 3: '中級', 4: '上級' };
 
 function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.random() * 700, store = null } = {}) {
+  let endHook = null; // 対局が終わったら呼ぶ (古墳ポイント用)
   const games = new Map();
   const keep = require('./roomstore').persister(store);
 
@@ -70,7 +71,7 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
     return out;
   };
 
-  const broadcast = (r) => {
+  const broadcast = (r) => { if (r.status === 'done' && !r.rewarded && endHook) { r.rewarded = true; try { endHook(r); } catch { /* ポイントの失敗でゲームを止めない */ } }
     keep.persist(r);
     for (const c of r.conns) {
       try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ }
@@ -118,6 +119,7 @@ function createShogi({ now = () => Date.now(), cpuDelay = () => 500 + Math.rando
   };
 
   const api = {
+    setOnEnd(f) { endHook = f; },
     MODES, CPU_LEVELS, VARIANTS,
     // 再起動のまえの部屋を戻す。持ち時間は、止まっていた間は減らさない (戻した時点から数え直す)
     async restore() {

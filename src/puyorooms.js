@@ -3,12 +3,13 @@ const crypto = require('node:crypto');
 const MAX_ROOMS = 60;
 
 function createPuyoRooms({ now = () => Date.now(), graceMs = 45000 } = {}) {
+  let endHook = null; // 対局が終わったら呼ぶ (古墳ポイント用)
   const rooms = new Map();
   const view = (r, uid) => ({
     id: r.id, title: r.title, status: r.status, you: r.players.findIndex((p) => p && p.id === uid),
     players: r.players.map((p) => p && { name: p.name }), seed: r.seed, startAt: r.startAt, serverNow: now(), result: r.result,
   });
-  const broadcast = (r) => { for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
+  const broadcast = (r) => { if (r.status === 'done' && !r.rewarded && endHook) { r.rewarded = true; try { endHook(r); } catch { /* ポイントの失敗でゲームを止めない */ } } for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
   const finish = (r, winner, reason) => { if (r.status === 'done') return; r.status = 'done'; r.result = { winner, reason }; r.endedAt = now(); broadcast(r); };
   const sweep = () => {
     for (const [id, r] of rooms) {
@@ -17,6 +18,7 @@ function createPuyoRooms({ now = () => Date.now(), graceMs = 45000 } = {}) {
     }
   };
   const api = {
+    setOnEnd(f) { endHook = f; },
     create(user, title) {
       sweep(); if (rooms.size >= MAX_ROOMS) return null;
       const id = crypto.randomBytes(5).toString('hex');

@@ -53,6 +53,7 @@ function cpuCategory(dice, avail, level) {
 }
 
 function createYacht({ now = () => Date.now(), delay = () => 800, store = null } = {}) {
+  let endHook = null; // 対局が終わったら呼ぶ (古墳ポイント用)
   const rooms = new Map();
   const avail = (r, s) => CATS.filter((c) => r.scores[s][c] === undefined);
 
@@ -73,7 +74,7 @@ function createYacht({ now = () => Date.now(), delay = () => 800, store = null }
     if (!store || r.saving) return; r.saving = true;
     const t = setTimeout(() => { r.saving = false; const snap = {}; for (const k of SAVE_KEYS) snap[k] = r[k]; store.save(r.id, JSON.stringify(snap)).catch(() => {}); }, 250); t.unref?.();
   };
-  const broadcast = (r) => { persist(r); for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
+  const broadcast = (r) => { if (r.status === 'done' && !r.rewarded && endHook) { r.rewarded = true; try { endHook(r); } catch { /* ポイントの失敗でゲームを止めない */ } } persist(r); for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
   const rollDice = (r) => {
     for (let i = 0; i < 5; i++) if (!r.rolled || !r.held[i]) r.dice[i] = crypto.randomInt(1, 7);
     r.rolled = true; r.rollsLeft--; r.rollSeq++;
@@ -112,6 +113,7 @@ function createYacht({ now = () => Date.now(), delay = () => 800, store = null }
   const sweep = () => { for (const [id, r] of rooms) { const idle = now() - (r.endedAt || r.updatedAt); if (!r.conns.size && (r.status === 'done' ? idle > 10 * 60_000 : idle > 6 * 3600_000)) { clearTimeout(r.timer); rooms.delete(id); store?.remove(id).catch(() => {}); } } };
 
   const api = {
+    setOnEnd(f) { endHook = f; },
     CATS, NAMES, HELP, CPU_LEVELS, BONUS_INFO, score,
     // 起動したとき、控えていた部屋を戻す。コンピューターの番なら、続きを進める
     async restore() {

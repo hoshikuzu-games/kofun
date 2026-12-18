@@ -29,6 +29,7 @@ function matchMove(game, state, input) {
 }
 
 function createGameRooms({ now = () => Date.now(), cpuDelay = () => 400 + Math.random() * 500, store = null } = {}) {
+  let endHook = null; // 対局が終わったら呼ぶ (古墳ポイント用)
   const rooms = new Map();
   const keep = require('./roomstore').persister(store);
 
@@ -46,7 +47,7 @@ function createGameRooms({ now = () => Date.now(), cpuDelay = () => 400 + Math.r
     }
     return out;
   };
-  const broadcast = (r) => {
+  const broadcast = (r) => { if (r.status === 'done' && !r.rewarded && endHook) { r.rewarded = true; try { endHook(r); } catch { /* ポイントの失敗でゲームを止めない */ } }
     keep.persist(r);
     for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } }
   };
@@ -76,6 +77,7 @@ function createGameRooms({ now = () => Date.now(), cpuDelay = () => 400 + Math.r
   };
 
   const api = {
+    setOnEnd(f) { endHook = f; },
     // 再起動のまえの部屋を戻す。CPUの番なら続きを指す
     async restore() {
       for (const r of await keep.load()) {

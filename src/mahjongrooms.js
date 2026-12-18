@@ -7,6 +7,7 @@ const WINDS = ['東', '南', '西', '北'];
 const MAX_ROOMS = 60;
 
 function createMahjong({ now = () => Date.now(), delay = () => 450 + Math.random() * 550, humanTimeout = 45_000, ronTimeout = 15_000, nextTimeout = 14_000, callTimeout = 12_000, store = null } = {}) {
+  let endHook = null; // 対局が終わったら呼ぶ (古墳ポイント用)
   const keep = require('./roomstore').persister(store);
   const rooms = new Map();
 
@@ -43,7 +44,7 @@ function createMahjong({ now = () => Date.now(), delay = () => 450 + Math.random
     if (h.phase === 'end') { out.result = h.result; out.ready = [...h.ready]; }
     return out;
   };
-  const broadcast = (r) => { keep.persist(r); for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
+  const broadcast = (r) => { if (r.status === 'done' && !r.rewarded && endHook) { r.rewarded = true; try { endHook(r); } catch { /* ポイントの失敗でゲームを止めない */ } } keep.persist(r); for (const c of r.conns) { try { c.res.write(`event: state\ndata: ${JSON.stringify(view(r, c.uid))}\n\n`); } catch { /* 切れた接続 */ } } };
   const later = (r, ms, fn) => { clearTimeout(r.timer); r.timer = setTimeout(() => { try { fn(); } catch (e) { console.error('mahjong', e); } }, ms); r.timer.unref?.(); };
 
   // ---- 局の進行 ----
@@ -248,6 +249,7 @@ function createMahjong({ now = () => Date.now(), delay = () => 450 + Math.random
   }
 
   const api = {
+    setOnEnd(f) { endHook = f; },
     // 再起動のまえの部屋を戻す。止まっていた局面に合わせて、続きのタイマーを掛け直す
     async restore() {
       for (const r of await keep.load()) {
