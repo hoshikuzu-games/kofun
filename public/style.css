@@ -1488,3 +1488,9 @@ html.kb-open .tabbar, html.kb-open .fab, html.kb-open .space-mini { display: non
 .dz-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 380px; margin: 12px auto 0; } .dz-pad button { padding: 10px 0; font-size: 16px; }
 .dz-msg { text-align: center; font-weight: 700; min-height: 1.5em; } .dz.is-done .dz-msg { color: var(--accent); }
 .user-list { list-style: none; margin: 0 0 12px; padding: 0; } .user-list li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+
+/* 設定: プロフィールのまとめ / 保存後のメッセージ */
+.set-sub { padding: 12px 0; border-top: 1px solid var(--line); } .set-sub:first-of-type { border-top: 0; padding-top: 0; }
+.set-sub h2 { margin: 0 0 8px; font-size: 15px; }
+.flash.flash-float { position: fixed; z-index: 80; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 10px); max-width: 560px; margin: 0 auto; box-shadow: 0 6px 20px rgba(0,0,0,.22); background: var(--card); transition: opacity .4s; }
+.flash.flash-float.gone { opacity: 0; pointer-events: none; }

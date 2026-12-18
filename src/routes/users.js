@@ -324,18 +324,6 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         </div>
       </section>
       <section class="card narrow">
-        <h1>アイコン</h1>
-        <form method="post" action="/settings/avatar" class="avatar-form" data-avatar-form>
-          <span data-avatar-preview>${v.avatar(me, 'big')}</span>
-          <input type="hidden" name="avatar" data-avatar-value>
-          <div class="stack">
-            <label class="button secondary">画像を選ぶ<input type="file" accept="image/*" data-avatar-input hidden></label>
-            <button data-avatar-save hidden>この画像にする</button>
-          </div>
-        </form>
-        ${me.avatar_media_id ? '<form method="post" action="/settings/avatar/delete" data-confirm="アイコンを削除しますか？"><button class="link danger">アイコンを削除</button></form>' : ''}
-      </section>
-      <section class="card narrow">
         <h1>ID (ユーザー名)</h1>
         <form method="post" action="/settings/username" class="stack">
           <label>新しいID <span class="hint">(どの言語の文字・数字・_ が使えます。1〜20文字)</span>
@@ -375,8 +363,20 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         </form>
         <p class="hint">Helsinki を解放しました。ロゴ・色・バッジ・初期アイコンが Helsinki になります。このアカウントに保存され、どの端末でも同じです。</p>
       </section>` : ''}
-      <section class="card narrow">
-        <h1>ヘッダー画像</h1>
+      <section class="card narrow" id="profile">
+        <h1>プロフィール</h1>
+        <div class="set-sub"><h2>アイコン</h2>
+        <form method="post" action="/settings/avatar" class="avatar-form" data-avatar-form>
+          <span data-avatar-preview>${v.avatar(me, 'big')}</span>
+          <input type="hidden" name="avatar" data-avatar-value>
+          <div class="stack">
+            <label class="button secondary">画像を選ぶ<input type="file" accept="image/*" data-avatar-input hidden></label>
+            <button data-avatar-save hidden>この画像にする</button>
+          </div>
+        </form>
+        ${me.avatar_media_id ? '<form method="post" action="/settings/avatar/delete" data-confirm="アイコンを削除しますか？"><button class="link danger">アイコンを削除</button></form>' : ''}
+        </div>
+        <div class="set-sub"><h2>ヘッダー画像</h2>
         <form method="post" action="/settings/header" class="stack" data-header-form>
           <div class="banner preview" data-header-preview>${me.header_media_id ? `<img src="/m/${me.header_media_id}" alt="">` : ''}</div>
           <input type="hidden" name="header" data-header-value>
@@ -384,9 +384,8 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
           <button data-header-save hidden>この画像にする</button>
         </form>
         ${me.header_media_id ? '<form method="post" action="/settings/header/delete" data-confirm="ヘッダー画像を削除しますか？"><button class="link danger">ヘッダー画像を削除</button></form>' : ''}
-      </section>
-      <section class="card narrow">
-        <h1>プロフィール</h1>
+        </div>
+        <div class="set-sub"><h2>名前・自己紹介・誕生日</h2>
         <form method="post" action="/settings/profile" class="stack">
           <label>表示名<input name="display_name" maxlength="40" required value="${v.esc(me.display_name)}"></label>
           <label>自己紹介<textarea name="bio" maxlength="200" rows="3">${v.esc(me.bio)}</textarea></label>
@@ -402,6 +401,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
           </fieldset>
           <button>保存</button>
         </form>
+        </div>
       </section>
       <section class="card narrow">
         <h1>プライバシー</h1>

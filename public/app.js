@@ -1154,7 +1154,15 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     vv?.addEventListener('resize', sync); vv?.addEventListener('scroll', sync);
   })();
 
-  const initPage = () => { initComposers(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
+  // 設定で「保存」などを押したあと、先頭へ飛ばさず、押したときの位置に戻す。結果のメッセージは画面の上に浮かせて出す
+  document.addEventListener('submit', (e) => { if ((e.target.getAttribute?.('action') || '').startsWith('/settings')) sessionStorage.setItem('kofun_settings_y', String(window.scrollY)); }, true);
+  const restoreSettings = () => {
+    if (location.pathname !== '/settings') return;
+    const y = sessionStorage.getItem('kofun_settings_y'); if (y == null) return; sessionStorage.removeItem('kofun_settings_y');
+    const f = document.querySelector('.flash'); if (f) { f.classList.add('flash-float'); setTimeout(() => f.classList.add('gone'), 3500); } // 先に流れから外してから位置を戻す
+    window.scrollTo(0, Number(y));
+  };
+  const initPage = () => { initComposers(); restoreSettings(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
     if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); document.querySelector('[data-kbtrick]')?.remove(); } };
   initPage();
 
