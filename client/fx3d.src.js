@@ -212,11 +212,12 @@ const GROUND_TEX = speckle('#5d9a48', ['#4a8a3c', '#74ad55', '#6aa24a', '#8a9a4a
 const CLAY_TEX = speckle('#c4693d', ['#a8532b', '#d98a58', '#b05f35', '#8a4524'], 900, 1, 128);
 const TERRA = new MeshStandardMaterial({ color: 0xffffff, map: CLAY_TEX, roughness: .9 }); const TERRA_D = new MeshStandardMaterial({ color: 0x8a4524, roughness: .92 });
 const GRASS = new MeshStandardMaterial({ color: 0x8dbb7c, map: GRASS_TEX, roughness: .95 }); const GRASS_L = new MeshStandardMaterial({ color: 0xa3d092, map: GRASS_TEX, roughness: .95 });
-const ROCK = new MeshStandardMaterial({ color: 0xb9b3a2, roughness: .95, flatShading: true });
+const LEAF_TEX = speckle('#ffffff', ['#dfe9d0', '#c8d8b8', '#f2f7e8', '#b9cba6'], 1200, 2, 128);
+const ROCK = new MeshStandardMaterial({ color: 0xffffff, roughness: .95, map: speckle('#b4afa2', ['#8f8a7e', '#cfcabb', '#a29d90'], 700, 1, 128) });
 const eyes = (g, y, z, r = .045, sx = .11) => { const m = new MeshStandardMaterial({ color: 0x2b1608, roughness: .5 }); [-1, 1].forEach((k) => { const e = new Mesh(new SphereGeometry(r, 8, 6), m); e.position.set(k * sx, y, z); g.add(e); }); };
 function haniwa(key) { // はにわの立体 (丸や筒を組み合わせた、素朴な形)
   const g = new Group(); const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
-  const cyl = (rt, rb, h, seg = 20) => new CylinderGeometry(rt, rb, h, seg); const sph = (r) => new SphereGeometry(r, 20, 14); const box = (w, h, d) => new BoxGeometry(w, h, d);
+  const cyl = (rt, rb, h, seg = 36) => new CylinderGeometry(rt, rb, h, seg); const sph = (r) => new SphereGeometry(r, 40, 28); const box = (w, h, d) => new BoxGeometry(w, h, d);
   const person = (body, headMat = body) => { add(cyl(.2, .26, .52), body, 0, .26, 0); add(sph(.17), headMat, 0, .68, 0); eyes(g, .7, .15); add(cyl(.2, .2, .05), TERRA_D, 0, .3, 0); };
   if (key === 'entou') { add(cyl(.2, .22, .7), TERRA, 0, .35, 0); [.2, .42].forEach((y) => add(new TorusGeometry(.215, .03, 8, 24), TERRA_D, 0, y, 0, Math.PI / 2)); add(cyl(.3, .3, .1), TERRA_D, 0, .05, 0); }
   else if (key === 'ie') { add(box(.55, .35, .45), TERRA, 0, .18, 0); const r = add(new CylinderGeometry(0, .46, .34, 4), TERRA_D, 0, .52, 0, 0, Math.PI / 4); r.scale.set(1.1, 1, .9); add(box(.12, .2, .02), TERRA_D, 0, .12, .23); }
@@ -238,16 +239,28 @@ function moundGroup(level, { mini = false } = {}) {
   const g = new Group(); const R = 1.7 + level * .13; const H = .85 + level * .09;
   const tiers = level >= 6 ? 3 : level >= 3 ? 2 : 1;
   const radii = [[R], [R, R * .62], [R, R * .74, R * .48]][tiers - 1]; const hs = [[H], [H * .5, H], [H * .4, H * .72, H]][tiers - 1];
-  const pts = [new Vector2(0, H)];
-  for (let k = tiers - 1; k >= 0; k--) { pts.push(new Vector2(radii[k] - .12, hs[k])); pts.push(new Vector2(radii[k] - .02, hs[k] - .07)); pts.push(new Vector2(radii[k] + .1, k ? hs[k - 1] : 0)); }
-  pts.reverse(); const round = new Mesh(new LatheGeometry(pts, 72), GRASS); g.add(round);
-  const keyhole = level >= 5; let Lf = 0;
-  if (keyhole) {
-    Lf = R * .95; const w0 = R * .48; const w1 = R * .82; const x0 = R * .55;
-    const sh = new Shape(); sh.moveTo(x0, -w0); sh.lineTo(x0 + Lf, -w1); sh.lineTo(x0 + Lf, w1); sh.lineTo(x0, w0); sh.closePath();
-    const front = new Mesh(new ExtrudeGeometry(sh, { depth: H * .6, bevelEnabled: true, bevelSize: .14, bevelThickness: .12, bevelSegments: 4 }), GRASS); front.rotation.x = -Math.PI / 2; g.add(front);
-    if (level >= 8) { const sh2 = new Shape(); const a = x0 + Lf * .25; sh2.moveTo(a, -w0 * .7); sh2.lineTo(a + Lf * .6, -w1 * .7); sh2.lineTo(a + Lf * .6, w1 * .7); sh2.lineTo(a, w0 * .7); sh2.closePath(); const f2 = new Mesh(new ExtrudeGeometry(sh2, { depth: H * .28, bevelEnabled: true, bevelSize: .08, bevelThickness: .06, bevelSegments: 2 }), GRASS_L); f2.rotation.x = -Math.PI / 2; f2.position.y = H * .6; g.add(f2); }
-  }
+  const keyhole = level >= 5; let Lf = 0; let w0 = 0; let w1 = 0; let x0 = 0;
+  if (keyhole) { Lf = R * .95; w0 = R * .48; w1 = R * .82; x0 = R * .55; }
+  const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const heightFn = (x, z) => {
+    const r = Math.hypot(x, z); let h = 0;
+    for (let k = 0; k < tiers; k++) { const dome = 1 - .05 * Math.pow(Math.min(1, r / radii[k]), 2); h = Math.max(h, hs[k] * dome * (1 - ss(radii[k] - .45, radii[k] + .3, r))); }
+    if (keyhole && x > x0 - .6) {
+      const t = Math.min(1, Math.max(0, (x - x0) / Lf)); const w = w0 + (w1 - w0) * t; const e = ss(-.15, .55, w - Math.abs(z)) * ss(-.15, .55, x0 + Lf - x);
+      h = Math.max(h, H * .6 * e * (1 - .04 * t));
+      if (level >= 8) { const a = x0 + Lf * .25; const w2 = (w0 + (w1 - w0) * Math.min(1, Math.max(0, (x - a) / (Lf * .6)))) * .7; h = Math.max(h, H * .88 * ss(-.1, .45, w2 - Math.abs(z)) * ss(-.1, .45, x - a) * ss(-.1, .45, a + Lf * .6 - x)); }
+    }
+    return h > .004 ? h + (fbm(x * 3.1, z * 3.1) - .5) * .05 * Math.min(1, h * 3) : 0;
+  };
+  { const step = mini ? .13 : .055; const xa = -R - 1; const xb = (keyhole ? x0 + Lf : R) + 1; const za = -(keyhole ? w1 : R) - 1; const zb = (keyhole ? w1 : R) + 1;
+    const nx = Math.ceil((xb - xa) / step); const nz = Math.ceil((zb - za) / step); const pos = new Float32Array((nx + 1) * (nz + 1) * 3); const uv = new Float32Array((nx + 1) * (nz + 1) * 2); const col = new Float32Array((nx + 1) * (nz + 1) * 3); const idx = [];
+    const ca = new Color(0x5f9a4f); const cb = new Color(0x93c06a); const cc = new Color(0x8a7a52); const cl = new Color();
+    for (let iz = 0; iz <= nz; iz++) for (let ix = 0; ix <= nx; ix++) { const x = xa + ix * step; const z = za + iz * step; const h = heightFn(x, z); const k = iz * (nx + 1) + ix;
+      pos.set([x, h > 0 ? h : -.04, z], k * 3); uv.set([x * .22, z * .22], k * 2);
+      const n = fbm(x * 2.3, z * 2.3); cl.copy(ca).lerp(cb, n * 1.2 - .1); const slope = h > 0 ? Math.min(1, Math.abs(heightFn(x + .06, z) - h) / .06 * .9) : 0; cl.lerp(cc, slope * .35); col.set([cl.r, cl.g, cl.b], k * 3); }
+    for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) { const a = iz * (nx + 1) + ix; const b = a + 1; const c = a + nx + 1; const d2 = c + 1; idx.push(a, c, b, b, c, d2); }
+    const geo = new BufferGeometry(); geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('uv', new BufferAttribute(uv, 2)); geo.setAttribute('color', new BufferAttribute(col, 3)); geo.setIndex(idx); geo.computeVertexNormals();
+    g.add(new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, map: GRASS_TEX, roughness: .96 }))); }
   const cxo = keyhole ? -(Lf + R * .55 - R) / 2 : 0; // 全体の中心を原点へ
   g.children.forEach((c) => { c.position.x += cxo; });
   if (level >= 7 && !mini) { // 堀
@@ -257,10 +270,8 @@ function moundGroup(level, { mini = false } = {}) {
   const trees = mini ? Math.min(4, Math.max(0, level - 4)) : level >= 6 ? 4 + (level - 5) * 2 : 0;
   const rrx = R + (keyhole ? (Lf + R * .55 - R) / 2 : 0) + 2.1; const rry = R + 2.0;
   for (let i = 0; i < trees; i++) {
-    const a = (i / trees) * TAU + .4; const t = new Group(); const s = .8 + ((i * 37) % 7) / 10;
-    const trunk = new Mesh(new CylinderGeometry(.06, .08, .35, 6), new MeshStandardMaterial({ color: 0x6b4a2b })); trunk.position.y = .17; t.add(trunk);
-    [[.42, .55, .75], [.32, .5, 1.05]].forEach(([r, h, y]) => { const c = new Mesh(new ConeGeometry(r * s * .9, h * s, 8), new MeshStandardMaterial({ color: 0x2f7a3f, roughness: .9 })); c.position.y = y * s * .6 + .18; t.add(c); });
-    t.position.set(Math.cos(a) * rrx, 0, Math.sin(a) * rry); t.scale.setScalar(s * 1.2); g.add(t);
+    const a = (i / trees) * TAU + .4; const sc = .8 + ((i * 37) % 7) / 10; const t = tree(i % 5 === 2 ? 'sakura' : 'pine', sc * .9);
+    t.position.set(Math.cos(a) * rrx, 0, Math.sin(a) * rry); g.add(t);
   }
   if (level >= 10 && !mini) { // 最大レベル: 金の旗
     const pole = new Mesh(new CylinderGeometry(.03, .03, 1.6, 8), TERRA_D); pole.position.set(cxo, H + .8, 0); g.add(pole);
@@ -311,8 +322,9 @@ function atmosphere(scene, sun, hemi, { shadowR = 0, fogK = .012 } = {}) {
   const clouds = []; const cm = new SpriteMaterial({ map: soft(), color: P.night ? 0x4a5a88 : P.fog === 0xcfe6ea ? 0xffffff : 0xffd9c0, transparent: true, opacity: P.night ? .35 : .85, depthWrite: false, fog: false });
   for (let i = 0; i < 9; i++) { const sp = new Sprite(cm); const a = rnd(0, TAU); const r = rnd(32, 55); sp.scale.set(rnd(14, 26), rnd(5, 9), 1); sp.position.set(Math.cos(a) * r, rnd(13, 22), Math.sin(a) * r); scene.add(sp); clouds.push(sp); }
   // 遠くの山
-  const hm = new MeshStandardMaterial({ color: P.night ? 0x0f1a30 : 0x4f7a58, roughness: 1, flatShading: true });
-  for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU + rnd(-.1, .1); const r = rnd(46, 58); const m = new Mesh(new ConeGeometry(rnd(9, 15), rnd(7, 15), 7), hm); m.position.set(Math.cos(a) * r, 2, Math.sin(a) * r); m.scale.y = 1; scene.add(m); }
+  { const geo = new CylinderGeometry(54, 54, 1, 180, 10, true); const p = geo.attributes.position; const col = new Float32Array(p.count * 3); const lo = new Color(P.night ? 0x0f1a30 : 0x4d7a56); const hi = new Color(P.night ? 0x18284a : 0x8fb0a0); const cc = new Color();
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i); const z = p.getZ(i); const a = Math.atan2(z, x); const y01 = p.getY(i) + .5; const ridge = (vnoise(a * 4 + 3, 1.3) * .65 + vnoise(a * 11, 5.1) * .35) * 13 + 2; p.setY(i, -1 + y01 * ridge); p.setX(i, x * (1 + (1 - y01) * .12)); p.setZ(i, z * (1 + (1 - y01) * .12)); cc.copy(lo).lerp(hi, Math.pow(y01, 1.4)); col.set([cc.r, cc.g, cc.b], i * 3); }
+    geo.setAttribute('color', new BufferAttribute(col, 3)); geo.computeVertexNormals(); scene.add(new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, roughness: 1, side: DoubleSide, fog: true }))); }
   return { P, clouds, tick: (dt) => clouds.forEach((cl) => { cl.position.x += dt * .5; if (cl.position.x > 60) cl.position.x = -60; }) };
 }
 function terrain(radius, flatR) {
@@ -322,20 +334,26 @@ function terrain(radius, flatR) {
   const m = new Mesh(geo, new MeshStandardMaterial({ vertexColors: true, map: GROUND_TEX, roughness: 1 })); m.receiveShadow = true; return m;
 }
 function tree(kind, s) {
-  const t = new Group(); const trunk = new Mesh(new CylinderGeometry(.07, .11, .7, 7), new MeshStandardMaterial({ color: 0x6b4a2b, roughness: 1 })); trunk.position.y = .35; trunk.castShadow = true; t.add(trunk);
-  const cols = kind === 'sakura' ? [0xffb7c9, 0xff9fb8, 0xffcfdc] : [0x2f7a3f, 0x3b9150, 0x2a6a38];
-  [[.0, .95, .46], [.12, 1.25, .36], [-.1, 1.5, .28]].forEach(([x, y, r], i) => { const f = new Mesh(new IcosahedronGeometry(r * (kind === 'sakura' ? 1.25 : 1), 1), new MeshStandardMaterial({ color: cols[i % 3], roughness: .9, flatShading: true })); f.position.set(x, y, 0); f.castShadow = true; t.add(f); });
+  const t = new Group(); const bark = new MeshStandardMaterial({ color: 0x5a3f26, roughness: 1, map: CLAY_TEX });
+  const trunk = new Mesh(new CylinderGeometry(.05, .12, kind === 'sakura' ? .8 : .55, 12, 3), bark); trunk.position.y = kind === 'sakura' ? .4 : .27; trunk.castShadow = true; t.add(trunk);
+  const leaf = (c) => new MeshStandardMaterial({ color: c, roughness: .85, map: LEAF_TEX });
+  const blob = (r, x, y, z, c) => { const gm = new IcosahedronGeometry(r, 3); const p = gm.attributes.position; for (let i = 0; i < p.count; i++) { const v = new Vector3(p.getX(i), p.getY(i), p.getZ(i)); const n = 1 + (vnoise(v.x * 6 + x * 3, v.y * 6 + y * 3 + v.z * 5) - .5) * .35; v.multiplyScalar(n); p.setXYZ(i, v.x, v.y, v.z); } gm.computeVertexNormals();
+    const m = new Mesh(gm, leaf(c)); m.position.set(x, y, z); m.scale.y = .85; m.castShadow = true; t.add(m); };
+  if (kind === 'sakura') { const C = [0xffb7c9, 0xffa3ba, 0xffcfdc, 0xf9b0c4]; [[0, 1.15, 0, .5], [.34, 1.0, .12, .36], [-.32, 1.05, -.1, .38], [.05, 1.5, .05, .36], [-.1, 1.0, .34, .32], [.12, 1.05, -.34, .33], [.3, 1.35, -.2, .26]].forEach(([x, y, z, r], i) => blob(r, x, y, z, C[i % 4])); }
+  else { const C = [0x2d6b3a, 0x377a43, 0x285f33]; [[.0, .75, .0, .4], [0, 1.1, 0, .33], [0, 1.4, 0, .25], [.3, .7, .1, .22], [-.28, .72, -.1, .24], [.08, .72, -.3, .22], [-.1, .72, .3, .21]].forEach(([x, y, z, r], i) => blob(r, x, y, z, C[i % 3])); }
   t.userData.sway = rnd(0, TAU); t.scale.setScalar(s); return t;
 }
 function scatterWorld(scene, radius, flatR, { trees = 14, tufts = 500, shadows = true } = {}) {
   const treeList = [];
   for (let i = 0; i < trees; i++) { const a = (i / trees) * TAU + rnd(-.3, .3); const r = rnd(flatR + 2.5, radius * .8); const x = Math.cos(a) * r; const z = Math.sin(a) * r; const tr = tree(i % 5 === 0 ? 'sakura' : 'pine', rnd(1.1, 1.8)); tr.position.set(x, heightAt(x, z, flatR), z); scene.add(tr); treeList.push(tr); }
-  const tf = new InstancedMesh(new ConeGeometry(.05, .34, 3), new MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), tufts); const o = new Object3D(); const c = new Color();
-  for (let i = 0; i < tufts; i++) { const a = rnd(0, TAU); const r = flatR * .75 + Math.sqrt(Math.random()) * (radius * .85 - flatR * .75); const x = Math.cos(a) * r; const z = Math.sin(a) * r; o.position.set(x, heightAt(x, z, flatR) + .12, z); o.rotation.set(rnd(-.25, .25), rnd(0, TAU), rnd(-.25, .25)); o.scale.setScalar(rnd(.7, 1.6)); o.updateMatrix(); tf.setMatrixAt(i, o.matrix); c.setHSL(rnd(.22, .3), rnd(.5, .7), rnd(.32, .5)); tf.setColorAt(i, c); }
+  const bg = new PlaneGeometry(.07, .4, 1, 4); bg.translate(0, .2, 0); { const p = bg.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, y * y * .5); p.setX(i, p.getX(i) * (1 - y * 1.8)); } bg.computeVertexNormals(); }
+  const tf = new InstancedMesh(bg, new MeshStandardMaterial({ color: 0xffffff, roughness: 1, side: DoubleSide }), tufts * 3); const o = new Object3D(); const c = new Color();
+  for (let i = 0; i < tufts; i++) { const a = rnd(0, TAU); const r = flatR * .6 + Math.sqrt(Math.random()) * (radius * .85 - flatR * .6); const x0 = Math.cos(a) * r; const z0 = Math.sin(a) * r; c.setHSL(rnd(.2, .3), rnd(.45, .65), rnd(.3, .45));
+    for (let k = 0; k < 3; k++) { const x = x0 + rnd(-.12, .12); const z = z0 + rnd(-.12, .12); o.position.set(x, heightAt(x, z, flatR), z); o.rotation.set(rnd(-.2, .2), rnd(0, TAU), rnd(-.2, .2)); o.scale.setScalar(rnd(.7, 1.7)); o.updateMatrix(); tf.setMatrixAt(i * 3 + k, o.matrix); tf.setColorAt(i * 3 + k, c); } }
   scene.add(tf); return { treeList };
 }
 function stones(g, d) { // 葺石 (古墳の斜面をおおう石)
-  const N = 70; const im = new InstancedMesh(new IcosahedronGeometry(.11, 0), ROCK, N); const o = new Object3D();
+  const N = 70; const im = new InstancedMesh(new IcosahedronGeometry(.11, 2), ROCK, N); const o = new Object3D();
   for (let i = 0; i < N; i++) { const a = (i / N) * TAU + rnd(-.04, .04); const k = Math.floor(rnd(0, d.radii.length)); const r = d.radii[k] + rnd(-.02, .12); const y = k ? d.hs[k - 1] * rnd(.2, .9) : d.hs[0] * rnd(.0, .5);
     o.position.set(d.cxo + Math.cos(a) * r, y + .03, Math.sin(a) * r); o.rotation.set(rnd(0, 3), rnd(0, 3), rnd(0, 3)); o.scale.set(rnd(.8, 1.7), rnd(.5, .9), rnd(.8, 1.4)); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }
   im.castShadow = true; g.add(im);
