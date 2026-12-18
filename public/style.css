@@ -1494,3 +1494,12 @@ html.kb-open .tabbar, html.kb-open .fab, html.kb-open .space-mini { display: non
 .set-sub h2 { margin: 0 0 8px; font-size: 15px; }
 .flash.flash-float { position: fixed; z-index: 80; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 10px); max-width: 560px; margin: 0 auto; box-shadow: 0 6px 20px rgba(0,0,0,.22); background: var(--card); transition: opacity .4s; }
 .flash.flash-float.gone { opacity: 0; pointer-events: none; }
+
+/* キリ番の電光掲示板 */
+.led { overflow: hidden; margin: 0 0 12px; border-radius: 12px; background: #14110d; border: 1px solid #3b3022; box-shadow: inset 0 0 14px rgba(0,0,0,.7); }
+.led-track { display: flex; width: max-content; animation: led-run var(--dur, 30s) linear infinite; }
+.led-track > div { display: flex; align-items: center; gap: 22px; padding: 9px 22px 9px 0; white-space: nowrap; color: #ffb43a; font-weight: 700; font-size: 14px; letter-spacing: .04em; text-shadow: 0 0 6px rgba(255, 170, 40, .75); }
+.led-track a, .led-track span { color: inherit; text-decoration: none; } .led-track b { color: #ffd77a; } .led-track i { font-style: normal; opacity: .55; }
+.led:hover .led-track { animation-play-state: paused; }
+@keyframes led-run { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .led { overflow-x: auto; } .led-track { animation: none; } }

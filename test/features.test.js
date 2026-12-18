@@ -2460,3 +2460,16 @@ test('IPの禁止: 禁止したIPからはログイン・登録できない。�
   const adm = client(base); assert.equal((await adm('/login', { method: 'POST', form: { username: 'admin', password: 'adminpass' }, headers: H })).location, '/');
   assert.equal((await admin('/admin/ips')).status, 200);
 });
+
+test('キリ番: 合計100はにわ目の人と投稿が、電光掲示板に載る', async (t) => {
+  const { db, alice, bob, id } = await world(t);
+  const bid = await id('bob'); const aid = await id('alice');
+  for (let i = 1; i <= 99; i++) await db.run('INSERT INTO posts (user_id, body, created_at, created_ms) VALUES (?, ?, unixepoch(), ?)', [aid, `p${i}`, i]);
+  assert.match((await alice('/')).text, /あと 1/);
+  await bob('/posts', { method: 'POST', form: { body: '100番目のはにわ' } });
+  await new Promise((r) => setTimeout(r, 100));
+  const row = await db.get('SELECT * FROM milestones WHERE n = 100');
+  assert.equal(row.user_id, bid);
+  const home = (await alice('/')).text;
+  assert.match(home, /100はにわ目/); assert.match(home, /@bob/); assert.match(home, /100番目のはにわ/);
+});

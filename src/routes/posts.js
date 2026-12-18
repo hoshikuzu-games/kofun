@@ -3,6 +3,7 @@ const feed = require('../feed');
 const { parseImages, CHUNK, MAX_VIDEO_BYTES, MAX_POSTER_BYTES, sniffVideo } = require('../media');
 const { extractTags } = require('../tags');
 const newyear = require('../newyear');
+const milestone = require('../milestone');
 const { canSee, isShareable, blockedWith } = require('../visibility');
 
 const { messageFor } = require('../push');
@@ -27,6 +28,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const tab = ['following', 'random'].includes(req.query.tab) ? req.query.tab : 'all';
     const tabs = v.tabs([['all', 'みんな', '/'], ['random', 'おすすめ', '/?tab=random'], ['following', 'フォロー中', '/?tab=following']], tab);
     const winnerP = newyear.findWinner(db);
+    const ledP = milestone.ticker(db, v);
     const rankP = newyear.ranking(db, req.me.id);
 
     if (tab === 'random') {
@@ -37,18 +39,20 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       }), { me: req.me.id });
       return render(req, res, 'ホーム', `
         ${newyear.banner(v, await winnerP, undefined, await rankP)}
+        ${await ledP}
         ${liveSpaces()}
         ${tabs}
         <section class="timeline">${v.postList(posts, req.me, null, 'まだはにわがありません。')}
         <p class="more"><a href="/?tab=random">もう一度シャッフル</a></p></section>`);
     }
 
-    const [winner, rank, { posts, moreHref }] = await Promise.all([winnerP, rankP, feed.page(db, req, {
+    const [winner, rank, led, { posts, moreHref }] = await Promise.all([winnerP, rankP, ledP, feed.page(db, req, {
       where: `${HOME} ${tab === 'following' ? FOLLOWING : ''}`,
       baseHref: tab === 'following' ? '/?tab=following' : '/',
     })]);
     render(req, res, 'ホーム', `
       ${newyear.banner(v, winner, undefined, rank)}
+      ${led}
       ${liveSpaces()}
       ${tabs}
       <section class="timeline">${v.postList(posts, req.me, moreHref,
@@ -152,6 +156,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const results = await db.batch(stmts);
     const postId = results[results.length - 2][0].id;
     kofun.award(req.me.id, 'post').catch(() => {}); // 古墳ポイント
+    milestone.check(db).catch(() => {}); // キリ番
     for (const n of results[results.length - 1]) {
       push.toUsers([n.user_id], messageFor(n.type, req.me, { postId: replyTo && n.type === 'reply' ? replyTo : postId, body: req.me.is_private ? '' : body })); // 鍵アカウントの投稿は、通知に本文を出さない
     }

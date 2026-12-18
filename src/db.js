@@ -114,6 +114,7 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS kofun_log_user_day ON kofun_log(user_id, day, kind);
   CREATE TABLE IF NOT EXISTS banned_ips (ip TEXT PRIMARY KEY, note TEXT, created_at INTEGER NOT NULL DEFAULT (unixepoch()));
+  CREATE TABLE IF NOT EXISTS milestones (n INTEGER PRIMARY KEY, post_id INTEGER NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL DEFAULT (unixepoch()));
   CREATE TABLE IF NOT EXISTS daily_runs (
     user_id INTEGER NOT NULL REFERENCES users(id), day TEXT NOT NULL, puzzle TEXT NOT NULL,
     start_ms INTEGER NOT NULL, end_ms INTEGER, tries INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT '{}',
