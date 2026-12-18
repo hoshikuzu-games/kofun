@@ -79,10 +79,11 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
             <td>${u.is_active ? '有効' : u.purged_at ? '削除済み(完全)' : u.deleted_at ? '本人が削除' : '停止中'}</td>
             <td class="nowrap">
               <a href="/admin/users/${u.id}/devices">端末・ログインを見る</a><br>
-              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><button class="link">${u.verified === 1 ? '金チェックを外す' : '金チェックを付ける'}</button></form><br>
-              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="kofun"><button class="link">${u.verified === 2 ? '古墳バッジを外す' : '古墳バッジ(緑)を付ける'}</button></form><br>
-              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="blue"><button class="link">${u.verified === 3 ? '青チェックを外す' : '青チェックを付ける'}</button></form><br>
-              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="ai"><button class="link">${u.verified === 4 ? 'AIバッジを外す' : 'AIバッジを付ける'}</button></form><br>
+              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><button class="link">${u.verified % 10 === 1 ? '金チェックを外す' : '金チェックを付ける'}</button></form><br>
+              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="kofun"><button class="link">${u.verified % 10 === 2 ? '古墳バッジを外す' : '古墳バッジ(緑)を付ける'}</button></form><br>
+              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="blue"><button class="link">${u.verified % 10 === 3 ? '青チェックを外す' : '青チェックを付ける'}</button></form><br>
+              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="ai"><button class="link">${u.verified % 10 === 4 ? 'AIバッジを外す' : 'AIバッジを付ける'}</button></form><br>
+              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><select name="kind" aria-label="2つ目のバッジ"><option value="+0">2つ目: なし</option><option value="+1">2つ目: 金</option><option value="+2">2つ目: 古墳</option><option value="+3">2つ目: 青</option><option value="+4">2つ目: AI</option></select><button class="link">2つ目を設定</button></form><br>
               <form method="post" action="/admin/users/${u.id}/follower-bonus" class="inline"><input type="number" name="n" min="-1000000000" max="1000000000" value="${u.follower_bonus || 0}" style="width:7em" aria-label="表示だけ足すフォロワー数"><button class="link">表示を足す</button></form><br>
               ${u.id !== req.me.id ? `
               <form method="post" action="/admin/users/${u.id}/reset-password" class="inline" data-confirm="@${v.esc(u.username)} のパスワードを再設定しますか？"><button class="link">パスワード再設定</button></form><br>
@@ -221,9 +222,20 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
   app.post('/admin/users/:id/verify', requireAdmin, async (req, res) => {
     const user = await db.get('SELECT * FROM users WHERE id = ?', [Number.parseInt(req.params.id, 10)]);
     if (!user) return res.status(404).send('Not Found');
-    const want = { kofun: 2, blue: 3, ai: 4 }[req.body?.kind] || 1; const next = user.verified === want ? 0 : want; // 同じものを押したら外す
+    const kind = String(req.body?.kind || '');
+    const first = user.verified % 10; const second = Math.floor(user.verified / 10) % 10;
+    let want; let next;
+    if (kind.startsWith('+')) { // 2つ目のバッジを設定 (+0 でなし)
+      want = Number(kind.slice(1)) || 0;
+      next = first ? first + (want && want !== first ? 10 * want : 0) : want;
+    } else { // 1つ目のバッジ: 同じものを押したら外す (2つ目は残す)
+      want = { kofun: 2, blue: 3, ai: 4 }[kind] || 1;
+      const f = first === want ? second : want;
+      next = f + (f && second && second !== f && first !== want ? 10 * second : 0);
+      if (first === want) next = second; // 外すと、2つ目が1つ目になる
+    }
     await db.run('UPDATE users SET verified = ? WHERE id = ?', [next, user.id]);
-    flash(res, 'ok', `@${user.username} の${want === 2 ? '古墳バッジ' : want === 3 ? '青チェック' : want === 4 ? 'AIバッジ' : '金チェック'}を${next ? '付けました' : '外しました'}。`);
+    flash(res, 'ok', `@${user.username} の${kind.startsWith('+') ? '2つ目のバッジ' : want === 2 ? '古墳バッジ' : want === 3 ? '青チェック' : want === 4 ? 'AIバッジ' : '金チェック'}を${next && next !== user.verified ? '付けました' : '外しました'}。`);
     res.redirect('/admin');
   });
 

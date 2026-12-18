@@ -2325,3 +2325,18 @@ test('プッシュ通知の題名は、受け取る人のスキンに合わせ�
   assert.equal(m[`e${id.alice}`], 'はにわ太郎 さんが古墳しました');
   assert.equal(m[`e${id.bob}`], 'はにわ太郎 さんがMoiしました');
 });
+
+test('バッジは2つまで付けられる (青チェック + AI)', async (t) => {
+  const { db, admin, id } = await world(t);
+  const uid = await id('alice'); const v = async () => (await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified;
+  const post = (kind) => admin(`/admin/users/${uid}/verify`, { method: 'POST', form: kind ? { kind } : {} });
+  await post('blue'); await post('+4');
+  assert.equal(await v(), 43); // 1つ目=青(3) 2つ目=AI(4)
+  const html = (await admin('/u/alice')).text;
+  assert.match(html, /<h1>alice<svg class="verified blue"[\s\S]*?<\/svg><svg class="verified ai"/);
+  await post('blue'); // 1つ目を外すと、2つ目が1つ目になる
+  assert.equal(await v(), 4);
+  await post('+2'); assert.equal(await v(), 24);
+  await post('+0'); assert.equal(await v(), 4);
+  await post('ai'); assert.equal(await v(), 0);
+});

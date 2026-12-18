@@ -83,7 +83,7 @@
     ].join('') : '';
     return `<div class="person" data-uid="${m.id}">
       <a href="/u/${esc(m.username)}"><img class="avatar ${isSpk ? 'big' : 'small'}" src="${m.avatar ? `/m/${Number(m.avatar)}` : '/default-avatar.png'}" alt=""></a>
-      <div class="pname">${esc(m.name)}${m.verified === 4 ? ICON.ai : m.verified === 2 ? ICON.kofun + ICON.kofunHel : m.verified === 3 ? ICON.blue : m.verified ? ICON.check : ''}${m.role === 'host' ? ' <span class="badge">ホスト</span>' : ''}
+      <div class="pname">${esc(m.name)}${[m.verified % 10, Math.floor(m.verified / 10) % 10].filter(Boolean).map((b) => (b === 4 ? ICON.ai : b === 2 ? ICON.kofun + ICON.kofunHel : b === 3 ? ICON.blue : ICON.check)).join('')}${m.role === 'host' ? ' <span class="badge">ホスト</span>' : ''}
         ${isSpk ? (m.muted ? `<span class="mic off" title="ミュート">${ICON.micoff}</span>` : `<span class="mic" title="話し中">${ICON.mic}</span>`) : ''}${m.hand ? `<span class="mic hand" title="手を挙げています">${ICON.hand}</span>` : ''}</div>
       ${buttons ? `<div class="pbtn">${buttons}</div>` : ''}</div>`;
   };
