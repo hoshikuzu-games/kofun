@@ -1100,7 +1100,8 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   document.addEventListener('click', (e) => {
     if (!e.target.closest?.('a.fab, a.act-reply')) return;
     document.querySelector('[data-kbtrick]')?.remove();
-    const t = document.createElement('input');
+    const t = document.createElement('textarea'); // 本物の入力欄と同じ textarea・同じ言語にして、キーボードの種類を揃える
+    t.setAttribute('lang', 'ja');
     t.setAttribute('data-kbtrick', '');
     t.setAttribute('aria-hidden', 'true');
     t.tabIndex = -1;
