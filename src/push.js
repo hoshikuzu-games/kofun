@@ -1,5 +1,6 @@
 // スマホ・パソコンへのプッシュ通知 (Web Push)
 const webpush = require('web-push');
+const { say } = require('./skin');
 
 // プッシュ用の鍵 (VAPID)。無ければ作ってデータベースに保存する (Render 側の設定は不要)
 async function loadKeys(db) {
@@ -20,7 +21,7 @@ function createPusher(db, keys, { send } = {}) {
   const inflight = new Set();
 
   async function deliver(userIds, rawMessage) {
-    const { from, ...message } = rawMessage; // from = 送った人 (端末には送らない)
+    const { from, who, rest, ...message } = rawMessage; // from = 送った人 (端末には送らない) / who+rest = 題名の名前と定型文
     let ids = [...new Set(userIds.filter(Boolean))];
     if (from && ids.length) {
       // ブロック・ミュートしている人からの通知は送らない
@@ -31,8 +32,11 @@ function createPusher(db, keys, { send } = {}) {
     }
     if (!ids.length) return;
     const subs = await db.all('SELECT * FROM push_subscriptions WHERE user_id IN (SELECT value FROM json_each(?))', [JSON.stringify(ids)]);
-    const payload = JSON.stringify(message);
+    // 受け取る人のスキンに合わせて題名の定型文を言い換える (名前や本文は人が書いたものなので触らない)
+    const skins = new Map((await db.all('SELECT id, helsinki FROM users WHERE id IN (SELECT value FROM json_each(?))', [JSON.stringify(ids)])).map((u) => [u.id, Number(u.helsinki) === 2]));
+    const titleFor = (uid) => (rest === undefined ? message.title : `${who} ${skins.get(uid) ? say(rest, true) : say(rest, false)}`);
     await Promise.all(subs.map(async (s) => {
+      const payload = JSON.stringify({ ...message, title: titleFor(s.user_id) });
       try {
         await sendOne({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload);
       } catch (e) {
@@ -85,7 +89,8 @@ function messageFor(type, actor, { postId, body, url: customUrl } = {}) {
     follow_accepted: `${who} さんがフォローリクエストを承認しました`,
   }[type];
   const url = customUrl || (type === 'follow_request' ? '/follow-requests' : type === 'follow' || type === 'follow_accepted' ? `/u/${actor.username}` : type === 'dm' || type === 'match' ? `/messages/${actor.username}` : postId ? `/posts/${postId}` : '/notifications');
-  return { title: t, body: snippet(body), url, tag: `${type}-${postId || actor.username}`, from: actor.id };
+  const rest = t.slice(who.length + 1);
+  return { title: t, who, rest, body: snippet(body), url, tag: `${type}-${postId || actor.username}`, from: actor.id };
 }
 
 module.exports = { loadKeys, createPusher, messageFor };

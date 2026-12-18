@@ -300,7 +300,7 @@ test('プッシュ通知', async (t) => {
   await pusher.flush();
 
   assert.deepEqual(sent.map((m) => m.title), [
-    'bob さんがいいねしました', 'bob さんが返信しました', 'bob さんがあなたをメンションしました',
+    'bob さんが古墳しました', 'bob さんが返信しました', 'bob さんがあなたをメンションしました',
     'bob さんにフォローされました', 'bob さんからメッセージ',
   ]);
   assert.equal(sent[0].body, 'aliceの投稿');
@@ -2309,4 +2309,19 @@ test('将棋・ボードゲーム・まわり将棋・麻雀: サーバーが再
     const b = createMahjong({ ...opts, store: roomStore(db, 'mahjong') }); await b.restore();
     const back = b.get(r.id); assert.ok(back); assert.equal(back.status, 'play'); assert.deepEqual(back.g.h.hands, JSON.parse(JSON.stringify(r.g.h.hands)));
     assert.ok(back.g.h.ready instanceof Set); assert.equal(b.view(back, 1).you, 0); }
+});
+
+test('プッシュ通知の題名は、受け取る人のスキンに合わせて言い換わる (名前は触らない)', async (t) => {
+  const { db } = await world(t);
+  const id = { alice: (await db.get("SELECT id FROM users WHERE username = 'alice'")).id, bob: (await db.get("SELECT id FROM users WHERE username = 'bob'")).id };
+  const { createPusher, messageFor } = require('../src/push');
+  const got = [];
+  const pusher = createPusher(db, { publicKey: 'k', privateKey: 'k' }, { send: async (sub, p) => got.push([sub.endpoint, JSON.parse(p).title]) });
+  await db.run("UPDATE users SET helsinki = 2 WHERE id = ?", [id.bob]);
+  for (const uid of [id.alice, id.bob]) await db.run("INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (?, ?, 'p', 'a')", [uid, `e${uid}`]);
+  pusher.toUsers([id.alice, id.bob], messageFor('like', { id: 99, display_name: 'はにわ太郎', username: 'x' }, { postId: 1 }));
+  await pusher.flush();
+  const m = Object.fromEntries(got);
+  assert.equal(m[`e${id.alice}`], 'はにわ太郎 さんが古墳しました');
+  assert.equal(m[`e${id.bob}`], 'はにわ太郎 さんがMoiしました');
 });
