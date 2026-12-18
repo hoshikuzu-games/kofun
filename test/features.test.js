@@ -2121,34 +2121,6 @@ test('ぷよ落とし: 全消しのあとの連鎖に、おじゃま30個とボ�
   assert.ok(sent >= 30); assert.equal(g.zk, false);
 });
 
-test('スワイプ交流: 参加した人だけ出て、おたがいにいいねでマッチ', async (t) => {
-  const { alice, bob, admin } = await world(t);
-  const J = { 'content-type': 'application/json' };
-  // 参加していないと、見られない
-  assert.equal((await alice('/meet/next')).status, 403);
-  assert.match((await alice('/meet')).text, /参加する/);
-  await alice('/meet/join', { method: 'POST', form: {} });
-  assert.equal(JSON.parse((await alice('/meet/next')).text).users.length, 0); // bobはまだ参加していない
-  await bob('/meet/join', { method: 'POST', form: {} });
-  const list = JSON.parse((await alice('/meet/next')).text).users; const names = list.map((u) => u.username);
-  assert.ok(names.includes('bob') && !names.includes('alice'));
-  const bobId = list.find((u) => u.username === 'bob').id;
-  const r1 = JSON.parse((await alice('/meet/swipe', { method: 'POST', headers: J, raw: JSON.stringify({ id: bobId, like: true }) })).text); assert.equal(r1.match, false);
-  assert.ok(!JSON.parse((await alice('/meet/next')).text).users.some((u) => u.username === 'bob')); // 見たら、もう出ない
-  const aliceId = JSON.parse((await bob('/meet/next')).text).users.find((u) => u.username === 'alice').id;
-  const r2 = JSON.parse((await bob('/meet/swipe', { method: 'POST', headers: J, raw: JSON.stringify({ id: aliceId, like: true }) })).text); assert.equal(r2.match, true);
-  assert.match((await alice('/meet/matches')).text, /bob/);
-  assert.match((await bob('/notifications')).text, /マッチ/);
-  // ブロックしたら、もう見えない / スワイプもできない
-  await alice('/meet/reset', { method: 'POST', form: {} });
-  await alice(`/u/bob/block`, { method: 'POST', form: {} });
-  assert.equal(JSON.parse((await alice('/meet/next')).text).users.length, 0);
-  assert.equal((await alice('/meet/swipe', { method: 'POST', headers: J, raw: JSON.stringify({ id: bobId, like: true }) })).status, 404);
-  // 参加をやめると、カードに出ない
-  await bob('/meet/leave', { method: 'POST', form: {} });
-  assert.equal((await bob('/meet/next')).status, 403);
-});
-
 test('回り将棋: 部屋の流れとCPU込みの対局', async (t) => {
   const { createMawashi, startsFor } = require('../src/mawashirooms');
   assert.deepEqual(startsFor(2), [0, 16]); assert.deepEqual(startsFor(4), [0, 8, 16, 24]);

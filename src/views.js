@@ -5,7 +5,7 @@ const SITE_NAME = process.env.SITE_NAME || 'kofun';
 // CSS・JS の中身から作る版番号。変わったときだけ新しく取りに行き、それ以外はブラウザの保存分を使う (通信ゼロ)
 const ASSET_VERSION = (() => {
   const h = require('node:crypto').createHash('sha1');
-  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'meet.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'effects.js', 'fx3d.js', 'splash.js', 'daily.js']) {
+  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'effects.js', 'fx3d.js', 'splash.js', 'daily.js']) {
     try { h.update(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', f))); } catch { /* 無ければ無視 */ }
   }
   return h.digest('hex').slice(0, 10);
@@ -206,7 +206,6 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
             ${item('/shogi', 'shogi', '将棋')}
             ${item('/kofun', 'mound', '古墳')}
             ${item('/games', 'game', 'ゲーム')}
-            ${item('/meet', 'cards', 'スワイプ交流')}
             ${item('/bookmarks', 'bookmark', 'ブックマーク')}
             ${item('/members', 'users', 'メンバー')}
             ${item('/settings', 'gear', '設定')}

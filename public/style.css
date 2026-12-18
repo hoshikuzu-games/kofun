@@ -1061,29 +1061,6 @@ body:has(.yacht) a.fab { display: none; }
 .y-cup.follow { animation: none; transition: transform .05s linear; }
 
 /* ---- スワイプ交流 ---- */
-.meet-wrap form.inline { display: inline-block; margin: 4px 4px 0 0; }
-.meet { position: relative; display: grid; gap: 12px; justify-items: center; margin: 8px 0; }
-.meet-deck { position: relative; width: min(340px, 100%); aspect-ratio: 3 / 4; touch-action: pan-y; }
-.meet-card { position: absolute; inset: 0; border-radius: 20px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 22px rgba(0,0,0,.18); overflow: hidden; display: grid; grid-template-rows: 58% 1fr; cursor: grab; user-select: none; -webkit-user-select: none; transition: transform .25s; }
-.meet-pic { width: 100%; height: 100%; object-fit: cover; background: #ddd; pointer-events: none; }
-.meet-info { padding: 10px 14px; display: grid; gap: 2px; align-content: start; overflow: hidden; }
-.meet-info b { font-size: 20px; }
-.meet-info p { margin: 4px 0 0; line-height: 1.5; max-height: 4.6em; overflow: hidden; }
-.meet-prof { font-size: 12px; }
-.meet-stamp { position: absolute; top: 18px; padding: 2px 12px; font-size: 22px; font-weight: 800; border: 3px solid; border-radius: 8px; opacity: 0; pointer-events: none; background: rgba(255,255,255,.75); }
-.meet-stamp.yes { left: 16px; color: #1f9d55; border-color: #1f9d55; transform: rotate(-12deg); }
-.meet-stamp.no { right: 16px; color: #d33; border-color: #d33; transform: rotate(12deg); }
-.meet-btns { display: flex; gap: 28px; }
-.meet-btns button { width: 62px; height: 62px; border-radius: 50%; padding: 0; display: grid; place-items: center; font-size: 34px; line-height: 1; background: var(--card); border: 2px solid var(--line); }
-.meet-btns .meet-no { color: #d33; }
-.meet-btns .meet-yes { color: #1f9d55; }
-.meet-btns .meet-yes svg { width: 30px; height: 30px; }
-.meet-empty { position: absolute; top: 40%; text-align: center; }
-.meet-hit { position: absolute; inset: 0; z-index: 30; background: rgba(0,0,0,.6); border-radius: 16px; display: grid; place-items: center; }
-.meet-hit[hidden] { display: none; }
-.meet-hit > div { background: var(--card); padding: 18px 22px; border-radius: 16px; text-align: center; display: grid; gap: 10px; }
-.meet-hit h2 { margin: 0; color: #e2552b; }
-body:has(.meet) a.fab { display: none; }
 
 /* ---- 回り将棋 ---- */
 .mawashi { display: grid; gap: 10px; max-width: 520px; margin: 0 auto; padding: 8px 4px 24px; }
