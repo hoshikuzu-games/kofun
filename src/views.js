@@ -382,6 +382,13 @@ function quoteEmbed(p) {
 }
 
 // 投票。投票前は選択肢のボタン、投票後・終了後・自分の投稿は結果の棒グラフ
+// ロール(肩書き)の小さなラベル。raw は feed.js の roles_raw (名前 US 色 RS 名前 US 色…)
+function roleTags(raw) {
+  if (!raw) return '';
+  return String(raw).split('\x1e').map((t) => t.split('\x1f')).filter(([n, c]) => n && /^#[0-9a-fA-F]{6}$/.test(c || ''))
+    .map(([n, c]) => `<span class="role role-sm" style="--rc:${c}">${esc(n)}</span>`).join('');
+}
+
 function pollBlock(p, me) {
   if (!p.poll_json) return '';
   const poll = JSON.parse(p.poll_json);
@@ -438,7 +445,7 @@ function postCard(p, me, { linkThread = true } = {}) {
     <div class="post-main">
       <div class="post-head">
         <a href="/u/${esc(p.username)}" class="name${plateClass(p.plate)}">${esc(p.display_name)}${check(p)}${lockBadge(p)}</a>
-        <span class="handle">@${esc(p.username)}</span>
+        <span class="handle">@${esc(p.username)}</span>${roleTags(p.roles_raw)}
         <a href="/posts/${p.id}" class="time" title="${formatDate(p.created_at)}">${formatTime(p.created_at)}</a>${p.edited_at ? ' <span class="edited" title="編集済み">編集済み</span>' : ''}
       </div>
       ${p.reply_to && p.parent_username ? `<div class="reply-to">${icon('replyarrow')} <a href="/posts/${p.reply_to}">@${esc(p.parent_username)} への返信</a></div>` : ''}
@@ -496,6 +503,7 @@ function userList(users, me, empty = 'まだいません。') {
 }
 
 module.exports = {
+  roleTags,
   ASSET_VERSION, SITE_NAME, HEL_GLYPH, esc, renderBody, pollBlock, layout, tabs, composer, composeScreen, postCard, quoteEmbed, icon, postList, userList, followButton,
   avatar, avatarLink, check, compactCount, lockBadge, formatTime, formatDate, mediaGrid,
 };

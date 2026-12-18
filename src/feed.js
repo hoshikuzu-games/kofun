@@ -18,6 +18,7 @@ function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limi
   SELECT p.id, p.user_id, p.reply_to, p.body, p.created_at, p.edited_at,
     ${cursor} AS cursor,
     u.username, u.display_name, u.avatar_media_id, u.verified, u.is_private, u.deco, u.plate,
+    (SELECT group_concat(r.name || char(31) || r.color, char(30)) FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = u.id) AS roles_raw,
     CASE WHEN f.repost_of IS NOT NULL THEN fu.username END AS reposted_by_username,
     CASE WHEN f.repost_of IS NOT NULL THEN fu.display_name END AS reposted_by_name,
     pu.username AS parent_username,

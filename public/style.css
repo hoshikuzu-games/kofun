@@ -1512,3 +1512,4 @@ html.kb-open .tabbar, html.kb-open .fab, html.kb-open .space-mini { display: non
 .back-btn { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--text); }
 .back-btn:hover { text-decoration: none; background: color-mix(in srgb, var(--muted) 16%, transparent); }
 .back-btn .icon { width: 26px; height: 26px; stroke-width: 2.4; }
+.role-sm { padding: 0 7px; font-size: 11px; margin-left: 6px; vertical-align: 1px; }

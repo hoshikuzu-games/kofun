@@ -2496,6 +2496,8 @@ test('ロール: 管理者が作って付けると、プロフィールに出る
   const role = await db.get('SELECT * FROM roles'); assert.equal((await db.all('SELECT * FROM roles')).length, 1);
   await admin(`/admin/users/${aid}/roles`, { method: 'POST', form: { role: String(role.id) } });
   const page = (await bob('/u/alice')).text; assert.match(page, /長老/); assert.match(page, /#aa3322/);
+  await alice('/posts', { method: 'POST', form: { body: 'ロールのテスト投稿' } });
+  assert.match((await bob('/')).text, /role role-sm[^>]*>長老/); // 投稿のIDの横にも出る
   assert.match((await admin(`/admin/users/${aid}`)).text, /checked/);
   assert.equal((await bob(`/admin/users/${aid}/roles`, { method: 'POST', form: {} })).status, 404);
   await admin(`/admin/roles/${role.id}/delete`, { method: 'POST', form: {} });
