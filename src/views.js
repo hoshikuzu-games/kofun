@@ -129,6 +129,7 @@ const ICON_PATHS = {
   shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
   logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  back: '<path d="m15 18-6-6 6-6"/>',
   replyarrow: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/>',
   reply: '<path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1 1 20 11.5z"/>',
   repost: '<path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
@@ -188,6 +189,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
   const tab = (href, name, label, n = 0) =>
     `<a href="${href}" class="tab${on(href)}" aria-label="${label}">${icon(name)}${n > 0 ? `<span class="dot">${n > 99 ? '99+' : n}</span>` : ''}</a>`;
   const item = (href, name, label) => `<a href="${href}" class="${on(href).trim()}">${icon(name)}${label}</a>`;
+  const sub = !['/', '/search', '/notifications', '/messages', '/compose'].includes(path); // 一覧ではないページには、戻るボタンを出す
   const header = me
     ? `<header>
         <details class="menu">
@@ -213,8 +215,9 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
             <form method="post" action="/logout"><button class="link">${icon('logout')}ログアウト</button></form>
           </div>
         </details>
+        ${sub ? `<a href="/" class="back-btn" data-back aria-label="戻る">${icon('back')}</a>` : ''}
         ${logo}
-        <span class="header-spacer"></span>
+        ${sub ? '<span class="header-spacer"></span>' : ''}<span class="header-spacer"></span>
       </header>
       <nav class="tabbar" aria-label="メインメニュー">
         ${tab('/', 'home', 'ホーム')}

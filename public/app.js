@@ -669,6 +669,13 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     const btn = e.target.closest?.('.act-like'); if (!btn) return;
     e.preventDefault(); const id = likeId(btn); if (id && !likeHeld) openLikers(id);
   });
+  // ヘッダーの「戻る」: 前のページがこのサイトなら履歴を戻る (位置も戻る)。なければホームへ
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-back]'); if (!b) return;
+    e.preventDefault();
+    let same = false; try { same = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch { /* ignore */ }
+    if (history.length > 1 && (same || history.state)) history.back(); else location.href = '/';
+  });
   document.addEventListener('click', (e) => { // 長押しのあとの指を離したときの「押した」は、いいねにしない
     if (likeHeld && e.target.closest?.('.act-like')) { e.preventDefault(); e.stopPropagation(); }
     likeHeld = false;

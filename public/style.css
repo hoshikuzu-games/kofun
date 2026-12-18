@@ -1507,3 +1507,8 @@ html.kb-open .tabbar, html.kb-open .fab, html.kb-open .space-mini { display: non
 /* ロール(肩書き) */
 .roles { margin: 4px 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .role { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--rc, #7a5c3e); border: 1px solid var(--rc, #7a5c3e); background: color-mix(in srgb, var(--rc, #7a5c3e) 14%, transparent); }
+
+/* ヘッダーの戻るボタン */
+.back-btn { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--text); }
+.back-btn:hover { text-decoration: none; background: color-mix(in srgb, var(--muted) 16%, transparent); }
+.back-btn .icon { width: 26px; height: 26px; stroke-width: 2.4; }
