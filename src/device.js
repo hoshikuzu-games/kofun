@@ -29,3 +29,20 @@ function describeUA(ua) {
   return { device, browser: ver ? `${browser} ${ver}` : browser };
 }
 module.exports = { describeUA };
+
+// IP の逆引き (どこの回線か: 携帯会社・プロバイダー・会社名などの手がかり)。外部サービスには送らない
+const dns = require('node:dns').promises;
+const rdnsCache = new Map();
+async function reverseHost(ip) {
+  const plain = String(ip || '').replace(/^::ffff:/, '');
+  if (!plain) return '';
+  if (rdnsCache.has(plain)) return rdnsCache.get(plain);
+  const host = await Promise.race([
+    dns.reverse(plain).then((h) => h[0] || '').catch(() => ''),
+    new Promise((ok) => setTimeout(() => ok(''), 1500)),
+  ]);
+  if (rdnsCache.size > 500) rdnsCache.clear();
+  rdnsCache.set(plain, host);
+  return host;
+}
+module.exports.reverseHost = reverseHost;

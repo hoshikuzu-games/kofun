@@ -166,11 +166,14 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
     notFound: (req, res, what = 'ページ') =>
       ctx.render(req, res, '見つかりません', `<p class="empty">${what}が見つかりません。</p>`, 404),
     requireAdmin: (req, res, next) => (req.me?.is_admin ? next() : res.status(404).send('Not Found')),
+    // ログインの記録 (いつ・どのIP・どの端末・どの言語設定か)。ログイン失敗もここに残す
+    logAccess: (req, userId, kind) => db.run('INSERT INTO login_log (user_id, kind, ip, ua, lang) VALUES (?, ?, ?, ?, ?)',
+      [userId, kind, req.ip || null, String(req.get('user-agent') || '').slice(0, 300), String(req.get('accept-language') || '').slice(0, 80) || null]),
     setSessionCookie: async (res, userId) => {
       const req = res.req; const ip = req.ip || null; const ua = String(req.get('user-agent') || '').slice(0, 300);
       const s = await auth.createSession(db, userId, { ip, ua });
       const kind = req.path.startsWith('/register') ? '新規登録' : req.path.startsWith('/accounts') ? 'アカウント切り替え・追加' : req.path.startsWith('/login') ? 'ログイン' : req.path.startsWith('/settings') ? 'パスワード変更' : '復活・その他';
-      await db.run('INSERT INTO login_log (user_id, kind, ip, ua) VALUES (?, ?, ?, ?)', [userId, kind, ip, ua]);
+      await ctx.logAccess(req, userId, kind);
       res.cookie(COOKIE, s.token, { httpOnly: true, sameSite: 'lax', secure: secureCookies, maxAge: s.maxAgeMs });
     },
     tooMany: (ip) => {

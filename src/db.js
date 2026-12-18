@@ -312,6 +312,7 @@ const COLUMNS = [
   ['posts', 'quote_of', 'INTEGER REFERENCES posts(id)'], // 引用元の投稿
   ['users', 'is_private', 'INTEGER NOT NULL DEFAULT 0'], // 鍵アカウント
   ['users', 'swipe_on', 'INTEGER NOT NULL DEFAULT 0'], // 1 のとき、スワイプ交流に出る(参加した人だけ)
+  ['login_log', 'lang', 'TEXT'], // Accept-Language (端末の言語設定)
   ['sessions', 'ip', 'TEXT'], // ログインした端末の情報 (管理者が身元不明のログインを調べる用)
   ['sessions', 'ua', 'TEXT'],
   ['sessions', 'created_at', 'INTEGER'],

@@ -2249,6 +2249,11 @@ test('管理画面: どの端末・ブラウザ・IPからログインしたか�
   assert.match(top, /最近のログイン/); assert.match(top, /iPhone \(iOS 17\)/); assert.match(top, /Safari 17/);
   const page = await admin(`/admin/users/${aid}/devices`);
   assert.equal(page.status, 200); assert.match(page.text, /iPhone \(iOS 17\)/); assert.match(page.text, /ログアウトさせる/);
+  // 身元の手がかり: 招待コードを発行した人・活動時間帯・ログイン失敗・端末の言語・IPの回線
+  await client(base)('/login', { method: 'POST', form: { username: 'alice', password: 'wrong' }, headers: { 'accept-language': 'en-US,en;q=0.9' } });
+  const info = (await admin(`/admin/users/${aid}/devices`)).text;
+  assert.match(info, /身元の手がかり/); assert.match(info, /コードを発行した人: @admin/); assert.match(info, /活動している時間帯/);
+  assert.match(info, /ログイン失敗\(パスワード違い\)/); assert.match(info, /en-US,en;q=0\.9 \(1回\)/); assert.match(info, /IPアドレスごとのまとめ/);
   // 一般メンバーは見られない
   assert.equal((await alice(`/admin/users/${aid}/devices`)).status, 404);
   // 端末を締め出すと、その端末はログアウトされる

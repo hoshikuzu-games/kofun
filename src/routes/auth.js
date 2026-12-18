@@ -1,7 +1,7 @@
 // ログイン・ログアウト・招待コードでの登録
 const { RESTORE_SECONDS, restore } = (() => { const m = require('../accountdelete'); return { ...m, RESTORE_SECONDS: m.RESTORE_DAYS * 86400 }; })();
 
-module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, flash, render, setSessionCookie, tooMany, recordFailure, clearFailures }) => {
+module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, flash, render, setSessionCookie, tooMany, recordFailure, clearFailures, logAccess }) => {
   app.get('/login', (req, res) => {
     if (req.me) return res.redirect('/');
     render(req, res, 'ログイン', `
@@ -71,7 +71,7 @@ module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, fl
       return res.redirect('/restore');
     }
     if (!user || !ok || !user.is_active) {
-      if (user) recordFailure(key);
+      if (user) { recordFailure(key); await logAccess(req, user.id, ok ? 'ログイン失敗(停止中のアカウント)' : 'ログイン失敗(パスワード違い)'); }
       flash(res, 'error', 'ユーザー名またはパスワードが違います。');
       return res.redirect('/login');
     }

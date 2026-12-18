@@ -1,6 +1,6 @@
 // 管理者: 招待コードとメンバー管理
 const crypto = require('node:crypto');
-const { describeUA } = require('../device');
+const { describeUA, reverseHost } = require('../device');
 
 module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
   app.get('/admin', requireAdmin, async (req, res) => {
@@ -101,7 +101,52 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
       others[ip] = rows.map((r) => r.username);
     }
     const ipCell = (ip) => `<code>${v.esc(ip || '不明')}</code>${others[ip]?.length ? `<br><span class="hint">同じIP: ${others[ip].map((n) => `@${v.esc(n)}`).join(' ')}</span>` : ''}`;
+    // ---- 身元の手がかり ----
+    const JST = 9 * 3600;
+    const [inv, names, group, hours, span, follows, followers, dms, langs, ipStats] = await Promise.all([
+      db.get(`SELECT i.code, i.note, i.created_at, c.username AS issuer FROM invites i LEFT JOIN users c ON c.id = i.created_by
+        WHERE i.code = (SELECT invite_code FROM users WHERE id = :id) OR i.used_by = :id LIMIT 1`, { id: user.id }),
+      db.all('SELECT old_name, changed_at FROM username_changes WHERE user_id = ? ORDER BY changed_at', [user.id]),
+      db.all('SELECT id, username FROM users WHERE COALESCE(group_id, id) = COALESCE(?, ?) AND id <> ?', [user.group_id, user.id, user.id]),
+      db.all(`SELECT CAST((t + ${JST}) % 86400 / 3600 AS INTEGER) AS h, COUNT(*) AS n FROM (
+          SELECT created_at AS t FROM posts WHERE user_id = :id UNION ALL SELECT created_at FROM login_log WHERE user_id = :id AND kind NOT LIKE 'ログイン失敗%'
+          UNION ALL SELECT created_at FROM messages WHERE sender_id = :id) GROUP BY h`, { id: user.id }),
+      db.get('SELECT MIN(created_at) AS first_post, MAX(created_at) AS last_post, COUNT(*) AS n FROM posts WHERE user_id = ? AND repost_of IS NULL', [user.id]),
+      db.all('SELECT u.username FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? ORDER BY f.created_at LIMIT 40', [user.id]),
+      db.all('SELECT u.username FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? ORDER BY f.created_at LIMIT 40', [user.id]),
+      db.all(`SELECT u.username, COUNT(*) AS n FROM (SELECT CASE WHEN sender_id = :id THEN recipient_id ELSE sender_id END AS o FROM messages
+        WHERE sender_id = :id OR recipient_id = :id) m JOIN users u ON u.id = m.o GROUP BY m.o ORDER BY n DESC LIMIT 10`, { id: user.id }),
+      db.all("SELECT lang, COUNT(*) AS n FROM login_log WHERE user_id = ? AND lang IS NOT NULL GROUP BY lang ORDER BY n DESC LIMIT 5", [user.id]),
+      db.all('SELECT ip, COUNT(*) AS n, MIN(created_at) AS first, MAX(created_at) AS last FROM login_log WHERE user_id = ? AND ip IS NOT NULL GROUP BY ip ORDER BY last DESC LIMIT 15', [user.id]),
+    ]);
+    const hosts = {};
+    await Promise.all(ipStats.map(async (r) => { hosts[r.ip] = await reverseHost(r.ip); }));
+    const hmap = Object.fromEntries(hours.map((r) => [r.h, r.n])); const hmax = Math.max(1, ...hours.map((r) => r.n));
+    const bars = Array.from({ length: 24 }, (_, h) => `<div class="hr" title="${h}時台: ${hmap[h] || 0}件"><i style="height:${Math.round(((hmap[h] || 0) / hmax) * 100)}%"></i><span>${h % 6 === 0 ? h : ''}</span></div>`).join('');
+    const links = (ip) => { const p = String(ip).replace(/^::ffff:/, ''); return `<a href="https://ipinfo.io/${encodeURIComponent(p)}" target="_blank" rel="noopener noreferrer">調べる</a>`; };
+        const profile = `
+      <section class="card">
+        <h1>身元の手がかり</h1>
+        <ul class="dev-list">
+          <li><b>登録</b><div class="hint">${v.formatDate(user.created_at)} に登録${inv ? ` ・ 招待コードのメモ「${v.esc(inv.note || '(なし)')}」 ・ コードを発行した人: ${inv.issuer ? `@${v.esc(inv.issuer)}` : '不明'} (${v.formatDate(inv.created_at)} 発行)` : ' ・ 招待コードの記録なし (管理者が作ったか、古い登録)'}</div>
+            ${group.length ? `<div class="hint">同じ人のアカウント: ${group.map((g) => `@${v.esc(g.username)}`).join(' ')}</div>` : ''}</li>
+          <li><b>名前の履歴</b><div class="hint">いまの表示名: ${v.esc(user.display_name)} / ID: @${v.esc(user.username)}${names.length ? ` ・ 以前のID: ${names.map((n) => `@${v.esc(n.old_name)} (${v.formatDate(n.changed_at)} まで)`).join('、')}` : ' ・ IDの変更履歴なし'}</div></li>
+          <li><b>投稿</b><div class="hint">${span.n}件 ・ 最初 ${span.first_post ? v.formatDate(span.first_post) : '—'} ・ 最後 ${span.last_post ? v.formatDate(span.last_post) : '—'}</div></li>
+          <li><b>活動している時間帯 (日本時間)</b><div class="hours">${bars}</div><div class="hint">投稿・ログイン・メッセージ送信の時刻から。生活リズム (学生か社会人か、海外か) の手がかり。</div></li>
+          <li><b>つながり</b><div class="hint">フォロー中 (${follows.length}${follows.length >= 40 ? '+' : ''}): ${follows.map((f) => `@${v.esc(f.username)}`).join(' ') || 'なし'}</div>
+            <div class="hint">フォロワー (${followers.length}${followers.length >= 40 ? '+' : ''}): ${followers.map((f) => `@${v.esc(f.username)}`).join(' ') || 'なし'}</div>
+            <div class="hint">メッセージのやり取りが多い相手 (通数だけ。中身は見ません): ${dms.map((d) => `@${v.esc(d.username)} ${d.n}通`).join(' ・ ') || 'なし'}</div></li>
+          <li><b>端末の言語設定</b><div class="hint">${langs.map((l) => `${v.esc(l.lang)} (${l.n}回)`).join(' ・ ') || '記録なし'}</div></li>
+        </ul>
+      </section>
+      <section class="card">
+        <h1>IPアドレスごとのまとめ</h1>
+        <p class="hint">「回線」は IP を逆引きした名前です (携帯会社・プロバイダー・会社・学校・VPN などの手がかり)。「調べる」を押すと、外部の IP 情報サイト (ipinfo.io) をあなたのブラウザで開きます。</p>
+        <ul class="dev-list">${ipStats.map((r) => `<li><code>${v.esc(r.ip)}</code> ・ ${r.n}回 ・ ${v.formatDate(r.first)} 〜 ${v.formatDate(r.last)}
+          <div class="hint">回線: ${v.esc(hosts[r.ip] || '逆引きできませんでした')} ・ ${links(r.ip)}</div>${others[r.ip]?.length ? `<div class="hint">同じIPから入った別アカウント: ${others[r.ip].map((n) => `@${v.esc(n)}`).join(' ')}</div>` : ''}</li>`).join('') || '<li class="empty">記録はまだありません</li>'}</ul>
+      </section>`;
     render(req, res, '端末・ログイン', `
+      ${profile}
       <section class="card">
         <h1>@${v.esc(user.username)} の端末とログイン</h1>
         <p><a href="/admin">← 管理に戻る</a></p>
