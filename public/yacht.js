@@ -22,22 +22,18 @@
   const canAct = () => st && st.status === 'play' && st.you >= 0 && st.turn === st.you;
 
   // ---- サイコロの位置 ----
-  const newFelt = (skip) => { // 赤いトレイの上に、重ならないように散らす
-    for (let tries = 0; tries < 60; tries++) {
-      const l = 11 + Math.random() * 64; const t = 29 + Math.random() * 55;
-      if (Math.hypot(l + 7 - CUP.cx, t + 7 - CUP.cy) < 24) continue;
-      if (skip.some((p) => p && Math.hypot(p.l - l, p.t - t) < 15.5)) continue;
-      return { l, t, z: 0 }; // 止まったサイコロは、まっすぐ上を向ける
-    }
-    return { l: 12 + Math.random() * 30, t: 30 + Math.random() * 50, z: 0 };
+  // 各ダイスに着地点を割り当て、キープ解除時もほかの目が隠れないようにする。
+  const newFelt = i => {
+    const [l,t] = [[12,34],[37,32],[63,35],[18,64],[40,65]][i];
+    return { l:l+Math.random()*2, t:t+Math.random()*2, z:Math.random()*16-8 };
   };
-  const newCup = () => Array.from({ length: 5 }, () => ({ l: CUP.cx - 7 + (Math.random() - 0.5) * 5, t: CUP.cy - 7 + (Math.random() - 0.5) * 5, z: (Math.random() - 0.5) * 80 }));
+  const newCup = () => Array.from({length:5},(_,i)=>newFelt(i));
 
   const cube = () => `<div class="die"><div class="cube">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="face f${n}">${Array.from({ length: 9 }, (_, i) => `<i${PIPS[n].includes(i) ? ' class="p"' : ''}></i>`).join('')}</div>`).join('')}</div></div>`;
   function buildDice() {
     for (let i = 0; i < 5; i++) { const sl = document.createElement('i'); sl.className = 'y-slot'; sl.style.left = `${SLOT(i).l}%`; sl.style.top = `${SLOT(i).t}%`; stage.appendChild(sl); }
     dice = [0, 1, 2, 3, 4].map((i) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'die-btn incup'; b.dataset.die = i; b.setAttribute('aria-label', `サイコロ${i + 1}`); b.innerHTML = cube(); stage.appendChild(b); b.addEventListener('click', () => { if (moved) return; if (canAct() && st.rolled && st.rollsLeft > 0) act({ type: 'hold', i }); }); return b; });
-    const half = () => { const w = dice[0].offsetWidth; stage.style.setProperty('--h', `${w / 2}px`); dice.forEach((d) => d.querySelector('.cube').parentNode.parentNode); };
+    const half = () => { const w = dice[0].offsetWidth; stage.style.setProperty('--h', `${w / 2}px`); };
     half(); addEventListener('resize', half);
     cupPos = newCup();
     dice.forEach((d, i) => { put(i, cupPos[i]); setFace(i, 1, false); });
@@ -100,6 +96,10 @@
   root._celebrate = celebrate; // 動作確認用
   function render(local) {
     if (!dice) buildDice();
+    $('[data-tally]').innerHTML = st.players.map((p,i)=>
+      `<span class="${st.status==='play' && st.turn===i?'active':''}"><b>${esc(p?.name || '募集中')}</b><strong>${st.totals[i]}</strong></span>`
+    ).join(`<small>${Math.min(12,st.round)} / 12</small>`);
+    stage.classList.toggle('unrolled',!st.rolled);
     // 振るたびに「次へ」を押すまで、次は振れない (キープしようとして、うっかり振ってしまわないように)
     const turnKey = `${st.id}:${st.round}:${st.turn}:${st.status}:${st.rollSeq}`;
     if (turnKey !== readyKey) { readyKey = turnKey; ready = false; }
@@ -107,6 +107,7 @@
     if (sel && !(st.options && sel in st.options)) sel = null;
     const rolling = !local && prev && st.rollSeq !== prev.rollSeq && st.rolled;
     if (rolling) { lockUntil = Date.now() + 1100; const seq = st.rollSeq; setTimeout(() => { render(true); if (st && st.rollSeq === seq) celebrate(st.dice); }, 1150); }
+    stage.classList.toggle('rolling', Date.now() < lockUntil && !reduce);
     const newTurn = !local && (!prev || prev.round !== st.round || prev.turn !== st.turn);
     if (newTurn && !st.rolled) { cupPos = newCup(); felt.fill(null); }
     for (let i = 0; i < 5; i++) {
@@ -115,7 +116,7 @@
       if (!st.rolled) p = cupPos[i];
       else if (st.held[i]) p = { ...SLOT(i), z: 0 };
       else {
-        if (rolling && !wasHeld || !felt[i]) { const others = felt.map((f, j) => (j !== i && !st.held[j] ? f : null)); felt[i] = newFelt(others); }
+        if (rolling && !wasHeld || !felt[i]) { felt[i] = newFelt(i); }
         p = felt[i];
       }
       if (shaking && !st.held[i]) continue;
@@ -123,9 +124,18 @@
       if (rolling && !wasHeld && !st.held[i]) { // カップから飛び出す
         dice[i].style.transition = 'none'; put(i, { l: CUP.cx - 7, t: CUP.cy - 7, z: 0 });
         void dice[i].offsetWidth; dice[i].style.transition = '';
-        if (!reduce) { cupEl.classList.remove('shake'); void cupEl.offsetWidth; cupEl.classList.add('shake'); }
+        if (!reduce) {
+          dice[i].querySelector('.die').animate([
+            {translate:'0 0'}, {translate:'0 -68%',offset:.32},
+            {translate:'0 0',offset:.64}, {translate:'0 -12%',offset:.78}, {translate:'0 0'}
+          ],{duration:750+i*60,easing:'ease-out'});
+          cupEl.classList.remove('shake'); void cupEl.offsetWidth; cupEl.classList.add('shake'); }
       }
-      setFace(i, st.dice[i], rolling && !wasHeld && !st.held[i]);
+      dice[i].dataset.value = st.dice[i];
+      dice[i].classList.toggle('kept', !!(st.rolled && st.held[i]));
+      dice[i].setAttribute('aria-pressed', String(!!(st.rolled && st.held[i])));
+      dice[i].setAttribute('aria-label', st.rolled ? `サイコロ${i+1}、${st.dice[i]}の目` : 'まだ振っていません');
+      setFace(i, st.rolled ? st.dice[i] : i+1, rolling && !wasHeld && !st.held[i]);
       put(i, p);
       dice[i].classList.toggle('tip', !!(st.tip && st.rolled && st.tip.hold[i] && !st.held[i] && st.rollsLeft > 0));
       dice[i].disabled = !(canAct() && st.rolled && st.rollsLeft > 0) || Date.now() < lockUntil;
@@ -134,8 +144,10 @@
     const roll = $('[data-roll]');
     roll.hidden = !(st.status === 'play' && st.you >= 0);
     roll.disabled = !(mine && st.rollsLeft > 0) || gated();
-    const nx = $('[data-next]'); nx.hidden = !(st.status === 'play' && gated()); nx.textContent = st.rolled ? `次へ(ふり直す・あと${st.rollsLeft}回)` : '次へ(自分の番をはじめる)'; roll.hidden = roll.hidden || nx.hidden === false;
-    roll.textContent = st.rolled ? `押さえてふる(あと${st.rollsLeft}回)` : '押さえてふる';
+    cupEl.hidden = !mine || !st.rollsLeft;
+    cupEl.classList.toggle('standby',gated());
+    const nx = $('[data-next]'); nx.hidden = !(st.status === 'play' && gated()); nx.textContent = st.rolled ? `振り直しへ` : 'ターンを始める'; roll.hidden = roll.hidden || nx.hidden === false;
+    roll.textContent = st.rolled ? `振る(あと${st.rollsLeft}回)` : '振る';
     $('[data-ok]').hidden = !(mine && sel);
     if (sel) $('[data-ok]').textContent = `「${NAMES[sel]}」に決める`;
     const tip = $('[data-tip]'); tip.hidden = !(st.status === 'play' && st.you >= 0); tip.disabled = !(mine && st.rolled);
@@ -146,7 +158,7 @@
       if (st.you < 0) hint(`${st.players[st.turn].name} の番を見ています。`);
       else if (!mine) hint(`${st.players[st.turn].name} の番です。`);
       else if (sel) hint(`「${NAMES[sel]}」に ${st.options[sel]}点 入れます。よければ「決める」を押してください。`);
-      else if (gated()) hint(st.rolled ? '残したいサイコロをタップしてキープ。決まったら「次へ」を押すと、ふり直せます。' : 'あなたの番です。「次へ」を押すと、サイコロが振れるようになります。');
+      else if (gated()) hint(st.rolled ? '残す目をタップ。振り直すか、下の表で役を選べます。' : 'あなたの番です。開始後、カップを押して離すと振れます。');
       else if (!st.rolled) hint('カップ(か「ふる」ボタン)を押さえている間、サイコロがシャカシャカ振れます。はなすと転がります。はじく・端末を振ってもOKです。');
       else if (st.rollsLeft > 0) hint(st.tip ? (st.tip.hold.every(Boolean) ? 'このままで十分です。★の役を選びましょう。' : '光っているサイコロをキープして、ふり直すのがおすすめです。') : '残したいサイコロをタップすると上の枠に入ります。あとは振り直すか、表の黄色い欄をタップして役を決めます。');
       else hint(st.tip ? `おすすめは「${NAMES[st.tip.cat]}」です(★)。` : 'もう振れません。表の黄色い欄から、点を入れる役を選んでください。点が取れないときは、0点の欄に入れます。');
@@ -179,7 +191,7 @@
   if (typeof DeviceMotionEvent !== 'undefined' && !DeviceMotionEvent.requestPermission) shake.start();
   // カップを押さえている間はずっとシャカシャカ振れて(サイコロには触れない)、はなすと転がり出る
   const shakeStart = () => {
-    if (shaking || !canAct() || st.rollsLeft <= 0 || busy || gated()) return;
+    if (Date.now() < lockUntil || shaking || !canAct() || st.rollsLeft <= 0 || busy || gated()) return;
     shaking = true; sel = null; cupEl.classList.add('shaking'); off = { l: 0, t: 0, a: 0, amp: 0 }; lastPt = null;
     dice.forEach((d, i) => { if (st.rolled && st.held[i]) return; d.classList.add('incup'); d.disabled = true; });
     const tick = () => {

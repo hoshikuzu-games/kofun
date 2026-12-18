@@ -170,41 +170,77 @@
   // ---- 画面 ----
   const root = document.querySelector('[data-puyo]'); if (!root) return;
   const $ = (s) => root.querySelector(s);
-  const PAL = ['', '#e03131', '#2f9e44', '#1c7ed6', '#f2c200', '#7a7a7a'];
+  const PAL = ['', 'ff5065', '25e09e', '469cff', 'ffc72c', 'a0adbe'];
   let mode = null; let me = null; let foe = null; let cpu = null; let raf = 0; let last = 0; let over = false;
   const keys = { down: false }; let held = null;
   const best = () => Number(localStorage.getItem('kofun:puyo:best') || 0);
 
-  function drawBlob(ctx, x, y, s, c, board, bx, by) {
-    const r = s * 0.46; ctx.fillStyle = PAL[c];
-    ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, r, 0, Math.PI * 2); ctx.fill();
-    if (board && c !== GARB) { // となりの同じ色と、つなげて見せる
-      ctx.fillRect(x + s * 0.12, y + s * 0.12, s * 0.76, s * 0.76);
-      ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, r, 0, Math.PI * 2); ctx.fill();
-      const same = (dx, dy) => { const yy = by + dy; const xx = bx + dx; return xx >= 0 && xx < W && yy >= 1 && yy < H && board[yy][xx] === c; };
-      ctx.fillStyle = PAL[c];
-      if (same(1, 0)) ctx.fillRect(x + s / 2, y + s * 0.1, s, s * 0.8);
-      if (same(0, 1)) ctx.fillRect(x + s * 0.1, y + s / 2, s * 0.8, s);
+  // 正射影で球と光線の交点を求め、法線で拡散光・鏡面光・縁の反射を計算。
+  // 色ごとに1回だけ描画し、同じ盤上ではテクスチャを再利用する。
+  const orbs = new Map();
+  function sphere(c) {
+    if (orbs.has(c)) return orbs.get(c);
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 96;
+    const g = cv.getContext('2d');
+    const img = g.createImageData(96,96);
+    const rgb = PAL[c].match(/../g).map(h=>parseInt(h,16));
+    for (let i=0; i<96*96; i++) {
+      const x=(i%96-47.5)/48, y=(Math.floor(i/96)-47.5)/48;
+      const r=x*x+y*y;
+      if (r>1) continue;
+      const z=Math.sqrt(1-r);
+      const light=Math.max(0,-.43*x-.64*y+.64*z);
+      const gloss=Math.pow(Math.max(0,-.25*x-.41*y+.877*z),65);
+      const rim=Math.pow(1-z,2);
+      for(let j=0;j<3;j++) img.data[i*4+j]=rgb[j]*(.43+.83*light)+gloss*240+rim*(68+j*31)+Math.max(0,y-.55)*rgb[j];
+      img.data[i*4+3]=Math.min(255,(1-r)*6000);
     }
-    if (c === GARB) { ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.arc(x + s * 0.4, y + s * 0.38, s * 0.14, 0, Math.PI * 2); ctx.fill(); return; }
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + s * 0.36, y + s * 0.42, s * 0.12, 0, Math.PI * 2); ctx.arc(x + s * 0.64, y + s * 0.42, s * 0.12, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(x + s * 0.37, y + s * 0.43, s * 0.055, 0, Math.PI * 2); ctx.arc(x + s * 0.65, y + s * 0.43, s * 0.055, 0, Math.PI * 2); ctx.fill();
+    g.putImageData(img,0,0);
+    // 色以外でも判断できるように、種類ごとに別の刻印を入れる。
+    g.strokeStyle='#152737a6'; g.lineWidth=7; g.lineJoin='round';
+    g.beginPath();
+    if(c===1) g.arc(48,51,14,0,Math.PI*2);
+    if(c===2) { g.moveTo(48,34); g.lineTo(65,63); g.lineTo(31,63); g.closePath(); }
+    if(c===3) g.rect(35,38,26,26);
+    if(c===4) { g.moveTo(32,51); g.lineTo(64,51); g.moveTo(48,35); g.lineTo(48,67); }
+    if(c===5) { g.moveTo(34,37); g.lineTo(62,65); g.moveTo(62,37); g.lineTo(34,65); }
+    g.stroke(); orbs.set(c,cv); return cv;
+  }
+  function drawBlob(ctx,x,y,s,c,board,bx,by) {
+    if (!PAL[c]) return;
+    if (board && c!==GARB) {
+      ctx.fillStyle='#'+PAL[c];
+      if(board[by][bx+1]===c) ctx.fillRect(x+s*.5,y+s*.34,s,s*.32);
+      if(board[by+1]?.[bx]===c) ctx.fillRect(x+s*.34,y+s*.5,s*.32,s);
+    }
+    ctx.drawImage(sphere(c),x+s*.025,y+s*.025,s*.95,s*.95);
   }
   function draw(cv, g) {
-    const ctx = cv.getContext('2d'); const s = cv.width / W; const top = s * 3.2; ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.fillStyle = '#2b2f3a'; ctx.fillRect(0, top, cv.width, cv.height - top);
-    ctx.fillStyle = '#eceff4'; ctx.fillRect(0, 0, cv.width, top);
-    // つぎのぷよ
-    ctx.fillStyle = '#6b7280'; ctx.font = `bold ${s * 0.38}px sans-serif`; ctx.textAlign = 'left'; ctx.fillText('NEXT', s * 0.2, s * 0.42);
-    g.queue.slice(0, 2).forEach((p, i) => { const k = i ? 0.72 : 1; const sz = s * 0.9 * k; const bx = s * (0.2 + i * 1.5) + (i ? s * 0.12 : 0); const y0 = s * (i ? 1.0 : 0.5);
-      if (!i) { ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(bx - s * 0.1, y0 - s * 0.05, sz + s * 0.2, sz * 2 + s * 0.1); }
-      drawBlob(ctx, bx, y0, sz, p[1]); drawBlob(ctx, bx, y0 + sz, sz, p[0]); });
+    const ctx = cv.getContext('2d'); const s = cv.width / W; const top = s * 3; ctx.clearRect(0, 0, cv.width, cv.height);
+    const bg=ctx.createLinearGradient(0,top,0,cv.height);
+    bg.addColorStop(0,'#142641'); bg.addColorStop(1,'#0b1125');
+    ctx.fillStyle=bg; ctx.fillRect(0,top,cv.width,cv.height-top);
+    for(let y=0;y<H-1;y++) for(let x=0;x<W;x++){
+      ctx.fillStyle=(x+y)%2?'#91cbff0b':'#ffffff04';
+      ctx.fillRect(x*s+1,top+y*s+1,s-2,s-2);
+    }
+    ctx.fillStyle='#223352'; ctx.fillRect(0,0,cv.width,top);
+    ctx.fillStyle='#b1ccff'; ctx.font='bold '+s*.38+'px sans-serif'; ctx.textAlign='left';
+    ctx.fillText('NEXT',s*.25,s*.59);
+    ctx.fillText('連鎖',s*4.48,s*.59);
+    ctx.font='bold '+s*.79+'px sans-serif'; ctx.fillStyle='#ffdf83';
+    ctx.fillText(String(g.chain || 0),s*4.6,s*1.56);
+    g.queue.slice(0,2).forEach((p,i)=>{
+      const size=s*(i ? .68 : .92), x=s*(i?2.42:.24);
+      drawBlob(ctx,x,s*.83,size,p[1]); drawBlob(ctx,x+size,s*.83,size,p[0]);
+    });
     // おじゃま予告
-    if (g.zk && !g.incoming) { ctx.fillStyle = '#e2552b'; ctx.font = `bold ${s * 0.34}px sans-serif`; ctx.textAlign = 'right'; ctx.fillText('全消しボーナス待ち', cv.width - s * 0.15, s * 0.42); }
+    if (g.zk && !g.incoming) { ctx.fillStyle = '#e2552b'; ctx.font = `bold ${s * 0.34}px sans-serif`; ctx.textAlign = 'right'; ctx.fillText('全消しボーナス待ち', cv.width - s * 0.15, s * 2.78); }
     if (g.incoming > 0) { // ぷよぷよと同じ: 上の段にアイコンを並べる(小=1・大=6・岩=30・星=180)
       let rest = g.incoming; const icons = [];
       for (const k of [180, 30, 6, 1]) while (rest >= k && icons.length < 6) { icons.push(k); rest -= k; }
-      const cy = s * 2.72; let ix = s * 0.45;
+      const cy = s * 2.52; let ix = s * 0.45;
       for (const k of icons) {
         const r = s * ({ 1: 0.22, 6: 0.34, 30: 0.4, 180: 0.4 }[k]);
         ctx.save(); ctx.translate(ix, cy);
@@ -224,16 +260,16 @@
       if (gh) { ctx.globalAlpha = 0.25; for (const [px, py, col] of [[gh.x, gh.y, c.a], [gh.x + dx, gh.y + dy, c.b]]) if (py >= 1) drawBlob(ctx, px * s, top + (py - 1) * s, s, col); ctx.globalAlpha = 1; }
       for (const [px, py, col] of [[c.x, c.y, c.a], [c.x + dx, c.y + dy, c.b]]) if (py >= 1) drawBlob(ctx, px * s, top + (py - 1) * s, s, col);
     }
-    if (g.flash) { ctx.fillStyle = 'rgba(255,255,255,.65)'; for (const [x, y] of g.flash) if (y >= 1) ctx.fillRect(x * s + 2, top + (y - 1) * s + 2, s - 4, s - 4); }
+    if (g.flash) { ctx.strokeStyle = '#ffebad'; ctx.lineWidth = s*.09; for (const [x,y] of g.flash) if (y>=1) { ctx.beginPath(); ctx.arc((x+.5)*s,top+(y-.5)*s,s*.43,0,Math.PI*2); ctx.stroke(); } }
     if (g.chain >= 2 && g.flash) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#c92a2a'; ctx.lineWidth = 4; ctx.font = `bold ${s * 0.9}px sans-serif`; ctx.textAlign = 'center'; ctx.strokeText(`${g.chain}連鎖!`, cv.width / 2, top + s * 3); ctx.fillText(`${g.chain}連鎖!`, cv.width / 2, top + s * 3); }
     if (g.msg) { ctx.save(); ctx.font = `bold ${s * 0.95}px sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = '#7a2d00'; ctx.fillStyle = '#ffd54a'; ctx.strokeText(g.msg, cv.width / 2, top + s * 5); ctx.fillText(g.msg, cv.width / 2, top + s * 5); ctx.restore(); }
   }
 
   function fit() {
-    const box = $('[data-boards]'); const total = box.clientWidth; const two = !!foe;
-    const cell = Math.max(18, Math.min(Math.floor((two ? (total - 10) / 2 : Math.min(total, 340)) / W), Math.floor((window.innerHeight - 370) / (3.2 + H - 1))));
+    const box = $('[data-boards]'); const total = box.clientWidth - 16; const two = !!foe;
+    const cell = Math.max(18, Math.min(Math.floor((two ? (total - 10) / 2 : Math.min(total, 340)) / W), Math.floor((window.innerHeight - 340) / (3 + H - 1))));
     const w = cell * W;
-    for (const cv of root.querySelectorAll('canvas')) { cv.width = w; cv.height = Math.round(w / W * (3.2 + H - 1)); cv.style.width = ''; cv.style.height = ''; }
+    for (const cv of root.querySelectorAll('canvas')) { cv.width = w * 2; cv.height = cv.width / W * (3 + H - 1); cv.style.width = w + 'px'; cv.style.height = ''; }
   }
   function hud() {
     $('[data-score="me"]').textContent = String(me.score);
@@ -341,7 +377,7 @@
   window.addEventListener('keyup', (e) => { if (e.key === 'ArrowDown') keys.down = false; });
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-start]'); if (b) start(Number(b.dataset.start));
-    if (e.target.closest('[data-again]')) { if (ROOM) location.href = '/games/puyo'; else start(0); return; }
+    if (e.target.closest('[data-again]')) { if (ROOM) location.href = '/games/puyo'; else start(mode); return; }
     if (e.target.closest('[data-cancel]')) { post('action', { type: 'cancel' }).then(() => { location.href = '/games/puyo'; }); return; }
     if (ROOM && e.target.closest('[data-menu-open]')) { if (over || confirm('降参して、対戦をやめますか?')) { (over ? Promise.resolve() : post('action', { type: 'resign' })).then(() => { location.href = '/games/puyo'; }); } return; }
     if (e.target.closest('[data-menu-open]')) { stopHold(); cancelAnimationFrame(raf); over = true; $('[data-over]').hidden = true; $('[data-play]').hidden = true; $('[data-menu]').hidden = false; me = null; }

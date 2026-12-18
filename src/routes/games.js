@@ -143,13 +143,14 @@ module.exports = (app, { db, v, flash, render, games, shogi, mahjong, puyo, yach
         <div class="yacht-head"><b>${v.esc(r.title)}</b><span class="hint" data-status></span><button type="button" class="secondary" data-tut-open>あそびかた</button></div>
         <div class="yacht-main">
           <div class="yacht-table">
+            <div class="tally" data-tally></div>
             <div class="yacht-stage" data-stage>
               <div class="y-tray"><span class="y-keep">キープ</span><div class="y-felt"></div></div>
               <div class="y-cup" data-cup role="button" aria-label="カップをふる"><i></i></div>
               <span class="y-left" data-left></span>
             </div>
             <div class="yacht-bar">
-              <button type="button" data-next hidden>次へ(自分の番をはじめる)</button>
+              <button type="button" data-next hidden>ターンを始める</button>
               <button type="button" data-roll>カップをふる</button>
               <button type="button" data-ok hidden>この役に決める</button>
               <button type="button" class="secondary" data-tip>ヒント</button>

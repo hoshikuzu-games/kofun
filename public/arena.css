@@ -46,12 +46,12 @@
 .hall-tabs [aria-pressed=true] { color: var(--accent-ink); background: var(--accent); }
 .game-shelf { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(46%,164px),1fr)); gap: 12px; margin: 12px 0 22px; }
 .game-box { display: flex; flex-direction: column; padding: 7px 7px 13px; background: var(--card); border-radius: 18px; border: 1px solid var(--line); box-shadow: var(--lift); color: var(--text); transition: transform .16s; }
-.game-box > div { position: relative; display: grid; place-items: center; height: 96px; overflow: hidden; border-radius: 12px; background: radial-gradient(circle at 100% 110%,#ffffff44 0 29%,transparent 30%),linear-gradient(135deg,var(--a),var(--b)); }
-.jade { --a:#bcead7; --b:#64b699; }
-.sand { --a:#ffe8b4; --b:#e2a25c; }
-.blue { --a:#abdfff; --b:#5888de; }
-.violet { --a:#ddd2ff; --b:#a598ea; }
-.coral { --a:#ffdab0; --b:#f48b73; }
+.game-box > div { position: relative; display: grid; place-items: center; height: 96px; overflow: hidden; border-radius: 12px; background: radial-gradient(circle at 100% 110%,#ffffff44 0 29%,transparent 30%),linear-gradient(135deg,var(--art-from),var(--art-to)); }
+.jade { --art-from:#bcead7; --art-to:#64b699; }
+.sand { --art-from:#ffe8b4; --art-to:#e2a25c; }
+.blue { --art-from:#abdfff; --art-to:#5888de; }
+.violet { --art-from:#ddd2ff; --art-to:#a598ea; }
+.coral { --art-from:#ffdab0; --art-to:#f48b73; }
 .game-box small { position:absolute; top:6px; left:6px; padding: 2px 6px; background:#ffffffdf; color:#283636; font-size:10px; font-weight:700; border-radius:7px; }
 .box-art { width: 70px; transform: rotate(-11deg) translate(6px,3px); color: #243144; filter: drop-shadow(0 4px 0 #201b3040); }
 .game-box b { margin: 9px 5px 1px; font-size: 15px; }
@@ -181,3 +181,134 @@ body:has(.arena dialog[open]) { overflow:hidden; }
   .arena:has(.mj-room,.yacht) .arena-back { display:none; }
   .arena .shogi { max-width:460px; }
 }
+
+/* 立体ゲームのプレイ画面 */
+.arena :is(.puyo-hud,.yacht-head,.mj-room h1) { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.arena .puyo-hud { gap:6px; font-size:12px; padding:7px 12px; }
+.puyo-hud > span { min-width:0; flex:1; }
+.puyo-hud b { display:block; font-size:18px; color:var(--accent); }
+.arena .puyo-boards { background:radial-gradient(ellipse at top,#234467,#0c1529 80%); padding:8px; border-radius:20px; }
+.arena .puyo-boards canvas { border:1px solid #719fe3; border-radius:12px; box-shadow:0 5px 12px #0007; max-height:none; min-height:0; }
+.arena .puyo-boards canvas[data-cv=foe] { border-color:#ed978b; }
+.arena .puyo-pad { gap:6px; margin-top:9px; }
+.arena .puyo-pad button { flex:1; max-width:72px; height:52px; box-shadow:inset 0 -4px #0003; }
+.arena .puyo-pad :is([data-ctl=rot],[data-ctl=rotl]) { background:#ffdc84; color:#30291e; }
+.arena .puyo-pad button:active { transform:translateY(2px); box-shadow:inset 0 2px #0003; }
+.arena .puyo [data-menu] > .stack { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+.arena .puyo [data-menu] [data-start="0"] { grid-column:1/-1; }
+.arena .puyo [data-menu] [data-start] { padding:12px 3px; border-radius:12px; }
+
+/* ヨット。カップとキープ枠、サイコロの着地点を分離 */
+.arena .yacht { padding:0 0 24px; }
+.arena .yacht-head { border:0; background:none; padding:0; }
+.yacht-head button { flex:none; }
+.tally { display:flex; gap:8px; align-items:center; font-variant-numeric:tabular-nums; }
+.tally span { flex:1; min-width:0; display:flex; gap:6px; align-items:center; padding:6px 10px; background:var(--card); border:1px solid var(--line); border-radius:12px; }
+.tally .active { border-color:var(--accent); color:var(--accent); }
+.tally b { flex:1; font-size:12px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.tally strong { font-size:20px; }
+.tally small { color:var(--muted); font-weight:bold; }
+.arena .yacht-stage { max-width:min(440px,48dvh); background:linear-gradient(135deg,#47616c,#112532 42%,#243748); box-shadow:inset 0 1px #b4d4ce77,0 3px 0 #06121c; border-radius:24px; }
+.arena .y-tray { inset:1%; border-radius:22px; background:#10202d; box-shadow:none; }
+.arena .y-tray::before { left:5%;right:5%;top:8%;height:17%;border-radius:13px; }
+.arena .y-felt { inset:27% 3% 3%; border:1px solid #72ccb787; border-radius:18px; background:repeating-linear-gradient(56deg,#ffffff06 0 1px,transparent 1px 3px),radial-gradient(ellipse at 45% 30%,#277c74,#0b4646 85%); }
+.arena .y-keep { color:#b1d3e1; top:1%; font-weight:700; }
+.arena .y-slot { background:#ffffff08; border-radius:20%; }
+.arena .y-cup { background:radial-gradient(circle at 50% 55%,#071722 42%,#1c3443 57%,#d3ae71 58%,#ffe4ae 61%,#25445a 63%,#10212f 70%); box-shadow:0 7px 0 #081623,0 11px 17px #0008; }
+.arena .y-cup::after { content:'振る'; position:absolute; inset:0; display:grid; place-content:center; color:#ffdf99; font-size:15px; font-weight:bold; }
+.arena .y-cup i,.arena .y-cup.shaking::after { display:none; }
+.arena .die-btn { min-height:0; height:auto; padding:0; border-radius:12%; background:none; opacity:1; box-shadow:0 8px 9px #001d2580; }
+.arena .die-btn.incup:not(.kept) { box-shadow:none; }
+.arena .unrolled:not(:has(.shaking)) .incup { transform:scale(.94); }
+.arena .die { transform:rotateZ(var(--z)) rotateX(-21deg) rotateY(24deg) scale(.81); }
+.arena .kept .die { transform:rotateX(-9deg) scale(.84); }
+.arena .face { border-radius:10%; background:linear-gradient(145deg,#fffef5,#ede0bf); border:1px solid #d6caad; box-shadow:inset 0 -2px #c0aa76; backface-visibility:hidden; }
+.arena .face i.p { background:#142939; box-shadow:inset 0 1px 2px #0009; }
+.arena .f1 i.p { background:#cd373d; transform:scale(1.45); }
+.arena .yacht-hint { min-height:0; font-size:13px; }
+.arena .yacht-bar button { min-height:43px; flex:1 0 auto; }
+.arena .yacht-sheet { border-radius:16px; border:1px solid var(--line); overflow:hidden; }
+.arena .yacht-sheet table { table-layout:fixed; background:var(--card); color:var(--text); border:0; font-variant-numeric:tabular-nums; }
+.arena .yacht-sheet :is(th,td) { border-color:var(--line); }
+.arena .yacht-sheet th:first-child { width:48%; padding:8px; }
+.arena .yacht-sheet th small { color:var(--muted); opacity:1; font-size:11px; }
+.arena .yacht-sheet :is(th:first-child,thead th,tr.bonus td,tr.bonus th,td.cur) { background:var(--card); }
+.arena .yacht-sheet :is(.who.turn,tr.sum th,tr.sum td) { color:var(--accent-ink); background:var(--accent); }
+.arena .yacht-sheet :is(tr.sub td,tr.sub th) { color:var(--text); background:var(--bg); }
+.arena .yacht-sheet .pick { background:light-dark(#fff2c5,#46391a); }
+.arena .yacht-sheet td.pick button { min-height:44px; color:light-dark(#79520c,#ffe193); }
+.arena .yacht-sheet td.sel { outline-color:var(--accent); }
+.arena .yacht-sheet td.sel button { color:var(--accent-ink); background:var(--accent); border-radius:0; }
+.arena .y-tut-card h2 { color:var(--text); }
+.arena .y-tut-dots i.on { background:var(--accent); }
+
+/* 麻雀。点棒表示を卓の外に置き、河と手牌を隠さない */
+.arena .mj-room { gap:6px; }
+.arena .mj-room h1 { font-size:18px; }
+.arena .mj-info:empty,.arena .mj-seats:empty { display:none; }
+.arena .mj-seats { padding:0; min-width:0; perspective:none; }
+.arena .mj3d { aspect-ratio:1/1.06; perspective:1350px; perspective-origin:50% 42%; background:linear-gradient(165deg,#203c48,#091c26); border-radius:22px; overflow:hidden; }
+.arena .mj3d-board { left:5%;right:5%;bottom:14%;transform:rotateX(35deg); border:1.1cqw solid #ac8952; border-radius:3cqw; background:radial-gradient(ellipse at 48% 38%,#238776,#0b534f 75%,#053d40); box-shadow:0 1cqw #6b5031,0 2cqw #132023,0 3cqw 4cqw #0007,inset 0 0 6cqw #002e39; }
+.arena .mj3d-board::before { border-color:#b5ede344; }
+.arena .mj3d-center { background:#0d222d; border:1px solid #b4955b; border-radius:2cqw; line-height:1.2; gap:0; box-shadow:0 1cqw 1cqw #001d2580; }
+.arena .mj3d-center b { font-size:3.7cqw;color:#ffe6a0; }
+.arena .mj3d-center span { font-size:2.5cqw; color:#d9fff7; }
+.arena .mj3d-wind { bottom:37%; }
+.arena .mj3d-wall .wl { background:linear-gradient(#ffe39d,#dea755); border: .2cqw solid #9e7636; }
+.arena .wl :is(i,b) { position:absolute; left:0;top:100%; width:100%;height:2.8cqw; transform-origin:top; transform:rotateX(-90deg); background:linear-gradient(#f2e9ca 45%,#b08336 46% 60%,#b4a98d 61%); }
+.arena .wl b { top:0; }
+.arena .mj3d-wall .wl::before { background:#b3833e; }
+.arena .mj3d-wall .wl::after { background:#ccbf99; }
+.arena .mj3d-st .st :is(.a,.b) { background:linear-gradient(#2d7183,#194857 83%,#fff4cd 84%); }
+.arena .mj3d-st .st :is(.c,.d) { background:linear-gradient(90deg,#164858 83%,#d9d1b9 84%); }
+.arena .mj3d-st .st .e { background:linear-gradient(90deg,#e7ddc4,#fff); border-radius:.45cqw; }
+.arena .mj3d-river { width:29cqw; top:64%; }
+.arena .mj3d-river .mj { width:4.5cqw;height:5.9cqw; }
+.arena .mj3d-river .mj i { font-size:2.8cqw; }
+.arena .mj3d-river .mj.h i { font-size:3.3cqw; }
+.arena .mj3d-river .mj.rch { margin:0; }
+.arena .mj3d-tag { width:47%; left:2%; top:2%; bottom:auto; }
+.arena .mj3d-tag.t1,.arena .mj3d-tag.t2 { left:51%; }
+.arena .mj3d-tag.t0,.arena .mj3d-tag.t1 { top:auto; bottom:2%; }
+.arena .mj3d-tag .mj-lab { gap:1cqw; width:100%; background:#081921; border:1px solid #47616c; border-radius:2cqw; padding:1.1cqw; }
+.arena .mj3d-tag .mj-lab.turn { color:#ffe394; border-color:#ffda80; box-shadow:none; }
+.arena .mj-lab b { white-space:nowrap; min-width:0; text-overflow:ellipsis; overflow:hidden; }
+.arena .mj3d-tag em { margin-left:auto; }
+.arena .mj3d-dora { top:11%; left:3%; padding:.5cqw 1cqw; }
+.arena .mj-me { padding:0; min-width:0; }
+.arena .mj-hand { container-type:inline-size; justify-content:center; overflow:visible; gap:1px; padding:16px 2px 6px; margin:0; }
+.arena .mj-hand .mj { min-width:0; height:auto; aspect-ratio: .63; border:1px solid #ada789; box-shadow:0 2px #bcb295,0 4px #327080,0 6px 5px #0004; transform:rotateX(10deg); border-radius:4px; line-height:1; }
+.arena .mj-gap { width:4px; }
+.arena .mj-hand .mj i { font-size:min(4.45cqw,22px); }
+.arena .mj-hand .mj b { font-size:min(3.3cqw,15px); }
+.arena .mj-hand .mj.h i { font-size:min(5cqw,24px); }
+.arena .mj-hand .mj.drawn { outline:2px solid #f2bf46; }
+.arena .mj-hand .mj.sel { z-index:2; transform:translateY(-12px) scale(1.22); outline:2px solid var(--accent); }
+@media (prefers-reduced-motion:reduce) {
+  .arena :is(.die-btn,.mj-hand .mj,.mj3d-board .mj.drop,.y-cup) { animation:none;transition:none; }
+}
+.arena .puyo:not(.versus) [data-cv=foe] { display:none; }
+.arena .puyo-boards { perspective:900px; }
+.arena .puyo-boards canvas { transform:rotateX(4deg); transform-origin:50% 85%; }
+.arena .mj-hand .mj.h4 i { font-size:min(3.9cqw,20px); border-width:1px; padding:0; }
+.arena .mj3d-dora .mj.h4 i { padding:0; border-width:1px; }
+.arena .mj-room h1 { display:flex; align-items:center; justify-content:space-between; }
+.arena [data-view] { padding:6px 14px; font-size:13px; flex:none; }
+.arena .mj3d-board { transition:transform .3s; }
+.arena .overhead .mj3d-board { transform:scale(.83) rotateX(0deg); }
+.arena .overhead .mj3d-river .mj { transform:translateZ(1.5cqw) rotateZ(var(--cz)); }
+.arena .overhead .mj3d-river .mj.rch { outline:2px solid #d84040; }
+.arena .die-btn:not(.incup):not(.kept)::after { content:attr(data-value); position:absolute; top:109%; left:25%; width:50%; text-align:center; border-radius:20px; background:#001c23cc; color:#fff; font-size:12px; line-height:1.4; }
+.arena .die-btn:disabled:not(.incup):not(.kept)::after { transition:opacity .2s; }
+.arena .yacht-stage.rolling .die-btn::after { visibility:hidden; }
+.arena .unrolled .incup .p { opacity:0; }
+.arena .unrolled .incup .face::after { content:'?'; position:absolute; inset:0; display:grid; place-items:center; font-weight:800; color:#996e36; font-size:20px; }
+@media (orientation:landscape) and (max-height:640px) {
+  .arena .mj-room { grid-template-columns:min(58vw,90dvh) minmax(0,1fr); }
+  .arena .mj-hand .mj { flex:0 0 calc((100% - 16px)/8); }
+  .arena .mj-hand .mj i,.arena .mj-hand .mj.h i { font-size:min(7cqw,20px); }
+  .arena .mj-hand .mj b { font-size:min(5cqw,13px); }
+  .arena .yacht-stage { max-width:min(100%,76dvh); }
+}
+@media (prefers-reduced-motion:reduce) { .arena .mj3d-board { transition:none; } }
+.arena .y-cup.standby { opacity:.35; pointer-events:none; } .arena .y-cup.standby::after { content:none; }

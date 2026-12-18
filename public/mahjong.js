@@ -4,7 +4,7 @@
   const RID = root.dataset.mj; const $ = (s) => root.querySelector(s);
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MAN = '一二三四五六七八九'; const HON = ['東', '南', '西', '北', '白', '發', '中']; const WIND = ['東', '南', '西', '北'];
-  let st = null; let sel = null; let riichiMode = false; let busy = false;
+  let st = null; let sel = null; let selectedIndex = -1; let riichiMode = false; let busy = false;
 
   const tile = (t, cls = '', extra = '') => {
     if (t < 27) { const su = Math.floor(t / 9); const n = t % 9; return `<span class="mj s${su} ${cls}" ${extra}><i>${su === 0 ? MAN[n] : n + 1}</i><b>${['萬', '筒', '索'][su]}</b></span>`; }
@@ -29,14 +29,14 @@
   const backs = (n) => `<div class="mj-backs">${'<span class="mj sm back"></span>'.repeat(Math.min(n, 14))}</div>`;
   // 卓の盤面(雀魂風): 卓を斜めから見たCSS 3D。席ごとに「手前向きの絵」を回して置くので、河や副露は各自の向きになる
   const ROT = [0, -90, 180, 90];
-  let dropKey = '';
+  let dropKey = ''; let lastTable = null;
   const table = (base) => {
     const sd = st.seats;
     const key = sd && st.last != null ? `${st.round.name}:${st.round.honba}:${st.last}:${sd[st.last].river.length}` : ''; const drop = key !== dropKey; dropKey = key;
     // 牌山: 残りの枚数ぶんの山(2段)を、席の順に並べる
     const stacks = Math.ceil((st.wall || 0) / 2); const walls = [0, 1, 2, 3].map((i) => Math.min(17, Math.floor((stacks + 3 - i) / 4))); const order = [base, (base + 1) % 4, (base + 2) % 4, (base + 3) % 4];
     const seat = (s, i) => sd ? `<div class="mj3d-seat" style="--r:${ROT[i]}deg;--cz:${-ROT[i]}deg">
-        <div class="mj3d-wall">${'<span class="wl"></span>'.repeat(walls[i])}</div>
+        <div class="mj3d-wall">${'<span class="wl"><i></i><b></b></span>'.repeat(walls[i])}</div>
         ${sd[s].riichi ? '<span class="mj3d-stick"></span>' : ''}
         <div class="mj3d-river">${river(sd[s].river, 'h', st.last === s, drop).replace('class="mj-river h"', 'class="mj-river"')}</div>
         ${sd[s].melds.length ? `<div class="mj3d-melds">${sd[s].melds.map(meldHtml).join('')}</div>` : ''}
@@ -54,6 +54,16 @@
     </div>`;
   };
 
+  const angle = document.createElement('button');
+  angle.type = 'button';
+  angle.dataset.view = '';
+  angle.className = 'secondary';
+  angle.textContent = '真上から見る';
+  angle.onclick = () => {
+    angle.textContent = root.classList.toggle('overhead') ? '立体に戻す' : '真上から見る';
+  };
+  root.querySelector('h1').append(angle);
+
   function renderWait() {
     const el = $('[data-info]'); el.innerHTML = '';
     $('[data-seats]').innerHTML = '';
@@ -66,18 +76,19 @@
     $('[data-controls]').innerHTML = c; $('[data-result]').hidden = true;
   }
   function render() {
-    if (st.status === 'wait') return renderWait();
+    angle.hidden = st.status === 'wait';
+    if (angle.hidden) return renderWait();
     const me = st.you; const base = me >= 0 ? me : 0;
     $('[data-info]').innerHTML = '';
-    $('[data-seats]').innerHTML = table(base);
+    if (lastTable !== st) { $('[data-seats]').innerHTML = table(base); lastTable = st; }
     let h = '';
     if (me >= 0 && st.hand) {
       const mine = st.turn === me && st.phase === 'act';
       const ok = (t) => !riichiMode || (st.riichiOpts || []).includes(t);
       const clickable = mine && !st.locked;
-      const tl = (t, extra) => tile(t, `${clickable && !ok(t) ? 'dim' : ''} ${sel === t ? 'sel' : ''} ${extra || ''}`, clickable ? `data-t="${t}"` : '');
+      const tl = (t, index, extra) => tile(t, `${clickable && !ok(t) ? 'dim' : ''} ${sel === t && index === selectedIndex ? 'sel' : ''} ${extra || ''}`, clickable ? `role="button" tabindex="0" aria-label="${tn(t)}" data-index="${index}" data-t="${t}"` : '');
       if (st.seats && st.seats[me].melds.length) h += melds(st.seats[me].melds);
-      h += `<div class="mj-hand">${st.hand.map((t) => tl(t)).join('')}${st.drawn != null ? `<span class="mj-gap"></span>${tl(st.drawn, 'drawn')}` : ''}</div>`;
+      h += `<div class="mj-hand">${st.hand.map((t,i) => tl(t,i)).join('')}${st.drawn != null ? `<span class="mj-gap"></span>${tl(st.drawn, st.hand.length, 'drawn')}` : ''}</div>`;
     }
     $('[data-me]').innerHTML = h;
     // メッセージと操作
@@ -86,6 +97,7 @@
       if (me >= 0 && st.turn === me) {
         if (st.locked) m = 'リーチ中です。自動で進みます。';
         else { m = riichiMode ? 'リーチ: 切る牌を選んでください。' : 'あなたの番です。切る牌をタップしてください。'; }
+        if (sel !== null) m = tn(sel) + 'を選択中。もう一度タップで' + (riichiMode ? 'リーチします。' : '切ります。');
         if (st.canTsumo) c += '<button type="button" data-act="tsumo">ツモ</button> ';
         for (const o of st.kanOpts || []) c += `<button type="button" class="secondary" data-act="kan" data-kt="${o.tile ?? o.t}">${o.kind === 'an' ? '暗槓' : '加槓'}(${tn(o.t)})</button> `;
         if (!st.locked && (st.riichiOpts || []).length) c += `<button type="button" class="${riichiMode ? '' : 'secondary'}" data-act="riichi">${riichiMode ? 'リーチをやめる' : 'リーチ'}</button>`;
@@ -123,6 +135,14 @@
     } else R.hidden = true;
   }
 
+  root.addEventListener('keydown', e => {
+    if (e.target.matches('[data-t]') && ['Enter',' '].includes(e.key)) {
+      e.preventDefault();
+      const index = e.target.dataset.index;
+      e.target.click();
+      root.querySelector('[data-index="' + index + '"]')?.focus();
+    }
+  });
   root.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-act]');
     if (a) {
@@ -138,8 +158,8 @@
     const t = e.target.closest('[data-t]'); if (!t || !st) return;
     const tt = Number(t.dataset.t);
     if (riichiMode && !(st.riichiOpts || []).includes(tt)) return;
-    if (sel === tt) { sel = null; const rm = riichiMode; riichiMode = false; await send({ type: 'discard', tile: tt, riichi: rm }); return; }
-    sel = tt; render();
+    if (sel === tt && selectedIndex === Number(t.dataset.index)) { sel = null; const rm = riichiMode; riichiMode = false; await send({ type: 'discard', tile: tt, riichi: rm }); return; }
+    sel = tt; selectedIndex = Number(t.dataset.index); render();
   });
   const es = new EventSource(`/games/mahjong/${RID}/events`);
   es.addEventListener('state', (e) => {
