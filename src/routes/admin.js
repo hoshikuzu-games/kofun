@@ -1,6 +1,7 @@
 // 管理者: 招待コードとメンバー管理
 const crypto = require('node:crypto');
 const { describeUA, reverseHost } = require('../device');
+const { ipDebug } = require('../clientip');
 
 module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
   app.get('/admin', requireAdmin, async (req, res) => {
@@ -28,6 +29,11 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
           ${r.post_body ? `<blockquote class="hint">${v.esc(r.post_body.slice(0, 120))}</blockquote>` : ''}${r.note ? `<p class="hint">${v.esc(r.note)}</p>` : ''}
           <div class="draw-row"><form method="post" action="/admin/reports/${r.id}/done" class="inline"><button class="secondary">対応済みにする</button></form>
           ${r.kind === 'post' ? `<form method="post" action="/posts/${v.esc(r.target)}/delete" class="inline" data-confirm="このはにわを削除しますか？"><button class="secondary danger">はにわを削除</button></form>` : ''}</div></div>`).join('') : '<p class="empty">未対応の通報はありません。</p>'}
+      </section>
+      <section class="card">
+        <h1>IPの取れ方 (確認用)</h1>
+        <p class="hint">いまあなたの端末がこのサーバーにどう見えているか。「使われるIP」があなたの回線のIPなら、正しく取れています。全員が同じIPなら、下の表を見せてください (中継サーバーのIPが入っている可能性があります)。</p>
+        <ul class="dev-list">${Object.entries(ipDebug(req)).map(([k, val]) => `<li><b>${v.esc(k)}</b><div><code>${v.esc(val || '(なし)')}</code></div></li>`).join('')}</ul>
       </section>
       <section class="card">
         <h1>最近のログイン</h1>

@@ -16,6 +16,7 @@ const { createLimiter, middleware: limitMiddleware } = require('./ratelimit');
 const USERNAME_RE = /^[\p{L}\p{M}\p{N}_]{1,20}$/u;
 // 全角英数字などを半角に揃え (NFKC)、英語以外の大文字も小文字にする (英語の大文字小文字は表示のため残す)
 const normalizeUsername = (s) => String(s || '').normalize('NFKC').trim().replace(/[^\x00-\x7f]/g, (c) => c.toLowerCase());
+const { clientIp } = require('./clientip');
 const COOKIE = 'kofun_session';
 
 function parseCookies(header = '') {
@@ -137,7 +138,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
       const tk = req.cookies[COOKIE]; const nowMs = Date.now();
       if (nowMs - (seenAt.get(tk) || 0) > 600_000) {
         seenAt.set(tk, nowMs); if (seenAt.size > 2000) seenAt.clear();
-        db.run('UPDATE sessions SET last_seen = ?, ip = ?, ua = ? WHERE token = ?', [Math.floor(nowMs / 1000), req.ip || null, String(req.get('user-agent') || '').slice(0, 300), tk]).catch(() => {});
+        db.run('UPDATE sessions SET last_seen = ?, ip = ?, ua = ? WHERE token = ?', [Math.floor(nowMs / 1000), clientIp(req), String(req.get('user-agent') || '').slice(0, 300), tk]).catch(() => {});
       }
       const extended = await auth.extendSession(db, req.cookies[COOKIE], req.me);
       if (extended) { const c = sessions.get(req.cookies[COOKIE]); if (c) c.user.session_expires_at = Math.floor(Date.now() / 1000) + extended.seconds; }
@@ -168,9 +169,9 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
     requireAdmin: (req, res, next) => (req.me?.is_admin ? next() : res.status(404).send('Not Found')),
     // ログインの記録 (いつ・どのIP・どの端末・どの言語設定か)。ログイン失敗もここに残す
     logAccess: (req, userId, kind) => db.run('INSERT INTO login_log (user_id, kind, ip, ua, lang) VALUES (?, ?, ?, ?, ?)',
-      [userId, kind, req.ip || null, String(req.get('user-agent') || '').slice(0, 300), String(req.get('accept-language') || '').slice(0, 80) || null]),
+      [userId, kind, clientIp(req), String(req.get('user-agent') || '').slice(0, 300), String(req.get('accept-language') || '').slice(0, 80) || null]),
     setSessionCookie: async (res, userId) => {
-      const req = res.req; const ip = req.ip || null; const ua = String(req.get('user-agent') || '').slice(0, 300);
+      const req = res.req; const ip = clientIp(req); const ua = String(req.get('user-agent') || '').slice(0, 300);
       const s = await auth.createSession(db, userId, { ip, ua });
       const kind = req.path.startsWith('/register') ? '新規登録' : req.path.startsWith('/accounts') ? 'アカウント切り替え・追加' : req.path.startsWith('/login') ? 'ログイン' : req.path.startsWith('/settings') ? 'パスワード変更' : '復活・その他';
       await ctx.logAccess(req, userId, kind);

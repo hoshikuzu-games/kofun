@@ -2254,6 +2254,12 @@ test('管理画面: どの端末・ブラウザ・IPからログインしたか�
   const info = (await admin(`/admin/users/${aid}/devices`)).text;
   assert.match(info, /身元の手がかり/); assert.match(info, /コードを発行した人: @admin/); assert.match(info, /活動している時間帯/);
   assert.match(info, /ログイン失敗\(パスワード違い\)/); assert.match(info, /en-US,en;q=0\.9 \(1回\)/); assert.match(info, /IPアドレスごとのまとめ/);
+  // 中継サーバーの後ろでも、本当の利用者のIPを記録する (CF-Connecting-IP → True-Client-IP → X-Forwarded-For の先頭)
+  for (const [h, want] of [[{ 'cf-connecting-ip': '203.0.113.5', 'x-forwarded-for': '9.9.9.9, 10.0.0.1' }, '203.0.113.5'], [{ 'x-forwarded-for': '198.51.100.7, 10.0.0.1' }, '198.51.100.7']]) {
+    await client(base)('/login', { method: 'POST', form: { username: 'alice', password: 'password1' }, headers: h });
+    assert.equal((await db.get('SELECT ip FROM login_log WHERE user_id = ? ORDER BY id DESC LIMIT 1', [aid])).ip, want);
+  }
+  assert.match((await admin('/admin')).text, /IPの取れ方/);
   // 一般メンバーは見られない
   assert.equal((await alice(`/admin/users/${aid}/devices`)).status, 404);
   // 端末を締め出すと、その端末はログアウトされる
