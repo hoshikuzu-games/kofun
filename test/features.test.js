@@ -594,7 +594,7 @@ test('ホームは返信を出さず、リポストは一部だけ。おすす�
   assert.equal((await alice('/')).text.match(/class="repost-by"/g)?.length || 0, expected); // 開き直しても同じ
 
   // おすすめ: 他の人の元の投稿だけ。返信・リポスト・自分の投稿は出ない
-  html = (await alice('/?tab=random')).text;
+  html = (await alice('/?tab=random&s=1')).text;
   assert.match(html, /bob投稿/);
   assert.doesNotMatch(html, /これは返信です|aliceの投稿|class="repost-by"/);
   assert.match(html, /もう一度シャッフル/);
@@ -837,7 +837,7 @@ test('ミュート: 自分にだけ見えなくなる。プロフィールでは
   await alice('/u/bob/mute', { method: 'POST', form: { on: 1 } });
 
   assert.doesNotMatch((await alice('/')).text, /bobの投稿/);
-  assert.doesNotMatch((await alice('/?tab=random')).text, /bobの投稿/);
+  assert.doesNotMatch((await alice('/?tab=random&s=1')).text, /bobの投稿/);
   assert.match((await bob('/')).text, /aliceの投稿/); // 相手には何も変わらない
   assert.match((await alice('/u/bob')).text, /bobの投稿/); // プロフィールと投稿ページでは見える
   assert.match((await alice('/u/bob')).text, /ミュート中/);
@@ -863,7 +863,7 @@ test('鍵アカウント: 承認された人だけが投稿・画像を見られ
   const secret = async (who) => {
     const checks = {
       home: /ひみつの投稿/.test((await who('/')).text),
-      random: /ひみつの投稿/.test((await who('/?tab=random')).text),
+      random: /ひみつの投稿/.test((await who('/?tab=random&s=1')).text),
       profile: /ひみつの投稿/.test((await who('/u/bob')).text),
       post: (await who(`/posts/${bp}`)).status === 200,
       likes: (await who(`/posts/${bp}/likes`)).status === 200,
@@ -2486,4 +2486,18 @@ test('キリ番の一覧に、はにわ本体が出る (本文が空でも)', as
   for (let i = 1; i <= 100; i++) await db.run('INSERT INTO posts (user_id, body, created_at, created_ms) VALUES (?, ?, unixepoch(), ?)', [aid, i === 100 ? '' : `q${i}`, i]);
   const home = (await alice('/')).text; assert.match(home, /href="\/posts\/\d+"><b>100はにわ目/);
   assert.match((await alice('/milestones')).text, /class="post/);
+});
+
+test('ロール: 管理者が作って付けると、プロフィールに出る。管理者以外は触れない', async (t) => {
+  const { db, admin, alice, bob, id } = await world(t); const aid = await id('alice');
+  assert.equal((await bob('/admin/roles', { method: 'POST', form: { name: 'x' } })).status, 404);
+  await admin('/admin/roles', { method: 'POST', form: { name: '長老', color: '#aa3322' } });
+  await admin('/admin/roles', { method: 'POST', form: { name: '長老', color: '#000000' } }); // 同名は作れない
+  const role = await db.get('SELECT * FROM roles'); assert.equal((await db.all('SELECT * FROM roles')).length, 1);
+  await admin(`/admin/users/${aid}/roles`, { method: 'POST', form: { role: String(role.id) } });
+  const page = (await bob('/u/alice')).text; assert.match(page, /長老/); assert.match(page, /#aa3322/);
+  assert.match((await admin(`/admin/users/${aid}`)).text, /checked/);
+  assert.equal((await bob(`/admin/users/${aid}/roles`, { method: 'POST', form: {} })).status, 404);
+  await admin(`/admin/roles/${role.id}/delete`, { method: 'POST', form: {} });
+  assert.doesNotMatch((await bob('/u/alice')).text, /長老/);
 });

@@ -90,6 +90,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       <div class="profile-info">
         <h1>${pickDecor('plate', user.plate) ? `<span class="plate plate-${pickDecor('plate', user.plate)}">${v.esc(user.display_name)}${v.check(user)}</span>` : `${v.esc(user.display_name)}${v.check(user)}`}${v.lockBadge(user)}</h1>
         <p class="handle">@${v.esc(user.username)}${user.is_admin ? ' <span class="badge">管理者</span>' : ''}${user.follows_me ? ' <span class="badge">フォローされています</span>' : ''}${user.i_muted ? ' <span class="badge">ミュート中</span>' : ''}</p>
+        ${user.roles?.length ? `<p class="roles">${user.roles.map((r) => `<span class="role" style="--rc:${v.esc(r.color)}">${v.esc(r.name)}</span>`).join('')}</p>` : ''}
         ${user.bio ? `<p class="bio">${v.renderBody(user.bio)}</p>` : ''}
         ${birthdayLine(user) ? `<p class="birthday">${v.icon('cake')}${birthdayLine(user)}</p>` : ''}
         <p class="stats">
@@ -113,6 +114,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       media: { where: 'AND f.user_id = :uid AND f.repost_of IS NULL AND EXISTS (SELECT 1 FROM post_media WHERE post_id = f.id)', baseHref: `${base}?tab=media` },
       likes: { joins: 'JOIN likes lk ON lk.post_id = f.id AND lk.user_id = :uid', where: 'AND f.repost_of IS NULL', cursor: 'lk.rowid', baseHref: `${base}?tab=likes` },
     }[tab];
+    user.roles = await db.all('SELECT r.name, r.color FROM user_roles ur JOIN roles r ON r.id = ur.role_id WHERE ur.user_id = ? ORDER BY r.id', [user.id]);
     const notice = hiddenNotice(user, req.me);
     if (notice) return render(req, res, user.display_name, `${profileHeader(user, req.me)}<section class="card">${notice}</section>`);
     // 自分がミュートしている人でも、その人のプロフィールでは投稿を見せる

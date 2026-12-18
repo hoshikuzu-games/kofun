@@ -1503,3 +1503,7 @@ html.kb-open .tabbar, html.kb-open .fab, html.kb-open .space-mini { display: non
 .led:hover .led-track { animation-play-state: paused; }
 @keyframes led-run { to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .led { overflow-x: auto; } .led-track { animation: none; } }
+
+/* ロール(肩書き) */
+.roles { margin: 4px 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.role { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; color: var(--rc, #7a5c3e); border: 1px solid var(--rc, #7a5c3e); background: color-mix(in srgb, var(--rc, #7a5c3e) 14%, transparent); }

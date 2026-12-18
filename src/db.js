@@ -115,6 +115,9 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS kofun_log_user_day ON kofun_log(user_id, day, kind);
   CREATE TABLE IF NOT EXISTS banned_ips (ip TEXT PRIMARY KEY, note TEXT, created_at INTEGER NOT NULL DEFAULT (unixepoch()));
   CREATE TABLE IF NOT EXISTS milestones (n INTEGER PRIMARY KEY, post_id INTEGER NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL DEFAULT (unixepoch()));
+  -- ロール: 管理者が作る肩書き (名前と色)。メンバーに何個でも付けられる
+  CREATE TABLE IF NOT EXISTS roles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, color TEXT NOT NULL DEFAULT '#7a5c3e', created_at INTEGER NOT NULL DEFAULT (unixepoch()));
+  CREATE TABLE IF NOT EXISTS user_roles (user_id INTEGER NOT NULL REFERENCES users(id), role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE, PRIMARY KEY (user_id, role_id));
   CREATE TABLE IF NOT EXISTS daily_runs (
     user_id INTEGER NOT NULL REFERENCES users(id), day TEXT NOT NULL, puzzle TEXT NOT NULL,
     start_ms INTEGER NOT NULL, end_ms INTEGER, tries INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT '{}',

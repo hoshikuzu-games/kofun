@@ -42,6 +42,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
           <div><a href="/admin/users/${l.user_id}/devices">@${v.esc(l.username)}</a> · ${v.esc(l.kind)} · <code>${v.esc(l.ip || '不明')}</code></div>
           <div class="hint">${v.formatDate(l.created_at)}</div></li>`; }).join('') || '<li class="empty">まだ記録がありません (この機能の導入後のログインから記録されます)</li>'}</ul>
       </section>
+      <section class="card"><h1>そのほかの管理</h1><p><a href="/admin/roles">ロール(肩書き)</a> ・ <a href="/admin/ips">禁止しているIP</a></p></section>
       <section class="card">
         <h1>招待コードを発行</h1>
         <form method="post" action="/admin/invites" class="row-form">
@@ -84,13 +85,47 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
   });
 
   // メンバー1人ぶんの操作 (バッジ・表示フォロワー・パスワード再設定・利用停止)。一覧は狭い画面で崩れるので、ここに分けた
+  // ロール (肩書き): 管理者が作って、メンバーに付ける。プロフィールに色つきで出る
+  const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+  app.get('/admin/roles', requireAdmin, async (req, res) => {
+    const rows = await db.all('SELECT r.*, (SELECT COUNT(*) FROM user_roles WHERE role_id = r.id) AS n FROM roles r ORDER BY r.id');
+    render(req, res, 'ロール', `<section class="card narrow"><h1>ロール</h1><p><a href="/admin">← 管理に戻る</a></p>
+      <p class="hint">メンバーに付ける肩書きです。プロフィールに色つきで表示されます。付けるのは、各メンバーの「操作・バッジ」の画面からです。</p>
+      <ul class="dev-list">${rows.map((r) => `<li><span class="role" style="--rc:${v.esc(r.color)}">${v.esc(r.name)}</span> <span class="hint">${r.n}人</span>
+        <form method="post" action="/admin/roles/${r.id}/delete" class="inline" data-confirm="ロール「${v.esc(r.name)}」を削除しますか？ 付いている人からも外れます。"><button class="link danger">削除</button></form></li>`).join('') || '<li class="hint">まだありません。</li>'}</ul>
+      <form method="post" action="/admin/roles" class="stack"><label>ロールの名前<input name="name" maxlength="16" required placeholder="例: 長老"></label><label>色<input name="color" type="color" value="#7a5c3e"></label><button>ロールを作る</button></form></section>`);
+  });
+  app.post('/admin/roles', requireAdmin, async (req, res) => {
+    const name = [...String(req.body?.name || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').trim()].slice(0, 16).join('');
+    const color = COLOR_RE.test(req.body?.color || '') ? req.body.color : '#7a5c3e';
+    if (!name) flash(res, 'error', 'ロールの名前を入れてください。');
+    else if ((await db.run('INSERT OR IGNORE INTO roles (name, color) VALUES (?, ?)', [name, color])).changes) flash(res, 'ok', `ロール「${name}」を作りました。`);
+    else flash(res, 'error', '同じ名前のロールがあります。');
+    res.redirect('/admin/roles');
+  });
+  app.post('/admin/roles/:id/delete', requireAdmin, async (req, res) => {
+    const id = Number.parseInt(req.params.id, 10);
+    await db.batch([['DELETE FROM user_roles WHERE role_id = ?', [id]], ['DELETE FROM roles WHERE id = ?', [id]]]);
+    flash(res, 'ok', 'ロールを削除しました。'); res.redirect('/admin/roles');
+  });
+  app.post('/admin/users/:id/roles', requireAdmin, async (req, res) => {
+    const uid = Number.parseInt(req.params.id, 10); if (!(await db.get('SELECT 1 FROM users WHERE id = ?', [uid]))) return res.status(404).send('Not Found');
+    const want = [].concat(req.body?.role || []).map((x) => Number.parseInt(x, 10)).filter(Number.isInteger);
+    const valid = (await db.all('SELECT id FROM roles')).map((r) => r.id).filter((id) => want.includes(id));
+    await db.batch([['DELETE FROM user_roles WHERE user_id = ?', [uid]], ...valid.map((id) => ['INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)', [uid, id]])]);
+    flash(res, 'ok', 'ロールを保存しました。'); res.redirect(`/admin/users/${uid}`);
+  });
+
   app.get('/admin/users/:id', requireAdmin, async (req, res) => {
     const u = await db.get('SELECT * FROM users WHERE id = ?', [Number.parseInt(req.params.id, 10)]);
     if (!u) return res.status(404).send('Not Found');
+    const allRoles = await db.all('SELECT * FROM roles ORDER BY id'); const mine = new Set((await db.all('SELECT role_id FROM user_roles WHERE user_id = ?', [u.id])).map((r) => r.role_id));
+    const roleForm = `<form method="post" action="/admin/users/${u.id}/roles" class="stack"><b>ロール</b>${allRoles.map((r) => `<label class="check"><input type="checkbox" name="role" value="${r.id}"${mine.has(r.id) ? ' checked' : ''}> <span class="role" style="--rc:${v.esc(r.color)}">${v.esc(r.name)}</span></label>`).join('') || '<span class="hint">ロールがまだありません。</span>'}<button>ロールを保存</button> <a href="/admin/roles">ロールを作る・消す</a></form>`;
     render(req, res, 'メンバーの操作', `
       <section class="card manage">
         <h1>${v.esc(u.display_name)}${v.check(u)} <span class="handle">@${v.esc(u.username)}</span></h1>
         <p><a href="/admin">← 管理にもどる</a> · <a href="/admin/users/${u.id}/devices">端末・ログインを見る</a></p>
+        ${roleForm}
         <div class="manage-list">
               <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><button class="link">${u.verified % 10 === 1 ? '金チェックを外す' : '金チェックを付ける'}</button></form>
           <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><input type="hidden" name="kind" value="kofun"><button class="link">${u.verified % 10 === 2 ? '古墳バッジを外す' : '古墳バッジ(緑)を付ける'}</button></form>

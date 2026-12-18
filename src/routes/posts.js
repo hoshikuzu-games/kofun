@@ -34,18 +34,21 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
     const rankP = newyear.ranking(db, req.me.id);
 
     if (tab === 'random') {
+      // 並びはURLの s (シャッフル番号) で決まる。戻るボタンで戻っても同じ並びになり、位置も戻せる
+      const seed = Number.parseInt(req.query.s, 10);
+      if (!Number.isInteger(seed) || seed < 0 || seed > 1e9) return res.redirect(`/?tab=random&s=${Math.floor(Math.random() * 1e9)}`);
       // おすすめ: 全員の元の投稿 (返信・リポストを除く) から完全ランダムに。開くたびに変わる
       const posts = await db.all(feed.feedSql({
         where: 'AND f.repost_of IS NULL AND f.reply_to IS NULL AND f.user_id != :me',
-        orderBy: 'random()', limit: `LIMIT ${feed.PAGE_SIZE}`,
-      }), { me: req.me.id });
+        orderBy: '((f.id * 2654435761 + :seed * 40503) % 4294967291)', limit: `LIMIT ${feed.PAGE_SIZE}`,
+      }), { me: req.me.id, seed });
       return render(req, res, 'ホーム', `
         ${newyear.banner(v, await winnerP, undefined, await rankP)}
         ${await ledP}
         ${liveSpaces()}
         ${tabs}
         <section class="timeline">${v.postList(posts, req.me, null, 'まだはにわがありません。')}
-        <p class="more"><a href="/?tab=random">もう一度シャッフル</a></p></section>`);
+        <p class="more"><a href="/?tab=random&s=${Math.floor(Math.random() * 1e9)}">もう一度シャッフル</a></p></section>`);
     }
 
     const [winner, rank, led, { posts, moreHref }] = await Promise.all([winnerP, rankP, ledP, feed.page(db, req, {
