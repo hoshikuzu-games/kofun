@@ -161,6 +161,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
       </section>
       <section class="card">
         <h1>IPアドレスごとのまとめ</h1>
+        <form method="post" action="/admin/users/${user.id}/ban-ips" data-confirm="このアカウントが使ったIPをすべて禁止します。同じ回線の別の人も入れなくなることがあります。"><button class="danger">このアカウントのIPからのログインをすべて禁止</button> <a href="/admin/ips">禁止中の一覧</a></form>
         <p class="hint">「回線」は IP を逆引きした名前です (携帯会社・プロバイダー・会社・学校・VPN などの手がかり)。「調べる」を押すと、外部の IP 情報サイト (ipinfo.io) をあなたのブラウザで開きます。</p>
         <ul class="dev-list">${ipStats.map((r) => `<li><code>${v.esc(r.ip)}</code> ・ ${r.n}回 ・ ${v.formatDate(r.first)} 〜 ${v.formatDate(r.last)}
           <div class="hint">回線: ${v.esc(hosts[r.ip] || '逆引きできませんでした')} ・ ${links(r.ip)}</div>${others[r.ip]?.length ? `<div class="hint">同じIPから入った別アカウント: ${others[r.ip].map((n) => `@${v.esc(n)}`).join(' ')}</div>` : ''}</li>`).join('') || '<li class="empty">記録はまだありません</li>'}</ul>
@@ -229,6 +230,42 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
     await db.run('UPDATE users SET follower_bonus = ? WHERE id = ?', [n, user.id]);
     flash(res, 'ok', `@${user.username} のフォロワー表示に ${n} を足しました。`);
     res.redirect(req.body?.back ? `/admin/users/${user.id}` : '/admin');
+  });
+
+  // IPアドレスの禁止: そのIPからはログイン・登録ができなくなる (管理者のアカウントは除く)
+  const IP_RE = /^[0-9a-fA-F:.]{3,64}$/;
+  const adminIps = async () => new Set((await db.all('SELECT DISTINCT l.ip FROM login_log l JOIN users u ON u.id = l.user_id WHERE u.is_admin = 1 AND l.ip IS NOT NULL')).map((r) => r.ip));
+  async function banIps(req, ips, note) {
+    const safe = await adminIps(); const mine = require('../clientip').clientIp(req); let n = 0; const skipped = [];
+    for (const ip of ips) {
+      if (!IP_RE.test(ip)) continue;
+      if (safe.has(ip) || ip === mine) { skipped.push(ip); continue; }
+      n += (await db.run('INSERT OR IGNORE INTO banned_ips (ip, note) VALUES (?, ?)', [ip, note])).changes;
+    }
+    return { n, skipped };
+  }
+  app.post('/admin/users/:id/ban-ips', requireAdmin, async (req, res) => {
+    const user = await db.get('SELECT * FROM users WHERE id = ?', [Number.parseInt(req.params.id, 10)]);
+    if (!user) return res.status(404).send('Not Found');
+    const rows = await db.all('SELECT ip FROM login_log WHERE user_id = ? AND ip IS NOT NULL UNION SELECT ip FROM sessions WHERE user_id = ? AND ip IS NOT NULL', [user.id, user.id]);
+    const { n, skipped } = await banIps(req, rows.map((r) => r.ip), `@${user.username} のIP`);
+    flash(res, 'ok', `${n}個のIPを禁止しました。${skipped.length ? `(管理者も使っているIPは禁止しませんでした: ${skipped.join(', ')})` : ''}`);
+    res.redirect(`/admin/users/${user.id}/devices`);
+  });
+  app.post('/admin/ban-ip', requireAdmin, async (req, res) => {
+    const ip = String(req.body?.ip || '').trim().replace(/^::ffff:/, ''); const { n, skipped } = await banIps(req, [ip], String(req.body?.note || '').slice(0, 60));
+    flash(res, n ? 'ok' : 'error', n ? `${ip} を禁止しました。` : skipped.length ? '管理者が使っているIPは禁止できません。' : 'IPアドレスの形がちがうか、すでに禁止済みです。');
+    res.redirect('/admin/ips');
+  });
+  app.post('/admin/unban-ip', requireAdmin, async (req, res) => {
+    await db.run('DELETE FROM banned_ips WHERE ip = ?', [String(req.body?.ip || '')]); flash(res, 'ok', '禁止を解きました。'); res.redirect('/admin/ips');
+  });
+  app.get('/admin/ips', requireAdmin, async (req, res) => {
+    const rows = await db.all('SELECT * FROM banned_ips ORDER BY created_at DESC');
+    render(req, res, '禁止しているIP', `<section class="card narrow"><h1>禁止しているIP</h1><p><a href="/admin">← 管理に戻る</a></p>
+      <p class="hint">ここにあるIPからは、ログインも新規登録もできません (管理者のアカウントは例外)。携帯回線や学校・会社のIPは、関係ない人と共有していることがあります。</p>
+      <ul class="dev-list">${rows.map((r) => `<li><code>${v.esc(r.ip)}</code> <span class="hint">${v.esc(r.note || '')} ・ ${v.formatDate(r.created_at)}</span><form method="post" action="/admin/unban-ip"><input type="hidden" name="ip" value="${v.esc(r.ip)}"><button class="secondary">禁止を解く</button></form></li>`).join('') || '<li class="hint">なし</li>'}</ul>
+      <form method="post" action="/admin/ban-ip" class="stack"><label>IPを追加<input name="ip" placeholder="例 203.0.113.5" required></label><label>メモ<input name="note" maxlength="60"></label><button>禁止する</button></form></section>`);
   });
 
   app.post('/admin/users/:id/verify', requireAdmin, async (req, res) => {

@@ -1,4 +1,5 @@
 // ログイン・ログアウト・招待コードでの登録
+const { clientIp } = require('../clientip');
 const { RESTORE_SECONDS, restore } = (() => { const m = require('../accountdelete'); return { ...m, RESTORE_SECONDS: m.RESTORE_DAYS * 86400 }; })();
 
 module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, flash, render, setSessionCookie, tooMany, recordFailure, clearFailures, logAccess }) => {
@@ -39,6 +40,13 @@ module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, fl
       return res.redirect('/restore');
     }
     const user = await db.get('SELECT * FROM users WHERE username = ?', [normalizeUsername(username)]);
+    // 管理者が禁止したIPからは入れない (管理者のアカウントだけは例外)
+    const ip = clientIp(req);
+    if (ip && !user?.is_admin && await db.get('SELECT 1 FROM banned_ips WHERE ip = ?', [ip])) {
+      if (user) await logAccess(req, user.id, 'ログイン失敗(禁止IP)');
+      flash(res, 'error', 'このネットワークからはログインできません。心当たりがあるときは、管理者に連絡してください。');
+      return res.redirect('/login');
+    }
     const ok = auth.verifyPassword(String(password), user ? user.password_hash : auth.DUMMY_HASH);
     if (!user || !ok) {
       if (user) recordFailure(key);
@@ -65,6 +73,13 @@ module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, fl
       return res.redirect('/login');
     }
     const user = await db.get('SELECT * FROM users WHERE username = ?', [normalizeUsername(username)]);
+    // 管理者が禁止したIPからは入れない (管理者のアカウントだけは例外)
+    const ip = clientIp(req);
+    if (ip && !user?.is_admin && await db.get('SELECT 1 FROM banned_ips WHERE ip = ?', [ip])) {
+      if (user) await logAccess(req, user.id, 'ログイン失敗(禁止IP)');
+      flash(res, 'error', 'このネットワークからはログインできません。心当たりがあるときは、管理者に連絡してください。');
+      return res.redirect('/login');
+    }
     const ok = auth.verifyPassword(String(password), user ? user.password_hash : auth.DUMMY_HASH);
     if (user && ok && !user.is_active && user.deleted_at && !user.purged_at && user.deleted_at > Math.floor(Date.now() / 1000) - RESTORE_SECONDS) {
       flash(res, 'error', 'このアカウントは削除されています。30日以内なら、下の「削除したアカウントを復活」から戻せます。');
@@ -107,6 +122,8 @@ module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, fl
     const displayName = String(req.body.display_name || '').trim().slice(0, 40);
     const password = String(req.body.password || '');
     const back = (msg) => { flash(res, 'error', msg); res.redirect(`/register?code=${encodeURIComponent(code)}`); };
+    const ip = clientIp(req);
+    if (ip && await db.get('SELECT 1 FROM banned_ips WHERE ip = ?', [ip])) return back('このネットワークからは登録できません。');
 
     if (!USERNAME_RE.test(username)) return back('ユーザー名は、文字・数字・_ で 1〜20 文字にしてください。');
     if (!displayName) return back('表示名を入力してください。');

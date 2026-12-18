@@ -23,7 +23,7 @@ module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht, mawa
       <section class="card narrow">
         <h1>ゲーム</h1>
         <p class="hint">メンバーやCPUと遊べるボードゲームです。ほかの人は観戦できます。</p>
-        <p><a class="button secondary" href="/games/puyo">ぷよ落とし(落ちものパズル)</a> <a class="button secondary" href="/games/mahjong">麻雀</a> <a class="button secondary" href="/games/yacht">ヨット(サイコロ)</a> <a class="button secondary" href="/games/mawashi">回り将棋</a></p>
+        <p><a class="button" href="/daily">毎日のパズル</a> <a class="button secondary" href="/games/puyo">ぷよ落とし(落ちものパズル)</a> <a class="button secondary" href="/games/mahjong">麻雀</a> <a class="button secondary" href="/games/yacht">ヨット(サイコロ)</a> <a class="button secondary" href="/games/mawashi">回り将棋</a></p>
         <ul class="game-list">${Object.values(games.GAMES).map((g) => `<li><b>${v.esc(g.name)}</b><span class="hint">${v.esc(g.desc)}</span></li>`).join('')}</ul>
         ${mine ? `<p><a class="button" href="/games/r/${mine.id}">対局に戻る</a></p>` : `
         <form method="post" action="/games" class="stack">

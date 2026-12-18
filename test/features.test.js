@@ -2439,3 +2439,46 @@ test('対局が終わると、遊んだ人に古墳ポイントが入る (CPU相
   assert.equal((await db.get('SELECT kp FROM users WHERE id = ?', [a])).kp, 5); // 遊んだ分だけ (負けなので勝ちポイントは無し)
   assert.equal(r.rewarded, true);
 });
+
+test('毎日のパズル: 遺跡発掘と数独をクリアすると古墳ポイントと順位に載る', async (t) => {
+  const { db, alice, id } = await world(t);
+  const D = require('../src/daily'); const K = require('../src/kofun'); const day = K.jstDay();
+  // 数独: まちがいは通らず、正しい答えで終わる
+  assert.equal((await alice('/daily/sudoku')).status, 200);
+  const { puzzle, solution } = D.sudoku(day);
+  assert.ok(D.sudokuOk(puzzle, solution));
+  const post = (path, body) => alice(path, { method: 'POST', headers: { 'content-type': 'application/json' }, raw: JSON.stringify(body) }).then((r) => JSON.parse(r.text));
+  const bad = solution.slice(); bad[0] = bad[0] % 9 + 1;
+  assert.equal((await post('/daily/sudoku/check', { grid: bad })).correct, false);
+  const ok = await post('/daily/sudoku/check', { grid: solution });
+  assert.equal(ok.correct, true); assert.equal(ok.kp, 10);
+  assert.equal((await db.get('SELECT kp FROM users WHERE id = ?', [await id('alice')])).kp >= 10, true);
+  // 遺跡発掘: 最初は安全。罠を避けて全部掘ると勝ち
+  await alice('/daily/mine');
+  const first = await post('/daily/mine/open', { i: 40 });
+  assert.equal(first.hit, undefined); assert.ok(Object.keys(first.cells).length >= 1);
+  const mines = new Set(D.mineStart(day, 40)); let won = first.won;
+  for (let i = 0; i < 81 && !won; i++) { if (mines.has(i)) continue; const r = await post('/daily/mine/open', { i }); won = r.won; }
+  assert.equal(won, true);
+  const page = (await alice('/daily')).text;
+  assert.match(page, /クリア/);
+});
+
+test('IPの禁止: 禁止したIPからはログイン・登録できない。管理者は例外', async (t) => {
+  const { db, admin, alice, base } = await world(t);
+  const { client } = require('./helpers');
+  await db.run("UPDATE login_log SET ip = '203.0.113.9' WHERE user_id = (SELECT id FROM users WHERE username = 'alice')");
+  const uid = (await db.get("SELECT id FROM users WHERE username = 'alice'")).id;
+  await db.run("INSERT INTO login_log (user_id, kind, ip) VALUES (?, 'ログイン', '203.0.113.9')", [uid]);
+  const r = await admin(`/admin/users/${uid}/ban-ips`, { method: 'POST', form: {} });
+  assert.equal(r.status, 302);
+  assert.ok(await db.get("SELECT 1 FROM banned_ips WHERE ip = '203.0.113.9'"));
+  const c = client(base); const H = { 'x-forwarded-for': '203.0.113.9', 'cf-connecting-ip': '203.0.113.9' };
+  const bad = await c('/login', { method: 'POST', form: { username: 'alice', password: 'password1' }, headers: H });
+  assert.equal(bad.status, 302); assert.equal(bad.location, '/login');
+  assert.equal((await c('/')).location, '/login');
+  const other = await c('/login', { method: 'POST', form: { username: 'alice', password: 'password1' }, headers: { 'cf-connecting-ip': '198.51.100.7' } });
+  assert.equal(other.location, '/');
+  const adm = client(base); assert.equal((await adm('/login', { method: 'POST', form: { username: 'admin', password: 'adminpass' }, headers: H })).location, '/');
+  assert.equal((await admin('/admin/ips')).status, 200);
+});
