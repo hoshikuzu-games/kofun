@@ -77,19 +77,31 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
               <br><span class="hint">${v.formatDate(u.created_at)} 登録${u.made_by ? ` · 作成元: <a href="/u/${v.esc(u.made_by)}">@${v.esc(u.made_by)}</a> (1つ目のアカウント)` : ''}</span></td>
             <td>${u.post_count}</td>
             <td>${u.is_active ? '有効' : u.purged_at ? '削除済み(完全)' : u.deleted_at ? '本人が削除' : '停止中'}</td>
-            <td class="nowrap">
-              <a href="/admin/users/${u.id}/devices">端末・ログインを見る</a><br>
-              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><button class="link">${u.verified % 10 === 1 ? '金チェックを外す' : '金チェックを付ける'}</button></form><br>
-              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="kofun"><button class="link">${u.verified % 10 === 2 ? '古墳バッジを外す' : '古墳バッジ(緑)を付ける'}</button></form><br>
-              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="blue"><button class="link">${u.verified % 10 === 3 ? '青チェックを外す' : '青チェックを付ける'}</button></form><br>
-              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="ai"><button class="link">${u.verified % 10 === 4 ? 'AIバッジを外す' : 'AIバッジを付ける'}</button></form><br>
-              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><select name="kind" aria-label="2つ目のバッジ"><option value="+0">2つ目: なし</option><option value="+1">2つ目: 金</option><option value="+2">2つ目: 古墳</option><option value="+3">2つ目: 青</option><option value="+4">2つ目: AI</option></select><button class="link">2つ目を設定</button></form><br>
-              <form method="post" action="/admin/users/${u.id}/follower-bonus" class="inline"><input type="number" name="n" min="-1000000000" max="1000000000" value="${u.follower_bonus || 0}" style="width:7em" aria-label="表示だけ足すフォロワー数"><button class="link">表示を足す</button></form><br>
-              ${u.id !== req.me.id ? `
-              <form method="post" action="/admin/users/${u.id}/reset-password" class="inline" data-confirm="@${v.esc(u.username)} のパスワードを再設定しますか？"><button class="link">パスワード再設定</button></form><br>
-              <form method="post" action="/admin/users/${u.id}/toggle" class="inline"><button class="link ${u.is_active ? 'danger' : ''}">${u.is_active ? '利用停止' : '再開'}</button></form>` : ''}</td>
+            <td class="nowrap"><a href="/admin/users/${u.id}">操作・バッジ</a><br><a href="/admin/users/${u.id}/devices">端末・ログイン</a></td>
           </tr>`).join('')}</tbody>
         </table>
+      </section>`);
+  });
+
+  // メンバー1人ぶんの操作 (バッジ・表示フォロワー・パスワード再設定・利用停止)。一覧は狭い画面で崩れるので、ここに分けた
+  app.get('/admin/users/:id', requireAdmin, async (req, res) => {
+    const u = await db.get('SELECT * FROM users WHERE id = ?', [Number.parseInt(req.params.id, 10)]);
+    if (!u) return res.status(404).send('Not Found');
+    render(req, res, 'メンバーの操作', `
+      <section class="card manage">
+        <h1>${v.esc(u.display_name)}${v.check(u)} <span class="handle">@${v.esc(u.username)}</span></h1>
+        <p><a href="/admin">← 管理にもどる</a> · <a href="/admin/users/${u.id}/devices">端末・ログインを見る</a></p>
+        <div class="manage-list">
+              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><button class="link">${u.verified % 10 === 1 ? '金チェックを外す' : '金チェックを付ける'}</button></form>
+          <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><input type="hidden" name="kind" value="kofun"><button class="link">${u.verified % 10 === 2 ? '古墳バッジを外す' : '古墳バッジ(緑)を付ける'}</button></form>
+          <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><input type="hidden" name="kind" value="blue"><button class="link">${u.verified % 10 === 3 ? '青チェックを外す' : '青チェックを付ける'}</button></form>
+          <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><input type="hidden" name="kind" value="ai"><button class="link">${u.verified % 10 === 4 ? 'AIバッジを外す' : 'AIバッジを付ける'}</button></form>
+          <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><select name="kind" aria-label="2つ目のバッジ"><option value="+0">2つ目: なし</option><option value="+1">2つ目: 金</option><option value="+2">2つ目: 古墳</option><option value="+3">2つ目: 青</option><option value="+4">2つ目: AI</option></select><button class="link">2つ目を設定</button></form>
+          <form method="post" action="/admin/users/${u.id}/follower-bonus" class="inline"><input type="hidden" name="back" value="1"><input type="number" name="n" min="-1000000000" max="1000000000" value="${u.follower_bonus || 0}" style="width:7em" aria-label="表示だけ足すフォロワー数"><button class="link">表示を足す</button></form>
+          ${u.id !== req.me.id ? `
+          <form method="post" action="/admin/users/${u.id}/reset-password" class="inline" data-confirm="@${v.esc(u.username)} のパスワードを再設定しますか？"><button class="link">パスワード再設定</button></form>
+          <form method="post" action="/admin/users/${u.id}/toggle" class="inline"><input type="hidden" name="back" value="1"><button class="link ${u.is_active ? 'danger' : ''}">${u.is_active ? '利用停止' : '再開'}</button></form>` : ''}
+        </div>
       </section>`);
   });
 
@@ -216,7 +228,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
     const n = Math.min(1_000_000_000, Math.max(-1_000_000_000, Number.parseInt(req.body?.n, 10) || 0));
     await db.run('UPDATE users SET follower_bonus = ? WHERE id = ?', [n, user.id]);
     flash(res, 'ok', `@${user.username} のフォロワー表示に ${n} を足しました。`);
-    res.redirect('/admin');
+    res.redirect(req.body?.back ? `/admin/users/${user.id}` : '/admin');
   });
 
   app.post('/admin/users/:id/verify', requireAdmin, async (req, res) => {
@@ -236,7 +248,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
     }
     await db.run('UPDATE users SET verified = ? WHERE id = ?', [next, user.id]);
     flash(res, 'ok', `@${user.username} の${kind.startsWith('+') ? '2つ目のバッジ' : want === 2 ? '古墳バッジ' : want === 3 ? '青チェック' : want === 4 ? 'AIバッジ' : '金チェック'}を${next && next !== user.verified ? '付けました' : '外しました'}。`);
-    res.redirect('/admin');
+    res.redirect(req.body?.back ? `/admin/users/${user.id}` : '/admin');
   });
 
   // パスワードを忘れたメンバー用: 仮パスワードを発行して画面に1回だけ表示する

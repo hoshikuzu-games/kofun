@@ -1348,3 +1348,10 @@ html.skin-fade, html.skin-fade body, html.skin-fade .card, html.skin-fade header
 @keyframes yfx-flash { 0% { opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes yfx-fall { to { transform: translate(var(--dx), 118vh) rotate(var(--r)); opacity: .9; } }
 @media (prefers-reduced-motion: reduce) { .y-fx-text { animation: none; } }
+
+/* 管理: メンバー1人の操作ページ (スマホで押しやすいボタンの列) */
+.manage-list { display: grid; gap: 10px; max-width: 420px; }
+.manage-list form { display: flex; gap: 8px; align-items: center; margin: 0; }
+.manage-list button.link { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; text-align: left; width: 100%; }
+.manage-list select, .manage-list input[type=number] { flex: 1; min-width: 0; width: auto; }
+.manage-list form:has(select, input[type=number]) button.link { width: auto; flex: none; white-space: nowrap; }
