@@ -1154,15 +1154,19 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     vv?.addEventListener('resize', sync); vv?.addEventListener('scroll', sync);
   })();
 
-  // 設定で「保存」などを押したあと、先頭へ飛ばさず、押したときの位置に戻す。結果のメッセージは画面の上に浮かせて出す
-  document.addEventListener('submit', (e) => { if ((e.target.getAttribute?.('action') || '').startsWith('/settings')) sessionStorage.setItem('kofun_settings_y', String(window.scrollY)); }, true);
-  const restoreSettings = () => {
-    if (location.pathname !== '/settings') return;
-    const y = sessionStorage.getItem('kofun_settings_y'); if (y == null) return; sessionStorage.removeItem('kofun_settings_y');
+  // 設定・管理画面で「保存」などを押したあと、先頭へ飛ばさず、押したときの位置に戻す。結果のメッセージは画面の上に浮かせて出す
+  document.addEventListener('submit', (e) => {
+    const a = e.target.getAttribute?.('action') || '';
+    if (/^\/(settings|admin)(\/|$)/.test(a)) sessionStorage.setItem('kofun_scroll', JSON.stringify({ path: location.pathname + location.search, y: window.scrollY, t: Date.now() }));
+  }, true);
+  const restoreScroll = () => {
+    let s; try { s = JSON.parse(sessionStorage.getItem('kofun_scroll') || 'null'); } catch { s = null; }
+    if (!s) return; sessionStorage.removeItem('kofun_scroll');
+    if (Date.now() - s.t > 30000 || s.path !== location.pathname + location.search) return;
     const f = document.querySelector('.flash'); if (f) { f.classList.add('flash-float'); setTimeout(() => f.classList.add('gone'), 3500); } // 先に流れから外してから位置を戻す
-    window.scrollTo(0, Number(y));
+    window.scrollTo(0, s.y);
   };
-  const initPage = () => { initComposers(); restoreSettings(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
+  const initPage = () => { initComposers(); restoreScroll(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
     if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); document.querySelector('[data-kbtrick]')?.remove(); } };
   initPage();
 
