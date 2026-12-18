@@ -345,7 +345,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
       ${me.helsinki ? `<section class="card narrow">
         <h1>スキン</h1>
         <form method="post" action="/settings/skin" class="theme-choice">
-          ${[['kofun', 'kofun'], ['helsinki', 'Helsinki']].map(([k, t]) => `<button name="skin" value="${k}" class="secondary${(Number(me.helsinki) === 2 ? 'helsinki' : 'kofun') === k ? ' on' : ''}">${t}</button>`).join('')}
+          ${[['kofun', 'ko&#8203;fun'], ['helsinki', 'Helsinki']].map(([k, t]) => `<button name="skin" value="${k}" class="secondary${(Number(me.helsinki) === 2 ? 'helsinki' : 'kofun') === k ? ' on' : ''}">${t}</button>`).join('')}
         </form>
         <p class="hint">Helsinki を解放しました。ロゴ・色・バッジ・初期アイコンが Helsinki になります。このアカウントに保存され、どの端末でも同じです。</p>
       </section>` : ''}
