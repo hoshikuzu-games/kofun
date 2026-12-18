@@ -302,6 +302,46 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
   app.get('/settings', async (req, res) => {
     const me = req.me;
     render(req, res, '設定', `
+      <section class="card narrow" id="profile">
+        <h1>プロフィール</h1>
+        <div class="set-sub"><h2>アイコン</h2>
+        <form method="post" action="/settings/avatar" class="avatar-form" data-avatar-form>
+          <span data-avatar-preview>${v.avatar(me, 'big')}</span>
+          <input type="hidden" name="avatar" data-avatar-value>
+          <div class="stack">
+            <label class="button secondary">画像を選ぶ<input type="file" accept="image/*" data-avatar-input hidden></label>
+            <button data-avatar-save hidden>この画像にする</button>
+          </div>
+        </form>
+        ${me.avatar_media_id ? '<form method="post" action="/settings/avatar/delete" data-confirm="アイコンを削除しますか？"><button class="link danger">アイコンを削除</button></form>' : ''}
+        </div>
+        <div class="set-sub"><h2>ヘッダー画像</h2>
+        <form method="post" action="/settings/header" class="stack" data-header-form>
+          <div class="banner preview" data-header-preview>${me.header_media_id ? `<img src="/m/${me.header_media_id}" alt="">` : ''}</div>
+          <input type="hidden" name="header" data-header-value>
+          <label class="button secondary">画像を選ぶ<input type="file" accept="image/*" data-header-input hidden></label>
+          <button data-header-save hidden>この画像にする</button>
+        </form>
+        ${me.header_media_id ? '<form method="post" action="/settings/header/delete" data-confirm="ヘッダー画像を削除しますか？"><button class="link danger">ヘッダー画像を削除</button></form>' : ''}
+        </div>
+        <div class="set-sub"><h2>名前・自己紹介・誕生日</h2>
+        <form method="post" action="/settings/profile" class="stack">
+          <label>表示名<input name="display_name" maxlength="40" required value="${v.esc(me.display_name)}"></label>
+          <label>自己紹介<textarea name="bio" maxlength="200" rows="3">${v.esc(me.bio)}</textarea></label>
+          <fieldset class="birth">
+            <legend>誕生日・生年月日</legend>
+            <div class="row-form">
+              <select name="birth_year" aria-label="年"><option value="">年</option>${years(me.birth_year)}</select>
+              <select name="birth_month" aria-label="月"><option value="">月</option>${range(1, 12, me.birth_month)}</select>
+              <select name="birth_day" aria-label="日"><option value="">日</option>${range(1, 31, me.birth_day)}</select>
+            </div>
+            <label class="check"><input type="checkbox" name="birth_show_year" value="1"${me.birth_show_year ? ' checked' : ''}> 生まれた年もプロフィールに表示する</label>
+            <p class="hint">月と日を入れると、プロフィールに誕生日が出ます。年だけ入れて、表示しないこともできます。</p>
+          </fieldset>
+          <button>保存</button>
+        </form>
+        </div>
+      </section>
       <section class="card narrow" id="push">
         <h1>スマホに通知</h1>
         <p class="hint">いいね・返信・メンション・フォロー・メッセージが来たら、この端末に通知します。端末ごとに設定します。</p>
@@ -363,46 +403,6 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         </form>
         <p class="hint">Helsinki を解放しました。ロゴ・色・バッジ・初期アイコンが Helsinki になります。このアカウントに保存され、どの端末でも同じです。</p>
       </section>` : ''}
-      <section class="card narrow" id="profile">
-        <h1>プロフィール</h1>
-        <div class="set-sub"><h2>アイコン</h2>
-        <form method="post" action="/settings/avatar" class="avatar-form" data-avatar-form>
-          <span data-avatar-preview>${v.avatar(me, 'big')}</span>
-          <input type="hidden" name="avatar" data-avatar-value>
-          <div class="stack">
-            <label class="button secondary">画像を選ぶ<input type="file" accept="image/*" data-avatar-input hidden></label>
-            <button data-avatar-save hidden>この画像にする</button>
-          </div>
-        </form>
-        ${me.avatar_media_id ? '<form method="post" action="/settings/avatar/delete" data-confirm="アイコンを削除しますか？"><button class="link danger">アイコンを削除</button></form>' : ''}
-        </div>
-        <div class="set-sub"><h2>ヘッダー画像</h2>
-        <form method="post" action="/settings/header" class="stack" data-header-form>
-          <div class="banner preview" data-header-preview>${me.header_media_id ? `<img src="/m/${me.header_media_id}" alt="">` : ''}</div>
-          <input type="hidden" name="header" data-header-value>
-          <label class="button secondary">画像を選ぶ<input type="file" accept="image/*" data-header-input hidden></label>
-          <button data-header-save hidden>この画像にする</button>
-        </form>
-        ${me.header_media_id ? '<form method="post" action="/settings/header/delete" data-confirm="ヘッダー画像を削除しますか？"><button class="link danger">ヘッダー画像を削除</button></form>' : ''}
-        </div>
-        <div class="set-sub"><h2>名前・自己紹介・誕生日</h2>
-        <form method="post" action="/settings/profile" class="stack">
-          <label>表示名<input name="display_name" maxlength="40" required value="${v.esc(me.display_name)}"></label>
-          <label>自己紹介<textarea name="bio" maxlength="200" rows="3">${v.esc(me.bio)}</textarea></label>
-          <fieldset class="birth">
-            <legend>誕生日・生年月日</legend>
-            <div class="row-form">
-              <select name="birth_year" aria-label="年"><option value="">年</option>${years(me.birth_year)}</select>
-              <select name="birth_month" aria-label="月"><option value="">月</option>${range(1, 12, me.birth_month)}</select>
-              <select name="birth_day" aria-label="日"><option value="">日</option>${range(1, 31, me.birth_day)}</select>
-            </div>
-            <label class="check"><input type="checkbox" name="birth_show_year" value="1"${me.birth_show_year ? ' checked' : ''}> 生まれた年もプロフィールに表示する</label>
-            <p class="hint">月と日を入れると、プロフィールに誕生日が出ます。年だけ入れて、表示しないこともできます。</p>
-          </fieldset>
-          <button>保存</button>
-        </form>
-        </div>
-      </section>
       <section class="card narrow">
         <h1>プライバシー</h1>
         <form method="post" action="/settings/privacy" class="stack">
