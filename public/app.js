@@ -1076,6 +1076,7 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   };
 
   const canNavigate = (a, e) => {
+    if (document.querySelector("main.arena")) return false; // 対局の接続や描画をページと一緒に終了
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
     if ((a.target && a.target !== '_self') || a.hasAttribute('download') || a.dataset.noNav !== undefined) return false;
     const u = new URL(a.href, location.href);
@@ -1105,6 +1106,7 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   // 戻る・進む: 前に見たときの位置に戻す
   history.scrollRestoration = 'manual';
   window.addEventListener('popstate', (e) => {
+    if (document.querySelector('main.arena')) return;
     if (document.querySelector('.control-center')?.dataset.path === location.pathname && openPanel()) return;
     go(location.href, { push: false, scroll: e.state?.scroll || 0 });
   });

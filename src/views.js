@@ -5,7 +5,7 @@ const SITE_NAME = process.env.SITE_NAME || 'kofun';
 // CSS・JS の中身から作る版番号。変わったときだけ新しく取りに行き、それ以外はブラウザの保存分を使う (通信ゼロ)
 const ASSET_VERSION = (() => {
   const h = require('node:crypto').createHash('sha1');
-  for (const f of ['style.css', 'kofun-mark.svg', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'effects.js', 'fx3d.js', 'splash.js', 'daily.js']) {
+  for (const f of ['style.css', 'kofun-mark.svg', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'hall.js', 'arena.css', 'puyo.js', 'mahjong.js', 'yacht.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'effects.js', 'fx3d.js', 'splash.js', 'daily.js']) {
     try { h.update(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', f))); } catch { /* 無ければ無視 */ }
   }
   return h.digest('hex').slice(0, 10);
@@ -193,6 +193,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
   const tab = (href, name, label, n = 0) =>
     `<a href="${href}" class="tab${on(href)}" aria-label="${label}">${icon(name)}<span class="nav-label">${label}</span>${n > 0 ? `<span class="dot">${n > 99 ? '99+' : n}</span>` : ''}</a>`;
   const item = (href, name, label) => `<a href="${href}" class="${on(href).trim()}">${icon(name)}${label}</a>`;
+  const arena = /^\/(games|daily|shogi)(?:\/|$)/.test(path);
   const sub = !['/', '/search', '/notifications', '/messages', '/compose'].includes(path); // 一覧ではないページには、戻るボタンを出す
   const header = me
     ? `<header>
@@ -245,7 +246,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
           ${item('/channels', 'hash', 'チャンネル')}
         </div>
       </aside>
-      ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}<span>はにわを立てる</span></a>`}`
+      ${path.startsWith('/messages/') || path === '/compose' || arena ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}<span>はにわを立てる</span></a>`}`
     : `<header><span class="header-spacer"></span>${logo}<span class="header-spacer"></span></header>`;
   const html = `<!DOCTYPE html>
 <html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}${hel ? ' data-skin="helsinki"' : ''}${fx3d ? ' data-fx3d="1"' : ''}${plainLike ? ' data-like="plain"' : ''}>
@@ -255,6 +256,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(title ? `${title} - ${SITE}` : SITE)}</title>
 <link rel="stylesheet" href="/style.css?v=${ASSET_VERSION}">
+${arena ? `<link rel="stylesheet" href="/arena.css?v=${ASSET_VERSION}">` : ''}
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 <link rel="icon" href="/icon-192.png?v=3">
@@ -270,7 +272,8 @@ ${me ? `<script src="/space.js?v=${ASSET_VERSION}" defer></script>` : ''}
 <body class="${me ? 'signed-in' : ''}">
 ${showSplash ? splash(hel) : ''}
 ${header}
-<main>
+<main${arena ? ' class="arena"' : ''}>
+${arena && path !== '/games' && !path.startsWith('/games/r/') ? `<a class="arena-back" href="/games">${icon('back')}ゲーム一覧</a>` : ''}
 ${flash ? `<p class="flash ${esc(flash.type)}">${esc(flash.text)}</p>` : ''}
 ${body}
 </main>
