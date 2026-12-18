@@ -17,7 +17,7 @@ function feedSql({ joins = '', where = '', cursor = 'f.id', order = 'DESC', limi
   return `
   SELECT p.id, p.user_id, p.reply_to, p.body, p.created_at, p.edited_at,
     ${cursor} AS cursor,
-    u.username, u.display_name, u.avatar_media_id, u.verified, u.is_private,
+    u.username, u.display_name, u.avatar_media_id, u.verified, u.is_private, u.deco, u.plate,
     CASE WHEN f.repost_of IS NOT NULL THEN fu.username END AS reposted_by_username,
     CASE WHEN f.repost_of IS NOT NULL THEN fu.display_name END AS reposted_by_name,
     pu.username AS parent_username,

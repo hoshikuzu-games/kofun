@@ -89,7 +89,10 @@ function lockBadge(user) {
   return user?.is_private ? `<span class="lock" title="非公開アカウント">${icon('lock')}</span>` : '';
 }
 
+const { pick: pickDecor } = require('./decor');
+const plateClass = (k) => (pickDecor('plate', k) ? ` plate plate-${pickDecor('plate', k)}` : '');
 function avatar(user, cls = '') {
+  const d = pickDecor('deco', user.deco); if (d) cls = `${cls} deco-${d}`;
   if (user.avatar_media_id) {
     return `<img class="avatar ${cls}" src="/m/${Number(user.avatar_media_id)}" alt="" loading="lazy">`;
   }
@@ -427,7 +430,7 @@ function postCard(p, me, { linkThread = true } = {}) {
     ${avatarLink(p)}
     <div class="post-main">
       <div class="post-head">
-        <a href="/u/${esc(p.username)}" class="name">${esc(p.display_name)}${check(p)}${lockBadge(p)}</a>
+        <a href="/u/${esc(p.username)}" class="name${plateClass(p.plate)}">${esc(p.display_name)}${check(p)}${lockBadge(p)}</a>
         <span class="handle">@${esc(p.username)}</span>
         <a href="/posts/${p.id}" class="time" title="${formatDate(p.created_at)}">${formatTime(p.created_at)}</a>${p.edited_at ? ' <span class="edited" title="編集済み">編集済み</span>' : ''}
       </div>

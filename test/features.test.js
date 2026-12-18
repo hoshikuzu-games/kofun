@@ -2340,3 +2340,20 @@ test('バッジは2つまで付けられる (青チェック + AI)', async (t) =
   await post('+0'); assert.equal(await v(), 4);
   await post('ai'); assert.equal(await v(), 0);
 });
+
+test('プロフィールの飾り: 選んで保存すると、プロフィールと投稿に出る。知らないキーは保存されない', async (t) => {
+  const { db, alice, bob } = await world(t);
+  const res = await alice('/settings/decor', { method: 'POST', form: { deco: 'gold', fx: 'snow', frame: 'neon', plate: 'sunset' } });
+  assert.equal(res.status, 302);
+  const row = await db.get("SELECT deco, fx, frame, plate FROM users WHERE username = 'alice'");
+  assert.deepEqual({ ...row }, { deco: 'gold', fx: 'snow', frame: 'neon', plate: 'sunset' });
+  const page = (await bob('/u/alice')).text;
+  assert.match(page, /class="card profile frame-neon"/); assert.match(page, /class="fx fx-snow"/);
+  assert.match(page, /class="plate plate-sunset"/); assert.match(page, /class="avatar big deco-gold"/);
+  await alice('/posts', { method: 'POST', form: { body: '飾りのテスト' } });
+  const home = (await bob('/')).text;
+  assert.match(home, /class="avatar\s+deco-gold"/); assert.match(home, /class="name plate plate-sunset"/);
+  assert.match((await alice('/settings')).text, /name="plate" value="sunset" checked/);
+  await alice('/settings/decor', { method: 'POST', form: { deco: '"><script>', fx: 'nope', frame: '', plate: 'x' } });
+  assert.deepEqual({ ...(await db.get("SELECT deco, fx, frame, plate FROM users WHERE username = 'alice'")) }, { deco: '', fx: '', frame: '', plate: '' });
+});

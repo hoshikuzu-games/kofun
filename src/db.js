@@ -317,6 +317,7 @@ const COLUMNS = [
   ['sessions', 'ua', 'TEXT'],
   ['sessions', 'created_at', 'INTEGER'],
   ['sessions', 'last_seen', 'INTEGER'],
+  ['users', 'deco', "TEXT NOT NULL DEFAULT ''"], ['users', 'fx', "TEXT NOT NULL DEFAULT ''"], ['users', 'frame', "TEXT NOT NULL DEFAULT ''"], ['users', 'plate', "TEXT NOT NULL DEFAULT ''"], // プロフィールの飾り
   ['users', 'helsinki', 'INTEGER NOT NULL DEFAULT 0'], // 隠しスキン Helsinki: 0=未解放 1=解放済み 2=使用中
   ['users', 'group_id', 'INTEGER'], // 同じ人の複数アカウントをまとめる (NULL は自分だけ)
   ['bookmarks', 'folder_id', 'INTEGER'], // ブックマークのフォルダ (NULL = 未分類)

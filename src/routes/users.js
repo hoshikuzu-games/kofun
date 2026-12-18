@@ -6,6 +6,22 @@ const { messageFor } = require('../push');
 
 const { blockedWith } = require('../visibility');
 
+const { DECOR, valid, pick: pickDecor } = require('../decor');
+// プロフィール上部の動く飾り (点を CSS で漂わせる)
+const fxLayer = (fx) => {
+  const k = pickDecor('fx', fx); if (!k) return '';
+  return `<div class="fx fx-${k}" aria-hidden="true">${Array.from({ length: 16 }, (_, i) => `<i style="--i:${i};--x:${(i * 37 + 11) % 100}%;--d:${(4 + (i * 7) % 6)}s;--s:${(i * 13) % 5}"></i>`).join('')}</div>`;
+};
+// 設定の「飾り」: 見本を見ながら選ぶ
+const decorSection = (me, v) => `<section class="card narrow">
+        <h1>プロフィールの飾り</h1>
+        <form method="post" action="/settings/decor" class="decor-form">
+          ${Object.entries(DECOR).map(([kind, g]) => `<fieldset><legend>${g.title}</legend><p class="hint">${g.note}</p><div class="decor-opts">
+            ${g.items.map(([k, t]) => `<label class="decor-opt"><input type="radio" name="${kind}" value="${k}"${(pickDecor(kind, me[kind]) || '') === k ? ' checked' : ''}><span class="decor-sw sw-${kind}${k ? ` ${kind === 'deco' ? 'deco' : kind === 'fx' ? 'fx' : kind === 'frame' ? 'frame' : 'plate'}-${k}` : ''}">${kind === 'deco' ? v.avatar({ ...me, deco: k }) : kind === 'fx' ? (k ? fxLayer(k) : '') : ''}</span><span class="decor-name">${t}</span></label>`).join('')}
+          </div></fieldset>`).join('')}
+          <button>保存する</button>
+        </form>
+      </section>`;
 module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie, respondToggle, push, normalizeUsername, forgetSessions, USERNAME_RE }) => {
   const { dayStart } = require('../newyear');
   const MAX_RENAMES_PER_DAY = 3;
@@ -63,14 +79,14 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
   };
 
   const profileHeader = (user, me) => `
-    <section class="card profile">
-      <div class="banner">${user.header_media_id ? `<a href="/m/${user.header_media_id}" data-zoom aria-label="ヘッダー画像を拡大"><img src="/media/${user.header_media_id}" alt=""></a>` : ''}</div>
+    <section class="card profile${pickDecor('frame', user.frame) ? ` frame-${pickDecor('frame', user.frame)}` : ''}">
+      <div class="banner">${fxLayer(user.fx)}${user.header_media_id ? `<a href="/m/${user.header_media_id}" data-zoom aria-label="ヘッダー画像を拡大"><img src="/media/${user.header_media_id}" alt=""></a>` : ''}</div>
       <div class="profile-row">
         <a href="${user.avatar_media_id ? `/m/${user.avatar_media_id}` : '/default-avatar.png'}" data-zoom="round" class="avatar-zoom" aria-label="アイコンを拡大">${v.avatar(user, 'big')}</a>
         <div class="profile-actions">${actions(user, me)}</div>
       </div>
       <div class="profile-info">
-        <h1>${v.esc(user.display_name)}${v.check(user)}${v.lockBadge(user)}</h1>
+        <h1>${pickDecor('plate', user.plate) ? `<span class="plate plate-${pickDecor('plate', user.plate)}">${v.esc(user.display_name)}${v.check(user)}</span>` : `${v.esc(user.display_name)}${v.check(user)}`}${v.lockBadge(user)}</h1>
         <p class="handle">@${v.esc(user.username)}${user.is_admin ? ' <span class="badge">管理者</span>' : ''}${user.follows_me ? ' <span class="badge">フォローされています</span>' : ''}${user.i_muted ? ' <span class="badge">ミュート中</span>' : ''}</p>
         ${user.bio ? `<p class="bio">${v.renderBody(user.bio)}</p>` : ''}
         ${birthdayLine(user) ? `<p class="birthday">${v.icon('cake')}${birthdayLine(user)}</p>` : ''}
@@ -342,6 +358,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         </form>
         <p class="hint">「システムに従う」は、端末のライト・ダークの設定に合わせて自動で切り替わります。この設定は、この端末だけに保存されます。</p>
       </section>
+      ${decorSection(me, v)}
       ${me.helsinki ? `<section class="card narrow">
         <h1>スキン</h1>
         <form method="post" action="/settings/skin" class="theme-choice">
@@ -436,6 +453,14 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     await db.run('UPDATE users SET helsinki = ? WHERE id = ?', [next, req.me.id]);
     res.set('Cache-Control', 'no-store').json({ ok: true, fresh: cur === 0, skin: next === 2 ? 'helsinki' : 'kofun' });
   });
+  // プロフィールの飾り (アイコンの輪・エフェクト・フレーム・ネームプレート)
+  app.post('/settings/decor', async (req, res) => {
+    const get = (k) => (valid(k, String(req.body?.[k] || '')) ? String(req.body[k] || '') : '');
+    await db.run('UPDATE users SET deco = ?, fx = ?, frame = ?, plate = ? WHERE id = ?', [get('deco'), get('fx'), get('frame'), get('plate'), req.me.id]);
+    flash(res, 'ok', 'プロフィールの飾りを保存しました。');
+    res.redirect('/settings');
+  });
+
   app.post('/settings/skin', async (req, res) => {
     if (!req.me.helsinki) return res.redirect('/settings');
     await db.run('UPDATE users SET helsinki = ? WHERE id = ?', [req.body?.skin === 'helsinki' ? 2 : 1, req.me.id]);
