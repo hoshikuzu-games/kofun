@@ -1427,3 +1427,17 @@ html.skin-fade, html.skin-fade body, html.skin-fade .card, html.skin-fade header
 .decor-sw.sw-frame[class*="frame-"]::before { inset: -4px; padding: 3px; border-radius: 12px; }
 .decor-sw.sw-frame.frame-double::before { inset: -2px !important; }
 .decor-sw .plate { font-size: 13px; }
+
+/* ===== 3D 表示 (html[data-fx3d="1"]): 輪は three.js の canvas、カードは傾いて光る ===== */
+html[data-fx3d="1"] .av-deco::before, html[data-fx3d="1"] .av-deco::after { display: none; }
+.av3d { position: absolute; left: -22%; top: -22%; width: 144%; height: 144%; z-index: 2; pointer-events: none; }
+html[data-fx3d="1"] .av-deco { box-shadow: 0 0 12px 4px color-mix(in srgb, var(--glow, transparent) 55%, transparent); }
+html[data-fx3d="1"] .plate { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -3px 6px rgba(0, 0, 0, .3), 0 1px 0 rgba(0, 0, 0, .35), 0 2px 0 rgba(0, 0, 0, .28), 0 3px 0 rgba(0, 0, 0, .22), 0 7px 12px var(--pg, rgba(0, 0, 0, .3)); transform: perspective(260px) rotateX(10deg) rotateY(var(--ps, 0deg)); animation: plate-sway 5s ease-in-out infinite alternate; }
+@keyframes plate-sway { from { --ps: -7deg; } to { --ps: 7deg; } }
+@property --ps { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+html[data-fx3d="1"] .profile[class*="frame-"] { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .5s cubic-bezier(.2, .8, .2, 1); will-change: transform; animation: card-sway 7s ease-in-out infinite alternate; }
+html[data-fx3d="1"] .profile[class*="frame-"].tilting { transition: transform .08s linear; animation: none; }
+@keyframes card-sway { from { transform: perspective(900px) rotateX(1.2deg) rotateY(-2.4deg); } to { transform: perspective(900px) rotateX(-1deg) rotateY(2.4deg); } }
+.glare3d { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 4; opacity: 0; transition: opacity .3s; background: radial-gradient(circle at var(--gx, 50%) var(--gy, 30%), rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 55%); mix-blend-mode: soft-light; }
+.tilting > .glare3d { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { html[data-fx3d="1"] .plate, html[data-fx3d="1"] .profile[class*="frame-"] { animation: none; } }

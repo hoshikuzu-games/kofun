@@ -1,5 +1,6 @@
 // プロフィールエフェクト: 奥行き (近い粒は大きく・速く・ぼかす) のある粒子を canvas で描く
 (() => {
+  const SRC_V = /[?&]v=([^&]+)/.exec(document.currentScript?.src || '')?.[1] || '';
   const TAU = Math.PI * 2;
   const rnd = (a, b) => a + Math.random() * (b - a);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -129,7 +130,22 @@
   }
   function kick() { if (!raf && !reduce && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } }
 
-  function scan() { document.querySelectorAll('canvas.fx-canvas[data-fx]').forEach(init); kick(); }
+  // 3D 表示 (html[data-fx3d]) のときは、three.js 版 (/fx3d.js) に任せる。読み込めない・WebGL が使えないときは2Dに戻る
+  let m3 = null; // null=未読込 / モジュール / false=失敗
+  const want3d = () => document.documentElement.dataset.fx3d === '1';
+  async function load3d() {
+    if (m3 !== null) return m3;
+    m3 = undefined; // 読み込み中
+    try {
+      const probe = document.createElement('canvas'); if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) throw new Error('no webgl');
+      m3 = await import(`/fx3d.js?v=${SRC_V}`); m3.start();
+    } catch (e) { m3 = false; document.documentElement.removeAttribute('data-fx3d'); }
+    scan(); return m3;
+  }
+  function scan() {
+    if (want3d() && m3 !== false) { if (m3 == null) load3d(); document.querySelectorAll('canvas.fx-canvas[data-fx]').forEach((c) => { if (m3 && !m3.handles(c)) init(c); }); kick(); return; }
+    document.querySelectorAll('canvas.fx-canvas[data-fx]').forEach(init); kick();
+  }
   document.addEventListener('visibilitychange', kick);
   let timer = 0;
   new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(scan, 60); }).observe(document.documentElement, { childList: true, subtree: true });

@@ -5,7 +5,7 @@ const SITE_NAME = process.env.SITE_NAME || 'kofun';
 // CSS・JS の中身から作る版番号。変わったときだけ新しく取りに行き、それ以外はブラウザの保存分を使う (通信ゼロ)
 const ASSET_VERSION = (() => {
   const h = require('node:crypto').createHash('sha1');
-  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'meet.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'effects.js', 'splash.js']) {
+  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'meet.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'effects.js', 'fx3d.js', 'splash.js']) {
     try { h.update(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', f))); } catch { /* 無ければ無視 */ }
   }
   return h.digest('hex').slice(0, 10);
@@ -179,7 +179,7 @@ function splash(hel) {
 <g class="sp-g" style="transform-origin:50px ${oy}px"><path d="M-400-400H500V500H-400Z${outline}" fill="${c.bg}" fill-rule="evenodd"/><path class="sp-fill" d="${outline}" fill="${c.fill}"/><path d="${outline}" fill="none" stroke="${c.line}" stroke-width="2.4" stroke-linejoin="round"/></g></svg></div>`;
 }
 
-function layout({ title, me, body, flash, counts = {}, path = '', theme = '', skin = '', splash: showSplash = false }) {
+function layout({ title, me, body, flash, counts = {}, path = '', theme = '', skin = '', splash: showSplash = false, fx3d = false }) {
   const hel = skin === 'helsinki';
   const SITE = hel ? 'Helsinki' : SITE_NAME;
   const logo = `<a class="logo" href="/">${hel ? `<svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${HEL_GLYPH}</svg>` : ''}${esc(SITE)}</a>`;
@@ -224,7 +224,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
       ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}</a>`}`
     : `<header><span class="header-spacer"></span>${logo}<span class="header-spacer"></span></header>`;
   const html = `<!DOCTYPE html>
-<html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}${hel ? ' data-skin="helsinki"' : ''}>
+<html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}${hel ? ' data-skin="helsinki"' : ''}${fx3d ? ' data-fx3d="1"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">

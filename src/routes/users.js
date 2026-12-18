@@ -10,8 +10,12 @@ const { DECOR, valid, pick: pickDecor } = require('../decor');
 // プロフィール上部の動く飾り (点を CSS で漂わせる)
 const fxLayer = (fx) => { const k = pickDecor('fx', fx); return k ? `<canvas class="fx-canvas" data-fx="${k}" aria-hidden="true"></canvas>` : ''; };
 // 設定の「飾り」: 見本を見ながら選ぶ
-const decorSection = (me, v) => `<section class="card narrow">
+const decorSection = (me, v, fx3d) => `<section class="card narrow">
         <h1>プロフィールの飾り</h1>
+        <form method="post" action="/settings/fx3d" class="theme-choice">
+          ${[['1', '3D'], ['0', '2D']].map(([k, t]) => `<button name="mode" value="${k}" class="secondary${(fx3d ? '1' : '0') === k ? ' on' : ''}">${t}</button>`).join('')}
+        </form>
+        <p class="hint">飾りの見え方を、3D(奥行き・光の反射あり)か2D(軽い)から選べます。この設定は、この端末だけに保存されます。飾りを付ける人が3Dか2Dかではなく、見る人の設定で変わります。</p>
         <form method="post" action="/settings/decor" class="decor-form">
           ${Object.entries(DECOR).map(([kind, g]) => `<fieldset><legend>${g.title}</legend><p class="hint">${g.note}</p><div class="decor-opts">
             ${g.items.map(([k, t]) => `<label class="decor-opt"><input type="radio" name="${kind}" value="${k}"${(pickDecor(kind, me[kind]) || '') === k ? ' checked' : ''}><span class="decor-sw sw-${kind}${kind === 'frame' && k ? ` frame-${k}` : ''}">${kind === 'deco' ? v.avatar({ ...me, deco: k }) : kind === 'fx' ? (k ? fxLayer(k) : '') : kind === 'plate' ? `<span class="${k ? `plate plate-${k}` : ''}">なまえ</span>` : ''}</span><span class="decor-name">${t}</span></label>`).join('')}
@@ -355,7 +359,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         </form>
         <p class="hint">「システムに従う」は、端末のライト・ダークの設定に合わせて自動で切り替わります。この設定は、この端末だけに保存されます。</p>
       </section>
-      ${decorSection(me, v)}
+      ${decorSection(me, v, req.cookies?.kofun_fx3d !== '0')}
       ${me.helsinki ? `<section class="card narrow">
         <h1>スキン</h1>
         <form method="post" action="/settings/skin" class="theme-choice">
@@ -451,6 +455,11 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     res.set('Cache-Control', 'no-store').json({ ok: true, fresh: cur === 0, skin: next === 2 ? 'helsinki' : 'kofun' });
   });
   // プロフィールの飾り (アイコンの輪・エフェクト・フレーム・ネームプレート)
+  app.post('/settings/fx3d', (req, res) => {
+    res.cookie('kofun_fx3d', req.body?.mode === '0' ? '0' : '1', { sameSite: 'lax', maxAge: 365 * 24 * 3600 * 1000 });
+    res.redirect('/settings');
+  });
+
   app.post('/settings/decor', async (req, res) => {
     const get = (k) => (valid(k, String(req.body?.[k] || '')) ? String(req.body[k] || '') : '');
     await db.run('UPDATE users SET deco = ?, fx = ?, frame = ?, plate = ? WHERE id = ?', [get('deco'), get('fx'), get('frame'), get('plate'), req.me.id]);

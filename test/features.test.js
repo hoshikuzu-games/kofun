@@ -1366,7 +1366,7 @@ test('見た目の設定: ライト・ダークを選ぶと html に反映され
   assert.doesNotMatch((await alice('/')).text, /data-theme/);
   const r = await alice('/settings/theme', { method: 'POST', form: { theme: 'dark' } });
   assert.equal(r.status, 302);
-  assert.match((await alice('/')).text, /<html lang="ja" data-theme="dark">/); // 保存した設定が次から効く
+  assert.match((await alice('/')).text, /<html lang="ja" data-theme="dark"[^>]*>/); // 保存した設定が次から効く
   assert.match((await alice('/settings')).text, /value="dark" class="secondary on"/);
   await alice('/settings/theme', { method: 'POST', form: { theme: 'light' } });
   assert.match((await alice('/')).text, /data-theme="light"/);
@@ -2356,4 +2356,15 @@ test('プロフィールの飾り: 選んで保存すると、プロフィール
   assert.match((await alice('/settings')).text, /name="plate" value="sunset" checked/);
   await alice('/settings/decor', { method: 'POST', form: { deco: '"><script>', fx: 'nope', frame: '', plate: 'x' } });
   assert.deepEqual({ ...(await db.get("SELECT deco, fx, frame, plate FROM users WHERE username = 'alice'")) }, { deco: '', fx: '', frame: '', plate: '' });
+});
+
+test('飾りの表示: 3D と 2D を切り替えられる (この端末の設定)', async (t) => {
+  const { alice } = await world(t);
+  assert.match((await alice('/')).text, /<html[^>]* data-fx3d="1"/); // 初期は3D
+  const off = await alice('/settings/fx3d', { method: 'POST', form: { mode: '0' } });
+  assert.equal(off.status, 302);
+  assert.doesNotMatch((await alice('/')).text, /data-fx3d/); // 2D
+  assert.match((await alice('/settings')).text, /name="mode" value="0" class="secondary on"/);
+  await alice('/settings/fx3d', { method: 'POST', form: { mode: '1' } });
+  assert.match((await alice('/')).text, /data-fx3d="1"/);
 });
