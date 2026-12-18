@@ -82,6 +82,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
               <form method="post" action="/admin/users/${u.id}/verify" class="inline"><button class="link">${u.verified === 1 ? '金チェックを外す' : '金チェックを付ける'}</button></form><br>
               <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="kofun"><button class="link">${u.verified === 2 ? '古墳バッジを外す' : '古墳バッジ(緑)を付ける'}</button></form><br>
               <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="blue"><button class="link">${u.verified === 3 ? '青チェックを外す' : '青チェックを付ける'}</button></form><br>
+              <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="kind" value="ai"><button class="link">${u.verified === 4 ? 'AIバッジを外す' : 'AIバッジを付ける'}</button></form><br>
               <form method="post" action="/admin/users/${u.id}/follower-bonus" class="inline"><input type="number" name="n" min="-1000000000" max="1000000000" value="${u.follower_bonus || 0}" style="width:7em" aria-label="表示だけ足すフォロワー数"><button class="link">表示を足す</button></form><br>
               ${u.id !== req.me.id ? `
               <form method="post" action="/admin/users/${u.id}/reset-password" class="inline" data-confirm="@${v.esc(u.username)} のパスワードを再設定しますか？"><button class="link">パスワード再設定</button></form><br>
@@ -220,9 +221,9 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
   app.post('/admin/users/:id/verify', requireAdmin, async (req, res) => {
     const user = await db.get('SELECT * FROM users WHERE id = ?', [Number.parseInt(req.params.id, 10)]);
     if (!user) return res.status(404).send('Not Found');
-    const want = { kofun: 2, blue: 3 }[req.body?.kind] || 1; const next = user.verified === want ? 0 : want; // 同じものを押したら外す
+    const want = { kofun: 2, blue: 3, ai: 4 }[req.body?.kind] || 1; const next = user.verified === want ? 0 : want; // 同じものを押したら外す
     await db.run('UPDATE users SET verified = ? WHERE id = ?', [next, user.id]);
-    flash(res, 'ok', `@${user.username} の${want === 2 ? '古墳バッジ' : want === 3 ? '青チェック' : '金チェック'}を${next ? '付けました' : '外しました'}。`);
+    flash(res, 'ok', `@${user.username} の${want === 2 ? '古墳バッジ' : want === 3 ? '青チェック' : want === 4 ? 'AIバッジ' : '金チェック'}を${next ? '付けました' : '外しました'}。`);
     res.redirect('/admin');
   });
 

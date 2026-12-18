@@ -200,6 +200,11 @@ test('金のチェックマーク', async (t) => {
   assert.match((await admin('/u/alice')).text, /<h1>alice<svg class="verified blue"/);
   await admin(`/admin/users/${await id('alice')}/verify`, { method: 'POST', form: { kind: 'blue' } });
   assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 0);
+  await admin(`/admin/users/${await id('alice')}/verify`, { method: 'POST', form: { kind: 'ai' } }); // AIバッジ(4)
+  assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 4);
+  assert.match((await admin('/u/alice')).text, /<h1>alice<svg class="verified ai"/);
+  await admin(`/admin/users/${await id('alice')}/verify`, { method: 'POST', form: { kind: 'ai' } });
+  assert.equal((await db.get("SELECT verified FROM users WHERE username = 'alice'")).verified, 0);
 });
 
 test('絵文字リアクション: つける・外す・数える・変な文字は受け付けない・見えない投稿には付けられない', async (t) => {

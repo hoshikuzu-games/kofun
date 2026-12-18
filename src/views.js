@@ -58,12 +58,13 @@ function compactCount(n) {
   return n.toLocaleString('en-US');
 }
 // 金のチェックマーク (verified な人だけ)
-// users.verified: 0=なし 1=金のチェック 2=緑の古墳バッジ 3=青のチェック
+// users.verified: 0=なし 1=金のチェック 2=緑の古墳バッジ 3=青のチェック 4=AIバッジ
 // Helsinki スキン: 大聖堂のシルエット (中央のドームと4つの小さなドーム、白い本体)
 const HEL_GLYPH = '<path d="M12 3.2c-2 0-3.3 1.5-3.3 3.3v1.3h6.6V6.5c0-1.8-1.3-3.3-3.3-3.3zM11.4 1.4h1.2V3h-1.2zM4.6 8.6a1.4 1.4 0 0 1 2.8 0v.6H4.6zM16.6 8.6a1.4 1.4 0 0 1 2.8 0v.6h-2.8zM3.4 10h17.2v1H3.4zM4.6 11.6h14.8V19H4.6zM2.6 19.6h18.8v1.6H2.6z"/>';
 const HEL_BADGE = `<svg class="verified hel" viewBox="0 0 24 24" role="img" aria-label="Helsinki"><title>Helsinki</title><circle cx="12" cy="12" r="11" fill="#003580"/><g fill="#fff" transform="translate(12 12.3) scale(.62) translate(-12 -11.5)">${HEL_GLYPH}</g></svg>`;
 function check(user) {
   if (!user?.verified) return '';
+  if (Number(user.verified) === 4) return `<svg class="verified ai" viewBox="0 0 24 24" role="img" aria-label="AI"><title>AI アカウント</title><rect x="1.5" y="1.5" width="21" height="21" rx="6.5" fill="#7c3aed"/><text x="12" y="16.3" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="800" fill="#fff" letter-spacing="-.3">AI</text></svg>`;
   if (Number(user.verified) === 2) return `<svg class="verified kofun" viewBox="0 0 24 24" role="img" aria-label="古墳"><title>古墳</title><circle cx="12" cy="12" r="11" fill="#2f9e5e"/><path fill="#fff" d="M12 5.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2zM10 12l-3.2 6.6h10.4L14 12z"/></svg>${HEL_BADGE}`;
   const blue = Number(user.verified) === 3;
   return `<svg class="verified${blue ? ' blue' : ''}" viewBox="0 0 24 24" role="img" aria-label="認証済み"><title>認証済み</title>
