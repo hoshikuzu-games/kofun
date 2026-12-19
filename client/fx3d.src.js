@@ -245,6 +245,7 @@ function buildVillage(rows) {
 }
 
 // ---------- 対象の登録・ループ ----------
+const shownTilt = { x: 0, y: 0 };
 const targets = new Set(); let raf = 0; let last = 0; let frame = 0;
 function sizeOf(el, scale = 1) { const r = el.getBoundingClientRect(); return { w: Math.max(1, Math.round(r.width * scale)), h: Math.max(1, Math.round(r.height * scale)) }; }
 
@@ -456,6 +457,11 @@ function loop(now) {
       animate=true;
     }
   }
+  // ネームプレートは板そのものも傾ける (CSS の 3D 回転。中の光沢は plates3d.js が傾きに合わせて動かす)
+  if (Math.abs(tilt.x-shownTilt.x)+Math.abs(tilt.y-shownTilt.y)>.004) {
+    shownTilt.x=tilt.x; shownTilt.y=tilt.y;
+    const st=document.documentElement.style; st.setProperty('--tlx',tilt.x.toFixed(3)); st.setProperty('--tly',tilt.y.toFixed(3));
+  }
   if (animate && !document.hidden && !reduce) raf=requestAnimationFrame(loop);
 }
 function kick() { if (!raf && !reduce && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } }
@@ -503,23 +509,22 @@ function listenTilt() {
     let lr = e.gamma; let fb = e.beta;
     if (a === 90) { lr = e.beta; fb = -e.gamma; } else if (a === -90 || a === 270) { lr = -e.beta; fb = e.gamma; }
     if (base == null) base = fb;
-    base += (fb - base) * .004; // 持ち方が変わったら、ゆっくり基準も合わせる
-    const tx = clamp(lr / 28); const ty = clamp((fb - base) / 24);
+    base += (fb - base) * .0015; // 持ち方が変わったら、ゆっくり基準も合わせる
+    const tx = clamp(lr / 20); const ty = clamp((fb - base) / 18);
     tilt.x += (tx - tilt.x) * .2; tilt.y += (ty - tilt.y) * .2;
     if (Math.abs(tx) + Math.abs(ty) > .02) kick();
   };
   const begin = () => { if (on) return; on = true; window.addEventListener('deviceorientation', onOrient); };
+  begin(); // 許可のいらない端末では、そのまま届く
   const ask = DeviceOrientationEvent.requestPermission;
-  if (typeof ask !== 'function') { begin(); return; }
+  if (typeof ask !== 'function') return;
   let saved = null; try { saved = localStorage.getItem('kofun_tilt'); } catch { /* 読めない */ }
   if (saved === 'denied') return;
-  if (saved === 'granted') begin(); // 前に許可されていれば、そのまま届くこともある
   const onTap = () => {
     document.removeEventListener('touchend', onTap, true); document.removeEventListener('click', onTap, true);
     if (!document.documentElement.dataset.fx3d) return;
     ask.call(DeviceOrientationEvent).then((r) => {
-      try { localStorage.setItem('kofun_tilt', r); } catch { /* 保存できない */ }
-      if (r === 'granted') begin();
+      if (r === 'denied') try { localStorage.setItem('kofun_tilt', r); } catch { /* 保存できない */ }
     }).catch(() => {});
   };
   document.addEventListener('touchend', onTap, true); document.addEventListener('click', onTap, true);
