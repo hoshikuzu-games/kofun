@@ -113,7 +113,23 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
 
   app.get('/u/:username', async (req, res) => {
     const user = await findUser(req);
-    if (!user) return notFound(req, res, 'ユーザー');
+    if (!user) {
+      // 凍結されたアカウント: 誰が開いても「凍結されています」と出す (名前・アイコン・投稿は見せない)
+      const frozen = await db.get('SELECT username FROM users WHERE username = ? AND frozen_at IS NOT NULL', [normalizeUsername(req.params.username)]);
+      if (frozen) {
+        return render(req, res, 'アカウントは凍結されています', `
+          <section class="card profile frozen-profile">
+            <div class="banner frozen-banner"></div>
+            <div class="profile-row"><span class="frozen-avatar" aria-hidden="true"></span></div>
+            <div class="profile-info"><h1>@${v.esc(frozen.username)}</h1></div>
+          </section>
+          <section class="card frozen-notice">
+            <h2>アカウントは凍結されています</h2>
+            <p>${v.esc(v.SITE_NAME)} では、ルールに違反したアカウントを凍結しています。このアカウントのはにわは表示できません。</p>
+          </section>`, 404);
+      }
+      return notFound(req, res, 'ユーザー');
+    }
     const base = `/u/${encodeURIComponent(user.username)}`;
     const mine = user.id === req.me.id; // いいね欄は本人だけ
     const tab = ['replies', 'media', ...(mine ? ['likes'] : [])].includes(req.query.tab) ? req.query.tab : 'posts';

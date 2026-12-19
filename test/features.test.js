@@ -2610,3 +2610,20 @@ test('凍結されたアカウントは、管理者が認めるまでログイ�
   assert.equal(r.location, '/');
   assert.equal((await fresh('/')).status, 200);
 });
+
+test('凍結されたアカウントのプロフィールには、誰が開いても「凍結されています」と出る', async (t) => {
+  const { db, admin, alice, bob, id } = await world(t);
+  await bob('/posts', { method: 'POST', form: { body: 'ひみつの投稿' } });
+  await db.run("UPDATE users SET display_name = 'ボブの表示名' WHERE username = 'bob'");
+  await admin(`/admin/users/${await id('bob')}/freeze`, { method: 'POST', form: { reason: 'x' } });
+  for (const who of [alice, admin]) {
+    const r = await who('/u/bob');
+    assert.equal(r.status, 404);
+    assert.match(r.text, /アカウントは凍結されています/);
+    assert.match(r.text, /@bob/);
+    assert.doesNotMatch(r.text, /ひみつの投稿|ボブの表示名/);
+  }
+  assert.doesNotMatch((await alice('/u/nobody')).text, /凍結/);
+  await admin(`/admin/users/${await id('bob')}/unfreeze`, { method: 'POST' });
+  assert.match((await alice('/u/bob')).text, /ひみつの投稿/);
+});
