@@ -411,7 +411,10 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   app.post('/posts/:id/translate', async (req, res) => {
     const tr = require('../translate');
     const post = await feed.getPost(db, Number.parseInt(req.params.id, 10) || 0, req.me.id);
-    if (!post || !post.body) return res.status(404).json({ error: 'この投稿は翻訳できません。' });
+    if (!post || !post.body) {
+      console.warn('translate: not found', req.params.id, 'me', req.me.id, post ? 'no body' : 'no post');
+      return res.status(404).json({ error: 'この投稿は翻訳できません。' });
+    }
     const to = tr.readerLang(req);
     const guess = tr.guessLang(post.body);
     if (!guess) return res.status(400).json({ error: '翻訳する文章がありません。' });

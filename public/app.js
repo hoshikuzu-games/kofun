@@ -1505,7 +1505,16 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     try {
       const res = await fetch(`/posts/${id}/translate`, { method: 'POST', headers: { 'x-requested-with': 'fetch' } });
       let data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || '翻訳できませんでした。');
+      if (res.status === 400 && /もう/.test(data.error || '')) throw new Error(data.error);
+      if (!res.ok || !(data.html || data.fallback)) { // サーバーで訳せないときも、画面に出ている文章をこの端末で訳す
+        const shown = btn.previousElementSibling?.classList.contains('body') ? btn.previousElementSibling.innerText : '';
+        if (!shown.trim()) throw new Error(data.error || '翻訳できませんでした。');
+        const lang = (navigator.language || 'ja').split('-')[0].toLowerCase();
+        const to = lang === 'zh' ? 'zh-CN' : lang;
+        const names = { ja: '日本語', en: '英語', ko: '韓国語', 'zh-CN': '中国語', zh: '中国語', ru: 'ロシア語', th: 'タイ語', ar: 'アラビア語', fr: 'フランス語', de: 'ドイツ語', es: 'スペイン語', it: 'イタリア語', pt: 'ポルトガル語', vi: 'ベトナム語', id: 'インドネシア語' };
+        const g = guess(shown);
+        data = { fallback: true, text: shown, src: g && g !== to ? g : 'auto', to, toName: names[to] || to, names };
+      }
       if (data.fallback) {
         try { data = await inBrowser(data); } catch (err) { throw new Error(/もう/.test(err.message) ? err.message : '翻訳できませんでした。少したってからお試しください。'); }
       }
