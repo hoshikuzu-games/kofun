@@ -44,6 +44,7 @@ npm start                                                     # http://localhost
 | `SITE_NAME` | `kofun` | 画面に表示するサイト名 |
 | `NODE_ENV` | | `production` にすると Cookie に `Secure` が付きます (HTTPS で公開するときは必ず設定) |
 | `TRUST_PROXY` | | リバースプロキシの後ろで動かすとき `1` などを設定 (ログイン失敗の回数制限を正しい IP で数えるため) |
+| `TRANSLATE_EMAIL` | | 任意。投稿の翻訳 (無料の MyMemory) で使うメールアドレス。入れると1日に訳せる量が 5,000 字から 50,000 字に増える |
 
 ## 無料で公開する (Render + Turso)
 

@@ -407,6 +407,26 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
         <div class="row"><a href="/posts/${post.id}">キャンセル</a><button>保存</button></div>
       </form></section>`);
   });
+  // 翻訳: 読む人の言語に訳して返す (見られる投稿だけ。一度訳したものは保存してある)
+  app.post('/posts/:id/translate', async (req, res) => {
+    const tr = require('../translate');
+    const post = await feed.getPost(db, Number.parseInt(req.params.id, 10) || 0, req.me.id);
+    if (!post || !post.body) return res.status(404).json({ error: 'この投稿は翻訳できません。' });
+    const to = tr.readerLang(req);
+    const guess = tr.guessLang(post.body);
+    if (!guess) return res.status(400).json({ error: '翻訳する文章がありません。' });
+    if (guess === to) return res.status(400).json({ error: `この投稿は、もう${tr.nameOf(to)}です。` });
+    try {
+      const r = await tr.translatePost(db, post, to);
+      if (r.from === to) return res.status(400).json({ error: `この投稿は、もう${tr.nameOf(to)}です。` });
+      res.json({ html: v.renderBody(r.text), from: r.from ? tr.nameOf(r.from) : '', to: tr.nameOf(to) });
+    } catch (e) {
+      if (e instanceof tr.QuotaError) return res.status(503).json({ error: '今日の無料の翻訳の上限に達しました。明日もう一度お試しください。' });
+      console.error('translate', e.message);
+      res.status(502).json({ error: '翻訳できませんでした。少したってからお試しください。' });
+    }
+  });
+
   app.post('/posts/:id/edit', async (req, res) => {
     const post = await editable(req);
     if (!post) return notFound(req, res, 'はにわ');

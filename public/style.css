@@ -2079,3 +2079,9 @@ html[data-fx3d="1"] .relic-sky:has(.lit) i,html:not([data-fx3d]) canvas[data-sky
 .frozen-avatar { display: block; width: 72px; height: 72px; margin-top: -36px; border-radius: 50%; border: 3px solid var(--card); background: color-mix(in srgb, var(--text) 18%, var(--card)); position: relative; z-index: 2; }
 .frozen-notice h2 { margin: 0 0 6px; font-size: 20px; }
 .frozen-notice p { margin: 0; color: var(--muted); }
+
+/* 翻訳 */
+.tr-btn { display: inline-block; margin: 2px 0 4px; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.tr-btn:disabled { opacity: .6; }
+.tr-out { margin: 2px 0 6px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.tr-out .tr-note { margin: 0 0 2px; font-size: 12px; color: var(--muted); }

@@ -77,6 +77,16 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS bookmark_folders_user ON bookmark_folders(user_id);
 
   -- 画像はデータベースに直接保存する (Render 無料プランはファイルが消えるため)
+  -- 投稿の翻訳の保存 (同じ投稿を何度も外の翻訳サービスへ送らない)。本文が変わったら src_hash で分かる
+  CREATE TABLE IF NOT EXISTS translations (
+    post_id INTEGER NOT NULL,
+    lang TEXT NOT NULL,
+    src_hash TEXT NOT NULL,
+    src_lang TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+    PRIMARY KEY (post_id, lang)
+  );
   CREATE TABLE IF NOT EXISTS media (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id),

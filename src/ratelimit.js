@@ -25,6 +25,7 @@ const RULES = [
   ['POST', /^\/(shogi|games|games\/mahjong|games\/yacht|games\/mawashi|games\/puyo\/rooms|draw|spaces|channels)$/, 8, 600, '部屋づくり'],
   ['POST', /^\/report$/, 10, 3600, '通報'],
   ['POST', /^\/accounts\/link$/, 8, 600, 'アカウントの追加'],
+  ['POST', /^\/posts\/\d+\/translate$/, 20, 60, '翻訳'],
   ['POST', /^\/settings\/(username|profile|password)$/, 10, 600, '設定の変更'],
 ];
 // 高い頻度で届くのが普通なので、全体の上限には数えないもの

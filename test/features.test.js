@@ -2627,3 +2627,56 @@ test('凍結されたアカウントのプロフィールには、誰が開い�
   await admin(`/admin/users/${await id('bob')}/unfreeze`, { method: 'POST' });
   assert.match((await alice('/u/bob')).text, /ひみつの投稿/);
 });
+
+test('翻訳: 違う言語の投稿を訳して保存し、見られない投稿は訳せない', async (t) => {
+  const tr = require('../src/translate');
+  const calls = [];
+  tr.setProvider(async (text, from, to) => { calls.push({ text, from, to }); return { text: `[${to}]${text}`, from: from === 'auto' ? 'en' : from }; });
+  t.after(() => tr.setProvider(async () => { throw new Error('no network in tests'); }));
+  const { db, alice, bob, id } = await world(t);
+  assert.equal(tr.guessLang('こんにちは'), 'ja');
+  assert.equal(tr.guessLang('안녕하세요'), 'ko');
+  assert.equal(tr.guessLang('Hello there'), 'auto');
+  assert.equal(tr.guessLang('😀!!'), null);
+  assert.ok(tr.chunks('あ'.repeat(400)).every((c) => Buffer.byteLength(c) <= 450));
+  assert.equal(tr.chunks('あ'.repeat(400)).join(''), 'あ'.repeat(400));
+
+  await bob('/posts', { method: 'POST', form: { body: 'Hello friends' } });
+  await bob('/posts', { method: 'POST', form: { body: '日本語の投稿です' } });
+  const en = (await db.get("SELECT id FROM posts WHERE body = 'Hello friends'")).id;
+  const ja = (await db.get("SELECT id FROM posts WHERE body = '日本語の投稿です'")).id;
+  const post = (who, pid, lang = 'ja') => who(`/posts/${pid}/translate`, { method: 'POST', headers: { 'accept-language': lang, 'x-requested-with': 'fetch' } });
+
+  let r = await post(alice, en);
+  assert.equal(r.status, 200);
+  let d = JSON.parse(r.text);
+  assert.match(d.html, /\[ja\]Hello friends/);
+  assert.equal(d.from, '英語');
+  await post(alice, en); // 2回目は保存したものを使う
+  assert.equal(calls.length, 1);
+  assert.equal((await post(alice, ja)).status, 400, '同じ言語は訳さない');
+  r = await post(alice, ja, 'en-US');
+  assert.match(JSON.parse(r.text).html, /\[en\]日本語の投稿です/);
+
+  // 編集したら訳し直す
+  await bob(`/posts/${en}/edit`, { method: 'POST', form: { body: 'Hello again' } });
+  r = await post(alice, en);
+  assert.match(JSON.parse(r.text).html, /Hello again/);
+
+  // 鍵アカウントでフォローしていない人は訳せない。消した投稿の訳も消える
+  await bob('/settings/privacy', { method: 'POST', form: { is_private: '1' } }).catch(() => {});
+  await db.run("UPDATE users SET is_private = 1 WHERE username = 'bob'");
+  await db.run('DELETE FROM follows');
+  assert.equal((await post(alice, en)).status, 404);
+  await bob(`/posts/${en}/delete`, { method: 'POST' });
+  if (!(await db.get('SELECT 1 FROM posts WHERE id = ?', [en]))) assert.equal((await db.get('SELECT COUNT(*) n FROM translations WHERE post_id = ?', [en])).n, 0);
+
+  // 上限に達したとき
+  tr.setProvider(async () => { throw new tr.QuotaError('quota'); });
+  await bob('/posts', { method: 'POST', form: { body: 'Another one' } });
+  await db.run("UPDATE users SET is_private = 0 WHERE username = 'bob'");
+  const p3 = (await db.get("SELECT id FROM posts WHERE body = 'Another one'")).id;
+  r = await post(alice, p3);
+  assert.equal(r.status, 503);
+  assert.match(JSON.parse(r.text).error, /上限/);
+});

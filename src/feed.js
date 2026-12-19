@@ -111,6 +111,7 @@ async function deletePostTree(db, postId) {
     [`${tree} DELETE FROM poll_options WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM polls WHERE post_id IN ${inTree}`, a],
     [`${tree} DELETE FROM post_tags WHERE post_id IN ${inTree}`, a],
+    [`${tree} DELETE FROM translations WHERE post_id IN ${inTree}`, a],
     [`${tree} UPDATE posts SET quote_of = NULL, quote_gone = 1 WHERE quote_of IN ${inTree} AND id NOT IN ${inTree}`, a],
     [`${tree} DELETE FROM posts WHERE id IN ${inTree}`, a],
     [`DELETE FROM media WHERE id NOT IN (SELECT media_id FROM post_media)

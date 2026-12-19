@@ -1433,3 +1433,62 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   document.addEventListener('toggle', e => { if (e.target.id === 'decor' && e.target.open) setup(); }, true);
   setup();
 })();
+
+// 翻訳: 読む人と違う言語の投稿に「翻訳する」を出す。押すとサーバー経由で訳して、本文の下に出す
+(() => {
+  const base = (navigator.language || 'ja').split('-')[0].toLowerCase();
+  const reader = base === 'zh' ? 'zh-CN' : base;
+  const guess = (t) => {
+    const s = t.replace(/https?:\/\/\S+|[@#][\p{L}\p{N}_]+/gu, '');
+    if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(s)) return 'ja';
+    if (/\p{Script=Hangul}/u.test(s)) return 'ko';
+    if (/\p{Script=Han}/u.test(s)) return 'zh-CN';
+    if (/\p{Script=Cyrillic}/u.test(s)) return 'ru';
+    if (/\p{Script=Thai}/u.test(s)) return 'th';
+    if (/\p{Script=Arabic}/u.test(s)) return 'ar';
+    if (/\p{Script=Latin}{3,}/u.test(s)) return 'auto'; // 英語などは、短い単語だけなら出さない
+    return null;
+  };
+  const scan = () => {
+    for (const body of document.querySelectorAll('article.post > .body, article.post .post-main > .body')) {
+      if (body.dataset.tr) continue;
+      body.dataset.tr = '1';
+      const g = guess(body.textContent || '');
+      if (!g || g === reader || (g === 'auto' && reader === 'en')) continue;
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'tr-btn'; btn.textContent = '翻訳する';
+      body.after(btn);
+    }
+  };
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest?.('.tr-btn');
+    if (!btn) return;
+    e.preventDefault(); e.stopPropagation();
+    const box = btn.nextElementSibling?.classList.contains('tr-out') ? btn.nextElementSibling : null;
+    if (box) { box.hidden = !box.hidden; btn.textContent = box.hidden ? '翻訳する' : '原文だけにする'; return; }
+    const id = btn.closest('article.post')?.id?.replace(/^p/, '');
+    if (!id || btn.disabled) return;
+    btn.disabled = true; btn.textContent = '翻訳中…';
+    try {
+      const res = await fetch(`/posts/${id}/translate`, { method: 'POST', headers: { 'x-requested-with': 'fetch' } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || '翻訳できませんでした。');
+      const out = document.createElement('div');
+      out.className = 'tr-out';
+      const note = document.createElement('p');
+      note.className = 'tr-note';
+      note.textContent = `${data.from ? `${data.from}から` : ''}${data.to}に翻訳 (MyMemory)`;
+      const text = document.createElement('div');
+      text.className = 'body'; text.innerHTML = data.html; // サーバーで安全に整形した本文
+      out.append(note, text);
+      btn.after(out);
+      btn.textContent = '原文だけにする';
+    } catch (err) {
+      btn.textContent = '翻訳する';
+      alert(err.message);
+    } finally { btn.disabled = false; }
+  }, true);
+  let t = 0;
+  new MutationObserver(() => { clearTimeout(t); t = setTimeout(scan, 80); }).observe(document.documentElement, { childList: true, subtree: true });
+  scan();
+})();

@@ -24,7 +24,7 @@
 npm install
 npm run create-admin -- <ユーザー名> <パスワード>   # 手元の管理者
 npm start                                           # http://localhost:3000
-npm test                                            # SQLite。今は 112 件
+npm test                                            # SQLite。今は 113 件
 ```
 - Turso 相当のテスト: 手元で `sqld` を `--http-listen-addr 127.0.0.1:8089` で起動し、`npm run test:turso`。終わったら**自分で起動した sqld だけ**止める。
 - 画面確認は Playwright (iPhone 13 エミュレーション)。WebGL は `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`。
@@ -47,6 +47,7 @@ npm test                                            # SQLite。今は 112 件
 - プロフィールの飾り (アイコンの輪・エフェクト・フレーム・ネームプレート)。3D/2D は設定で切り替え。「いいね」の呼び方 (古墳/いいね) も設定。スキン (Helsinki)。
 - 管理: 招待コード、利用停止、凍結 (本人の申し立てを管理者が認めるまで戻らない。`src/routes/freeze.js`)、バッジ (2つまで)、ロール (肩書き)、IPの禁止、端末・ログインの確認、投票した人の確認 (投票の「○票」を長押し、管理者だけ)。
 - キリ番の電光掲示板 (ホーム上部、100・500・1000…はにわ目)。
+- 投稿の翻訳 (`src/translate.js`。無料の MyMemory。訳は `translations` 表に保存。読む人と違う言語の投稿に「翻訳する」)。
 
 ## 運用中の仕組み
 - アカウント: 「アップデート」(お知らせ用) と「バグ報告」(固定投稿 /posts/607 への返信でバグを受ける)。ログイン情報は開発者のセッション内にしかなく、このリポジトリには無い。
