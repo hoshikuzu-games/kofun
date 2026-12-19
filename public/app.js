@@ -589,6 +589,7 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     const num = button.querySelector('.num');
     if (kind === 'repost') { // 表示する数 = リポスト + 引用
       const label = button.parentElement.querySelector('.lbl');
+      if (label?.nextElementSibling) label.nextElementSibling.textContent = on ? '自分の再投稿を解除' : 'タイムラインに再投稿';
       if (label) label.textContent = skinText(on ? '並べるのを取り消す' : 'はにわを並べる');
       if (num && count !== undefined) { const n = count + (Number(button.dataset.quotes) || 0); num.textContent = n > 0 ? n : ''; }
       return;
@@ -611,7 +612,7 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     const oldCount = num ? Math.max(0, (Number(num.textContent) || 0) - (kind === 'repost' ? Number(button.dataset.quotes) || 0 : 0)) : undefined;
     const on = !wasOn;
     setState(kind, button, on, oldCount === undefined ? undefined : Math.max(0, oldCount + (on ? 1 : -1)));
-    if (on && kind === 'like') { button.classList.remove('pop'); void button.offsetWidth; button.classList.add('pop'); }
+    if (on && ['like','repost','bookmark'].includes(kind)) { button.classList.remove('pop'); void button.offsetWidth; button.classList.add('pop'); }
 
     const seq = (pending.get(button) || 0) + 1;
     pending.set(button, seq);
@@ -650,10 +651,13 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   };
   const likeId = (btn) => /\/posts\/(\d+)\/like/.exec(btn.closest('form')?.getAttribute('action') || '')?.[1];
   let holdTimer = null;
+  let holdPoint = null;
+  const cancelLikeHold = () => { clearTimeout(holdTimer); holdPoint = null; };
   document.addEventListener('pointerdown', (e) => {
     const btn = e.target.closest?.('.act-like'); if (!btn || e.button > 0) return;
     const id = likeId(btn); if (!id) return;
-    clearTimeout(holdTimer);
+    cancelLikeHold();
+    holdPoint = {x:e.clientX, y:e.clientY, id:e.pointerId};
     holdTimer = setTimeout(() => { likeHeld = true; navigator.vibrate?.(15); openLikers(id); }, 450);
   });
   // 投票の「○票」を長押し: 管理者だけ、だれが投票したか見られる
@@ -664,7 +668,12 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) document.addEventListener(ev, () => clearTimeout(voteTimer), true);
   document.addEventListener('contextmenu', (e) => { const el = e.target.closest?.('[data-voters]'); if (!el) return; e.preventDefault(); if (!voteHeld) openLikers(el.dataset.voters, { title: '投票した人 (管理者だけ)', url: `/posts/${el.dataset.voters}/voters` }); voteHeld = false; });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) document.addEventListener(ev, () => clearTimeout(holdTimer), true);
+  // アイコンと数字の境目で pointerleave が起きても長押しは継続する。
+  document.addEventListener('pointermove', e => {
+    if (holdPoint && e.pointerId === holdPoint.id && Math.hypot(e.clientX-holdPoint.x,e.clientY-holdPoint.y) > 10) cancelLikeHold();
+  }, {passive:true});
+  for (const ev of ['pointerup', 'pointercancel', 'scroll']) document.addEventListener(ev, cancelLikeHold, true);
+  window.addEventListener('blur', cancelLikeHold);
   document.addEventListener('contextmenu', (e) => { // 長押しのメニューや右クリックメニューを出さずに、一覧を開く
     const btn = e.target.closest?.('.act-like'); if (!btn) return;
     e.preventDefault(); const id = likeId(btn); if (id && !likeHeld) openLikers(id);
@@ -846,7 +855,10 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     for (const d of document.querySelectorAll('details.repost-wrap[open]')) if (!d.contains(e.target)) d.open = false;
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') for (const d of document.querySelectorAll('details.repost-wrap[open]')) d.open = false;
+    if (e.key === 'Escape') for (const d of document.querySelectorAll('details.repost-wrap[open]')) {
+      d.open = false;
+      d.querySelector('summary')?.focus({ preventScroll:true });
+    }
   });
 
   // ---- アイコン変更 ----

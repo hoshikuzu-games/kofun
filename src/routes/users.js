@@ -83,7 +83,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
     <section class="card profile${pickDecor('frame', user.frame) ? ` frame-${pickDecor('frame', user.frame)}` : ''}">
       <div class="banner">${fxLayer(user.fx)}${user.header_media_id ? `<a href="/m/${user.header_media_id}" data-zoom aria-label="ヘッダー画像を拡大"><img src="/media/${user.header_media_id}" alt=""></a>` : ''}</div>
       <div class="profile-row">
-        <a href="${user.avatar_media_id ? `/m/${user.avatar_media_id}` : '/default-avatar.png'}" data-zoom="round" class="avatar-zoom" aria-label="アイコンを拡大">${v.avatar(user, 'big')}</a>
+        <a href="${user.avatar_media_id ? `/m/${user.avatar_media_id}` : v.haniwaAvatar(user.username)}" data-zoom="round" class="avatar-zoom" aria-label="アイコンを拡大">${v.avatar(user, 'big')}</a>
         <div class="profile-actions">${actions(user, me)}</div>
       </div>
       <div class="profile-info">

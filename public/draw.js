@@ -88,7 +88,7 @@
   const members = () => {
     const el = $('[data-people]');
     el.innerHTML = people.map((m) => `<span class="chip${m.id === hostId ? ' host' : ''}" data-uid="${m.id}">
-      <img class="avatar tiny" src="${m.avatar ? `/m/${m.avatar}` : '/default-avatar.png'}" alt="">${esc(m.name)}${m.id === hostId ? ' <small>ホスト</small>' : ''}
+      <img class="avatar tiny" src="${m.avatar ? `/m/${m.avatar}` : haniwaAvatar(m.username || m.name)}" alt="">${esc(m.name)}${m.id === hostId ? ' <small>ホスト</small>' : ''}
       ${ME === hostId && m.id !== ME ? `<button type="button" class="link danger" data-kick="${m.id}" title="退出させる">×</button>` : ''}</span>`).join('');
     const host = ME === hostId;
     $('[data-clear]').hidden = !host;
