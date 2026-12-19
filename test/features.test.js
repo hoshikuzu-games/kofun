@@ -2517,3 +2517,18 @@ test('設定・管理の項目を分け、通知・通報への直接リンク�
   assert.match(dashboard, /id="invites">[^]*?action="\/admin\/invites"/);
   assert.doesNotMatch((await alice('/admin')).text, /data-member-filter/);
 });
+
+test('着せ替えセットは初期レベルで組み合わせて保存できる', async (t) => {
+  const { alice, bob } = await world(t);
+  const editor = (await alice('/settings')).text;
+  for (const key of ['jade', 'luna', 'maplefall']) {
+    assert.ok(editor.includes(`data-outfit="${key}"`));
+  }
+  const form = { deco: 'jade', fx: 'maplefall', frame: 'luna', plate: 'jade' };
+  assert.equal((await alice('/settings/decor', { method: 'POST', form })).status, 302);
+  const profile = (await bob('/u/alice')).text;
+  assert.match(profile, /class="av-deco deco-jade av-big"/);
+  assert.match(profile, /class="relic-sky sky-maplefall"/);
+  assert.match(profile, /class="card profile frame-luna"/);
+  assert.match(profile, /class="plate plate-jade"/);
+});

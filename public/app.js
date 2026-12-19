@@ -1320,3 +1320,52 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   });
   tick(); setInterval(tick, 30000);
 })();
+
+// 着せ替えの状態は保存フォームのラジオボタンだけに持たせる。
+(() => {
+  function preview(form) {
+    const chosen = [...form.querySelectorAll('input:checked')];
+    const parts = Object.fromEntries(chosen.map(input => [input.name, input.value]));
+    const card = form.querySelector('.fitting');
+    card.className = 'fitting' + (parts.frame ? ' frame-' + parts.frame : '');
+    card.querySelector('b').className = parts.plate ? 'plate plate-' + parts.plate : '';
+    for (const [kind, target] of [['deco','avatar'], ['fx','fx']]) {
+      const slot = card.querySelector('[data-preview-' + target + ']');
+      if (slot.dataset.current === parts[kind]) continue;
+      slot.dataset.current = parts[kind];
+      const sample = chosen.find(input => input.name === kind).nextElementSibling.firstElementChild;
+      const copy = sample?.cloneNode(true);
+      copy?.querySelector('.av3d')?.remove();
+      slot.replaceChildren(...(copy ? [copy] : []));
+    }
+    for (const button of form.querySelectorAll('[data-outfit]')) {
+      button.setAttribute('aria-pressed', chosen.every(input => input.value === button.dataset.outfit));
+    }
+  }
+  function selectPart(form, index) {
+    form.querySelectorAll('fieldset').forEach((panel,i) => { panel.hidden = i !== index; });
+    form.querySelectorAll('[data-part]').forEach((btn,i) => btn.setAttribute('aria-pressed', i === index));
+  }
+  function setup() {
+    const form = document.querySelector('#decor .decor-form');
+    if (!form || form.dataset.ready) return;
+    selectPart(form, 0);
+    preview(form);
+    form.dataset.ready = '1';
+    form.addEventListener('change', () => preview(form));
+    form.addEventListener('reset', () => requestAnimationFrame(() => preview(form)));
+    form.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.dataset.part) selectPart(form, Number(button.dataset.part));
+      if (button.dataset.outfit) {
+        for (const input of form.querySelectorAll('input:not(:disabled)')) {
+          if (input.value === button.dataset.outfit) input.checked = true;
+        }
+        preview(form);
+      }
+    });
+  }
+  document.addEventListener('toggle', e => { if (e.target.id === 'decor' && e.target.open) setup(); }, true);
+  setup();
+})();

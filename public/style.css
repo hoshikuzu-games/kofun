@@ -1895,3 +1895,94 @@ body .fab .icon { stroke-width:1.8; }
 .likers-head { padding:6px 14px 9px 19px; }
 .likers-close { width:38px; height:38px; background:var(--bg); border-radius:50%; }
 @media (prefers-reduced-motion:reduce) { .likers-panel { animation:none; } }
+
+/* 勾玉・月・紅葉。小さな投稿アイコンでも顔を隠さない外周の彫り飾り */
+.deco-jade { --relic:url(/relics.svg?v=1#jade); }
+.deco-luna { --relic:url(/relics.svg?v=1#luna); }
+.deco-maplefall { --relic:url(/relics.svg?v=1#maplefall); }
+html .av-deco:is(.deco-jade,.deco-luna,.deco-maplefall)::after {
+  display:block; inset:-15%; z-index:3; border-radius:0; opacity:1; background:var(--relic) center / contain no-repeat;
+  pointer-events:none; animation:none; filter:drop-shadow(0 1px 1px #17132445);
+}
+.av-deco:is(.deco-jade,.deco-luna,.deco-maplefall)::before { display:none; }
+.profile .av-deco.av-big:is(.deco-jade,.deco-luna,.deco-maplefall) { margin-top:0; }
+.frame-jade,.plate-jade { --inlay:repeating-linear-gradient(55deg,#ffda8b 0 2px,transparent 2px 15px); --stone:#053b38; --gem:#14957c; --edge:#8af8cb; }
+.frame-luna,.plate-luna { --inlay:radial-gradient(circle,#fffbe3 1.5px,transparent 2px) 0 0/19px 5px; --stone:#191739; --gem:#6052ad; --edge:#c9c1ff; }
+.frame-maplefall,.plate-maplefall { --inlay:repeating-linear-gradient(125deg,#ffc85e88 0 6px,#fff4a6 6px 7px,transparent 7px 36px); --stone:#551324; --gem:#b4381b; --edge:#ffac60; }
+:is(.frame-jade,.frame-luna,.frame-maplefall) {
+  --fr:var(--spec),var(--inlay),
+       conic-gradient(from 50deg,var(--gem),var(--edge),var(--stone),#ffe7a3,var(--gem),var(--stone),var(--gem));
+  box-shadow:0 4px 20px color-mix(in srgb,var(--gem) 24%,transparent);
+}
+:is(.plate-jade,.plate-luna,.plate-maplefall) {
+  --pl:radial-gradient(circle at 8px 50%,#ffedaf 0 2px,transparent 2.5px),linear-gradient(115deg,var(--gem),var(--stone) 65%,var(--gem));
+  --pg:color-mix(in srgb,var(--gem) 28%,transparent);
+  padding:1px 12px 1px 16px; border:1px solid #dfb973; border-radius:6px 14px;
+}
+.relic-sky { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:1; }
+.sky-jade { --sky:radial-gradient(ellipse at 65% 125%,#89ffd4,transparent 48%),repeating-linear-gradient(120deg,#afffd310,transparent 7% 11%),linear-gradient(120deg,#051e28,#087d6d); }
+.sky-luna { --sky:radial-gradient(circle at 76% 36%,#fff5c9 0 7%,#ffdfa838 7.5%,transparent 22%),linear-gradient(160deg,#080d2a,#43367f 65%,#c3819d); }
+.sky-maplefall { --sky:radial-gradient(circle at 72% 45%,#ffedaf 0 10%,transparent 10.5%),linear-gradient(160deg,#541426,#b44022,#ffb451); }
+:is(.banner,.fitting-cover):not(:has(img)) .relic-sky,.sw-fx .relic-sky { background:var(--sky); }
+.relic-sky i { position:absolute; left:var(--x); top:var(--y); width:7px; height:7px; border-radius:50%; background:#eeffbc; box-shadow:0 0 9px 3px #7fffd4; animation:drift-gem 5s ease-in-out var(--t) infinite alternate; }
+.relic-sky i:nth-child(1) { --x:8%; --y:28%; --t:-1s; }
+.relic-sky i:nth-child(2) { --x:22%; --y:63%; --t:-3s; }
+.relic-sky i:nth-child(3) { --x:35%; --y:17%; --t:-6s; }
+.relic-sky i:nth-child(4) { --x:41%; --y:74%; --t:-4s; }
+.relic-sky i:nth-child(5) { --x:53%; --y:45%; --t:-2s; }
+.relic-sky i:nth-child(6) { --x:60%; --y:9%; --t:-8s; }
+.relic-sky i:nth-child(7) { --x:82%; --y:72%; --t:-5s; }
+.relic-sky i:nth-child(8) { --x:92%; --y:21%; --t:-7s; }
+.relic-sky i:nth-child(even) { scale:.57; }
+.sky-luna i { width:14px; height:18px; background:#fff9ce; clip-path:polygon(50% 0,60% 39%,100% 50%,60% 61%,50% 100%,40% 61%,0 50%,40% 39%); animation-name:glint-gem; }
+.sky-maplefall i { width:19px; height:20px; background:linear-gradient(120deg,#ffe186,#e24b16); clip-path:polygon(48% 100%,49% 69%,15% 80%,25% 65%,0 49%,22% 46%,13% 19%,39% 34%,50% 0,61% 34%,87% 19%,78% 46%,100% 49%,75% 65%,85% 80%,52% 69%); animation-name:drift-leaf; }
+@keyframes drift-gem { from { transform:translate(-6px,9px); opacity:.35; } to { transform:translate(12px,-14px); } }
+@keyframes glint-gem { from { opacity:.28; transform:scale(.5); } to { transform:scale(1.1); } }
+@keyframes drift-leaf { from { transform:translate(-13px,-15px) rotate(-60deg); } to { transform:translate(14px,15px) rotate(80deg); } }
+
+/* 保存前の試着 */
+.decor-form:not([data-ready]) :is(.fitting,.decor-tabs,.outfits) { display:none; }
+.fitting { position:relative; margin:8px 4px 18px; background:var(--card); border-radius:16px; border:1px solid var(--line); --spec:conic-gradient(from var(--a),transparent 78%,#fff9,transparent 95%); }
+.fitting[class*="frame-"]::before { content:''; position:absolute; inset:-4px; border-radius:19px; background:var(--fr); padding:4px; pointer-events:none; mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0); animation:spin-a 7s linear infinite; }
+.fitting-cover { height:88px; background:center / cover url(/hills.svg?v=3); overflow:hidden; border-radius:15px 15px 0 0; position:relative; }
+.fitting-cover img { width:100%;height:100%;object-fit:cover; }
+.fitting-id { display:flex; align-items:center; gap:16px; padding:9px 16px 12px; }
+.fitting-id > div { min-width:0; overflow-wrap:anywhere; }
+.fitting-id b { max-width:100%; font-size:17px; }
+.fitting-id small { display:block; color:var(--muted); }
+.fitting-id .avatar { width:62px; height:62px; }
+[data-preview-avatar] { position:relative; margin-top:-35px; z-index:2; flex:none; }
+.outfits,.decor-tools,.decor-tabs { display:flex; gap:6px; margin-bottom:14px; }
+.decor-form button { flex:1; min-width:0; padding:8px 2px; font-size:13px; border-radius:13px; min-height:42px; }
+.outfits button { display:grid; justify-items:center; gap:8px; font-size:12px; padding-top:12px; }
+.outfits .avatar { width:34px; height:34px; }
+.decor-tabs { background:var(--wash); padding:3px; border-radius:14px; gap:2px; }
+.decor-tabs button { background:transparent; color:var(--text); }
+.decor-form button[aria-pressed=true] { background:var(--accent); color:var(--accent-ink); }
+.decor-form .decor-opts { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.decor-form fieldset { min-width:0; }
+.decor-name { font-size:12px; text-align:center; }
+.decor-opt.locked { opacity:.74; }
+.decor-sw .plate { font-size:11px; padding-inline:8px; }
+.decor-sw .plate:is(.plate-jade,.plate-luna,.plate-maplefall) { padding-left:14px; }
+@media(prefers-reduced-motion:reduce) {
+  .relic-sky i,.fitting::before,.av-deco::before,.av-deco::after,.plate::after,.profile[class*="frame-"]::before,.decor-sw.sw-frame::before { animation:none!important; }
+}
+/* 遠景はヘッダー未設定のときだけ重ねる */
+:is(.banner,.fitting-cover):not(:has(img)) .relic-sky::before {
+  content:""; position:absolute; inset:0; background:linear-gradient(0deg,#0d132bbe,#18203740);
+  clip-path:polygon(0 64%,9% 56%,19% 65%,28% 60%,42% 81%,56% 68%,63% 73%,74% 68%,85% 53%,94% 61%,100% 55%,100% 100%,0 100%);
+}
+:is(.banner,.fitting-cover):not(:has(img)) .relic-sky::after {
+  content:""; position:absolute; inset:0; background:linear-gradient(0deg,#08121dcc,#181d32a6);
+  clip-path:polygon(0 79%,12% 72%,27% 89%,46% 86%,51% 74%,55% 74%,58% 62%,60% 59%,68% 59%,70% 62%,73% 74%,77% 74%,82% 87%,91% 72%,100% 66%,100% 100%,0 100%);
+}
+.profile-actions a[href="/settings#decor"] { gap:4px; }
+.profile-actions a[href="/settings#decor"] .icon { width:17px;height:17px; }
+@media(max-width:380px) {
+  .profile-actions a[href="/settings#decor"] { font-size:0; gap:0; padding:8px; }
+}
+@media(min-height:680px) {
+  .fitting { position:sticky; top:calc(70px + env(safe-area-inset-top)); z-index:5; }
+  .decor-opt,.decor-form button { scroll-margin-top:calc(258px + env(safe-area-inset-top)); }
+}

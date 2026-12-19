@@ -6,22 +6,32 @@ const { messageFor } = require('../push');
 
 const { blockedWith } = require('../visibility');
 
-const { DECOR, valid, pick: pickDecor } = require('../decor');
+const { DECOR, sets, valid, pick: pickDecor } = require('../decor');
 const K = require('../kofun');
 // プロフィール上部の動く飾り (点を CSS で漂わせる)
-const fxLayer = (fx) => { const k = pickDecor('fx', fx); return k ? `<canvas class="fx-canvas" data-fx="${k}" aria-hidden="true"></canvas>` : ''; };
+const fxLayer = (fx) => {
+  const k = pickDecor('fx', fx);
+  if (sets.some(([name]) => name === k)) return `<span class="relic-sky sky-${k}" aria-hidden="true">${'<i></i>'.repeat(8)}</span>`;
+  return k ? `<canvas class="fx-canvas" data-fx="${k}" aria-hidden="true"></canvas>` : '';
+};
 // 設定の「飾り」: 見本を見ながら選ぶ
 const decorSection = (me, v, fx3d) => { const lv = me.is_admin ? 99 : K.level(me.kp || 0); return `<div>
+        <form method="post" action="/settings/decor" class="decor-form">
+          <div class="fitting" aria-label="プレビュー">
+            <div class="fitting-cover">${me.header_media_id ? `<img src="/media/${Number(me.header_media_id)}" alt="" loading="lazy">` : ''}<span data-preview-fx></span></div>
+            <div class="fitting-id"><span data-preview-avatar></span><div><b>${v.esc(me.display_name)}${v.check(me)}</b><small>@${v.esc(me.username)}</small></div></div>
+          </div>
+          <div class="outfits">${sets.map(([k, name]) => `<button type="button" class="secondary" data-outfit="${k}">${v.avatar({...me,deco:k})}${name}</button>`).join('')}</div>
+          <div class="decor-tools"><button type="reset" class="secondary">元に戻す</button><button>保存する</button></div>
+          <div class="decor-tabs">${['アイコン','背景','外枠','名前'].map((title,i) => `<button type="button" data-part="${i}" aria-pressed="${i===0}">${title}</button>`).join('')}</div>
+          ${Object.entries(DECOR).map(([kind, g]) => `<fieldset><legend>${g.title}</legend><p class="hint">${g.note}</p><div class="decor-opts">
+            ${g.items.map(([k, t]) => `<label class="decor-opt${lv < K.unlockLevel(kind, k) && (me[kind] || '') !== k ? ' locked' : ''}"><input type="radio" name="${kind}" value="${k}"${(pickDecor(kind, me[kind]) || '') === k ? ' checked' : ''}${lv < K.unlockLevel(kind, k) && (me[kind] || '') !== k ? ' disabled' : ''}><span class="decor-sw sw-${kind}${kind === 'frame' && k ? ` frame-${k}` : ''}">${kind === 'deco' ? v.avatar({ ...me, deco: k }) : kind === 'fx' ? (k ? fxLayer(k) : '') : kind === 'plate' ? `<span class="${k ? `plate plate-${k}` : ''}">なまえ</span>` : ''}</span><span class="decor-name">${t}${lv < K.unlockLevel(kind, k) && (me[kind] || '') !== k ? `<small class="need-lv">Lv.${K.unlockLevel(kind, k)}で解放</small>` : ''}</span></label>`).join('')}
+          </div></fieldset>`).join('')}
+        </form>
         <form method="post" action="/settings/fx3d" class="theme-choice">
           ${[['1', '3D'], ['0', '2D']].map(([k, t]) => `<button name="mode" value="${k}" class="secondary${(fx3d ? '1' : '0') === k ? ' on' : ''}">${t}</button>`).join('')}
         </form>
         <p class="hint">飾りの見え方を、3D(奥行き・光の反射あり)か2D(軽い)から選べます。この設定は、この端末だけに保存されます。飾りを付ける人が3Dか2Dかではなく、見る人の設定で変わります。</p>
-        <form method="post" action="/settings/decor" class="decor-form">
-          ${Object.entries(DECOR).map(([kind, g]) => `<fieldset><legend>${g.title}</legend><p class="hint">${g.note}</p><div class="decor-opts">
-            ${g.items.map(([k, t]) => `<label class="decor-opt${lv < K.unlockLevel(kind, k) && (me[kind] || '') !== k ? ' locked' : ''}"><input type="radio" name="${kind}" value="${k}"${(pickDecor(kind, me[kind]) || '') === k ? ' checked' : ''}${lv < K.unlockLevel(kind, k) && (me[kind] || '') !== k ? ' disabled' : ''}><span class="decor-sw sw-${kind}${kind === 'frame' && k ? ` frame-${k}` : ''}">${kind === 'deco' ? v.avatar({ ...me, deco: k }) : kind === 'fx' ? (k ? fxLayer(k) : '') : kind === 'plate' ? `<span class="${k ? `plate plate-${k}` : ''}">なまえ</span>` : ''}</span><span class="decor-name">${t}${lv < K.unlockLevel(kind, k) && (me[kind] || '') !== k ? `<small class="need-lv">Lv.${K.unlockLevel(kind, k)}で解放</small>` : ''}</span></label>`).join('')}
-          </div></fieldset>`).join('')}
-          <button>保存する</button>
-        </form>
       </div>`;};
 module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie, respondToggle, push, normalizeUsername, forgetSessions, USERNAME_RE }) => {
   const { dayStart } = require('../newyear');
@@ -54,7 +64,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
 
   // プロフィールの右上のボタン
   const actions = (user, me) => {
-    if (user.id === me.id) return '<a class="button secondary" href="/settings">プロフィールを編集</a>';
+    if (user.id === me.id) return `<a class="button secondary" href="/settings#decor" aria-label="プロフィールの飾り">${v.icon('mound')} 飾り</a><a class="button secondary" href="/settings">プロフィールを編集</a>`;
     const name = v.esc(user.username);
     const more = `<details class="more-menu"><summary class="button secondary" aria-label="その他">${v.icon('more')}</summary>
       <div class="more-pop">
@@ -361,7 +371,7 @@ module.exports = (app, { db, v, auth, flash, render, notFound, setSessionCookie,
         </div>
       </details>
       <details class="pref" id="decor">
-        <summary>${v.icon('pen')}<span><b>プロフィールの飾り</b><small>アイコンの輪・フレーム・ネームプレート・3D</small></span>${v.icon('back')}</summary>
+        <summary>${v.icon('pen')}<span><b>プロフィールの飾り</b><small>着せ替えセット・個別編集・3D</small></span>${v.icon('back')}</summary>
         <div class="pref-body">${decorSection(me, v, req.cookies?.kofun_fx3d !== '0')}
         </div>
       </details>
