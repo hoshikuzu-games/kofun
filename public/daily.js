@@ -15,7 +15,7 @@
     const show = (map) => { for (const [i, n] of Object.entries(map)) { const c = cells[i]; c.className = `dz-cell open n${n}`; c.textContent = n || ''; flags.delete(+i); } };
     const showTries = (n) => { tries.textContent = n ? `やり直し ${n}回` : ''; }; showTries(d.tries);
     show(d.cells); if (d.done != null) done(root, { ms: d.done, kp: 0 });
-    const flag = (i) => { if (cells[i].classList.contains('open')) return; if (flags.has(i)) { flags.delete(i); cells[i].classList.remove('flag'); } else { flags.add(i); cells[i].classList.add('flag'); } };
+    const flag = (i) => { if (cells[i].classList.contains('open')) return; window.kofunSE?.play('turn'); if (flags.has(i)) { flags.delete(i); cells[i].classList.remove('flag'); } else { flags.add(i); cells[i].classList.add('flag'); } };
     fm.onclick = () => { flagMode = !flagMode; fm.textContent = `旗モード: ${flagMode ? 'オン' : 'オフ'}`; };
     cells.forEach((c, i) => {
       let timer = null; let long = false;
@@ -27,8 +27,8 @@
         if (flagMode) return flag(i); if (flags.has(i)) return;
         busy = true; const r = await post('/daily/mine/open', { i }); busy = false;
         if (!r.ok) { msg.textContent = r.error; return; }
-        if (r.hit) { r.mines.forEach((m) => cells[m].classList.add('bomb')); msg.textContent = '罠だった！ もう一度挑戦します…'; showTries(r.tries); setTimeout(() => { cells.forEach((x) => { x.className = 'dz-cell'; x.textContent = ''; }); flags.clear(); msg.textContent = ''; }, 1400); return; }
-        show(r.cells); if (r.won) { clk.stop(r.ms); done(root, r); }
+        if (r.hit) { window.kofunSE?.play('fail'); r.mines.forEach((m) => cells[m].classList.add('bomb')); msg.textContent = '罠だった！ もう一度挑戦します…'; showTries(r.tries); setTimeout(() => { cells.forEach((x) => { x.className = 'dz-cell'; x.textContent = ''; }); flags.clear(); msg.textContent = ''; }, 1400); return; }
+        window.kofunSE?.play(r.won ? 'finish' : 'stone'); show(r.cells); if (r.won) { clk.stop(r.ms); done(root, r); }
       });
     });
   };
@@ -38,11 +38,12 @@
     const cells = d.puzzle.map((n, i) => { const b = document.createElement('button'); b.type = 'button'; b.className = `dz-cell${n ? ' given' : ''}${i % 9 === 2 || i % 9 === 5 ? ' br' : ''}${Math.floor(i / 9) === 2 || Math.floor(i / 9) === 5 ? ' bb' : ''}`; b.textContent = n || ''; grid.append(b); return b; });
     const mark = () => cells.forEach((c, i) => c.classList.toggle('sel', i === sel));
     cells.forEach((c, i) => c.addEventListener('click', () => { if (!d.puzzle[i] && !root.classList.contains('is-done')) { sel = i; mark(); } }));
-    for (let n = 0; n <= 9; n++) { const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary'; b.textContent = n || '消す'; b.onclick = () => { if (sel < 0) return; val[sel] = n; cells[sel].textContent = n || ''; msg.textContent = ''; }; pad.append(b); }
+    for (let n = 0; n <= 9; n++) { const b = document.createElement('button'); b.type = 'button'; b.className = 'secondary'; b.textContent = n || '消す'; b.onclick = () => { if (sel < 0) return; window.kofunSE?.play('select'); val[sel] = n; cells[sel].textContent = n || ''; msg.textContent = ''; }; pad.append(b); }
     if (d.done != null) { root.classList.add('is-done'); cells.forEach((c) => { c.disabled = true; }); msg.textContent = 'クリア済みです。'; return; }
     root.querySelector('[data-check]').onclick = async () => {
       if (val.includes(0)) { msg.textContent = 'まだ空いているマスがあります。'; return; }
       const r = await post('/daily/sudoku/check', { grid: val }); if (!r.ok) { msg.textContent = r.error; return; }
+      window.kofunSE?.play(r.correct ? 'finish' : 'fail');
       if (!r.correct) { msg.textContent = 'どこかがちがいます。もう一度見直してみましょう。'; return; }
       clk.stop(r.ms); done(root, r);
     };

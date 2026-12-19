@@ -220,11 +220,6 @@
   }
   function drawBlob(ctx,x,y,s,c,board,bx,by) {
     if (!PAL[c]) return;
-    if (board && c!==GARB) {
-      ctx.fillStyle='#'+PAL[c];
-      if(board[by][bx+1]===c) ctx.fillRect(x+s*.5,y+s*.21,s,s*.58);
-      if(board[by+1]?.[bx]===c) ctx.fillRect(x+s*.21,y+s*.5,s*.58,s);
-    }
     const bounce = !calm && board ? .04*Math.sin(performance.now()*.005+bx*.6+by*.9) : 0;
     ctx.drawImage(sphere(c),x+s*(.025-bounce/2),y+s*(.025+bounce),s*(.95+bounce),s*(.95-bounce));
   }
@@ -266,11 +261,25 @@
       }
     }
     ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fillRect(2 * s, top, s, s * 0.04);
+    // 同じ色の間に弾力のあるつなぎ目を描く。顔とハイライトはその上に重ねる。
+    for(let y=1;y<H;y++) for(let x=0;x<W;x++) {
+      const c=g.board[y][x];
+      if(!PAL[c] || c===GARB) continue;
+      for(const [dx,dy] of [[1,0],[0,1]]) {
+        if(g.board[y+dy]?.[x+dx]!==c) continue;
+        const cx=(x+.5)*s, cy=top+(y-.5)*s;
+        const grad=ctx.createLinearGradient(cx-dy*s*.33,cy-dx*s*.33,cx+dy*s*.33,cy+dx*s*.33);
+        grad.addColorStop(0,'#'+PAL[c]); grad.addColorStop(.65,'#'+PAL[c]);grad.addColorStop(1,'#282746');
+        ctx.strokeStyle=grad;ctx.lineWidth=.66*s;
+        ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+dx*s,cy+dy*s);ctx.stroke();
+      }
+    }
     for (let y = 1; y < H; y++) for (let x = 0; x < W; x++) { const c = g.board[y][x]; if (c) drawBlob(ctx, x * s, top + (y - 1) * s, s, c, g.board, x, y); }
     if (g.cur) {
       const gh = g.ghost(); const c = g.cur; const [dx, dy] = OFF[c.rot];
+      const slide = !calm && g.fits?.(c.x,c.y+1,c.rot) ? Math.min(.9,g.fallT/(g===me && keys.down ? 40 : g.interval())) : 0;
       if (gh) { ctx.globalAlpha = 0.25; for (const [px, py, col] of [[gh.x, gh.y, c.a], [gh.x + dx, gh.y + dy, c.b]]) if (py >= 1) drawBlob(ctx, px * s, top + (py - 1) * s, s, col); ctx.globalAlpha = 1; }
-      for (const [px, py, col] of [[c.x, c.y, c.a], [c.x + dx, c.y + dy, c.b]]) if (py >= 1) drawBlob(ctx, px * s, top + (py - 1) * s, s, col);
+      for (const [px, py, col] of [[c.x, c.y, c.a], [c.x + dx, c.y + dy, c.b]]) if (py >= 1) drawBlob(ctx, px * s, top + (py - 1 + slide) * s, s, col);
     }
     if (g.flash) {
       const t=calm ? .45 : 1-g.flashT/320;
@@ -295,16 +304,25 @@
 
   function fit() {
     const box = $('[data-boards]'); const total = box.clientWidth - 16; const two = !!foe;
-    const cell = Math.max(18, Math.min(Math.floor((two ? (total - 10) / 2 : Math.min(total, 340)) / W), Math.floor((window.innerHeight - 340) / (3 + H - 1))));
+    const wide=matchMedia('(orientation:landscape) and (max-height:640px)').matches;
+    const usable=window.innerHeight-box.getBoundingClientRect().top-(wide ? 55 : 125);
+    const cell = Math.max(13, Math.min(Math.floor((two ? (total - 10) / 2 : Math.min(total, 340)) / W), Math.floor(usable / (3 + H - 1))));
     const w = cell * W;
     for (const cv of root.querySelectorAll('canvas')) { cv.width = w * 2; cv.height = cv.width / W * (3 + H - 1); cv.style.width = w + 'px'; cv.style.height = ''; }
   }
+  let tracked, placed, chain;
   function hud() {
+    if (tracked === me) {
+      if (me.placed > placed) window.kofunSE?.play('drop');
+      if (me.chain > chain) window.kofunSE?.play('chain',me.chain);
+    }
+    tracked=me; placed=me.placed; chain=me.chain;
     $('[data-score="me"]').textContent = String(me.score);
     if (foe) $('[data-score="foe"]').textContent = String(foe.score);
     else $('[data-best]').textContent = String(Math.max(best(), me.score));
   }
   function finish(win) {
+    window.kofunSE?.play(win ? 'finish' : 'fail');
     over = true; cancelAnimationFrame(raf);
     if (!foe) localStorage.setItem('kofun:puyo:best', String(Math.max(best(), me.score)));
     const t = foe ? (win ? '勝ち！' : '負け') : 'ゲームオーバー';
@@ -382,12 +400,14 @@
   function start(m) {
     mode = m; over = false; $('[data-over]').hidden = true; $('[data-menu]').hidden = true; $('[data-play]').hidden = false;
     const seed = (Math.random() * 2 ** 31) | 0; me = new Game(seed); foe = null; cpu = null;
+    $('[data-again]').textContent = m > 0 ? '同じ強さでもう一度' : 'ひとりでもう一度';
     if (m > 0) { foe = new Game(seed); cpu = new Cpu(foe, m); me.onSend = (n) => { const o = Math.min(me.incoming, n); me.incoming -= o; foe.incoming += n - o; }; foe.onSend = (n) => { const o = Math.min(foe.incoming, n); foe.incoming -= o; me.incoming += n - o; }; }
     root.classList.toggle('versus', !!foe); $('[data-foe-box]').hidden = !foe; $('[data-best-box]').hidden = !!foe; fit(); last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
 
   // ---- 操作 ----
-  const act = { left: () => me.move(-1), right: () => me.move(1), rot: () => me.rotate(1), rotl: () => me.rotate(-1) };
+  const rotate = d => { if(me.rotate(d)) window.kofunSE?.play('turn'); };
+  const act = { left: () => me.move(-1), right: () => me.move(1), rot: () => rotate(1), rotl: () => rotate(-1) };
   const stopHold = () => { if (held) { clearTimeout(held.t1); clearInterval(held.t2); held = null; } keys.down = false; };
   // 自分の盤面で短くタップして回転、横にドラッグして移動、下へスライドして加速
   const field = $('[data-cv="me"]');
@@ -409,12 +429,13 @@
   });
   for(const ev of ['pointerup','pointercancel','lostpointercapture']) field.addEventListener(ev,e=>{
     if(drag?.id!==e.pointerId) return;
-    if(ev==='pointerup' && me && !over && me.cur===drag.cur && !drag.moved) me.rotate(1);
+    if(ev==='pointerup' && me && !over && me.cur===drag.cur && !drag.moved) rotate(1);
     keys.down=false; drag=null;
   });
   root.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-ctl]'); if (!b || over || !me) return; e.preventDefault();
     const k = b.dataset.ctl; stopHold();
+    if (k==='left' || k==='right') window.kofunSE?.play('select');
     if (k === 'down') { keys.down = true; return; }
     act[k](); if (k === 'left' || k === 'right') held = { t1: setTimeout(() => { held.t2 = setInterval(act[k], 85); }, 190) };
   });

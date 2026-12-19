@@ -376,3 +376,76 @@ body:has(.arena dialog[open]) { overflow:hidden; }
 .arena .y-quick span { font-size:11px; }
 .arena .y-quick b { font-size:16px; color:var(--accent); }
 .arena .y-quick [aria-pressed=true] { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+/* 対局中のレイアウト。ゲーム一覧・部屋の作成画面は通常のナビを使う */
+body:has(.arena :is(.mj-room,.yacht,.puyo [data-play]:not([hidden]))) > :is(header,.tabbar,.world-links) { display:none; }
+body.signed-in main.arena:has(:is(.mj-room,.yacht,.puyo [data-play]:not([hidden]))) {
+  max-width:1140px;
+  padding:calc(6px + env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
+}
+.arena:has(:is(.mj-room,.yacht,.puyo [data-play]:not([hidden]))) .arena-back { display:flex; min-height:32px; margin-bottom:4px; }
+.arena:has(.puyo [data-play]:not([hidden])) .puyo { padding:0; max-width:740px; }
+.arena .mj-room { max-width:min(100%,max(420px,70dvh)); padding-bottom:12px; }
+.arena .mj-room h1,.arena .yacht-head { min-height:36px; }
+.arena .mj-room [data-controls] { justify-content:center; }
+.arena .mj-room .mj3d-board .mj.matching { outline:2px solid #ffda75; box-shadow:0 0 6px 2px #ffc348; }
+.arena .mj-hand .mj.sel { transform:translateY(-16px) scale(1.32); transition:transform .14s; }
+.arena .mj-hand { padding-top:24px; }
+.arena .mj-hand .mj:first-child { transform-origin:left bottom; }
+.arena .mj-hand .mj:last-child { transform-origin:right bottom; }
+.arena .mj-hand .mj { touch-action:manipulation; }
+.arena .yacht-stage { max-width:min(100%,max(310px,55dvh)); }
+.arena .yacht .yacht-sheet { overflow:auto; }
+.arena .yacht-sheet thead { position:sticky; top:0; z-index:1; }
+.arena .yacht-stage .die-btn { box-shadow:none; }
+.arena .yacht-stage .die-btn:not(.kept):not(.incup)::before {
+  content:''; position:absolute; inset:4%; border-radius:22%; background:#410e22a8;
+  transform:translate(3%,15%); filter:blur(4px);
+}
+.arena .yacht-stage.rolling .die-btn:not(.kept)::before { animation:cast-shadow 850ms ease-out; }
+@keyframes cast-shadow { 30% { opacity:.3; scale:.6; } 65% {opacity:1;scale:1.1;} }
+@media (min-width:780px), (orientation:landscape) and (max-height:640px) {
+  .arena .yacht { max-width:1120px; }
+  .arena .yacht-main { grid-template-columns:minmax(255px,40%) minmax(0,1fr); gap:16px; }
+  .arena .yacht-sheet { order:-1; max-height:calc(100dvh - 105px); }
+  .arena .yacht-table { min-width:0; }
+  .arena .yacht-stage { max-width:min(100%,max(290px,64dvh)); }
+  .arena .yacht-sheet td.pick button { min-height:36px; }
+}
+@media (orientation:landscape) and (max-height:640px) {
+  .arena:has(:is(.mj-room,.yacht,.puyo [data-play]:not([hidden]))) .arena-back { margin-bottom:0; }
+  .arena .mj-room { max-width:100%; grid-template-columns:min(52vw,calc(86dvh - 36px)) minmax(0,1fr); gap:6px 14px; }
+  .arena .mj-room > h1 { display:flex; }
+  .arena .mj-room > [data-seats] { grid-row:1/span 7; }
+  .arena .mj-hand { flex-wrap:nowrap; }
+  .arena .mj-hand .mj { flex:1 1 0; }
+  .arena .mj-hand .mj i,.arena .mj-hand .mj.h i {font-size:4.5cqw;}
+  .arena .mj-hand .mj b {font-size:3cqw;}
+  .arena .mj-room .sg-msg { margin:2px; font-size:13px; }
+  .arena .yacht-head { position:absolute; right:max(8px,env(safe-area-inset-right));top:calc(4px + env(safe-area-inset-top)); max-width:60%; }
+  .arena .yacht-head b { overflow:hidden;white-space:nowrap;text-overflow:ellipsis; }
+  .arena .yacht-main { gap:8px; }
+  .arena .yacht-sheet { max-height:calc(100dvh - 52px - env(safe-area-inset-bottom)); }
+  .arena .yacht-table { grid-template-columns:minmax(0,1fr) minmax(95px,30%); align-items:start; }
+  .arena .yacht-stage { grid-column:1; grid-row:2/span 3; max-width:calc(100dvh - 102px - env(safe-area-inset-bottom)); }
+  .arena .yacht-table .tally { grid-column:1/-1; }
+  .arena .yacht-bar,.arena .y-quick,.arena .yacht-hint { grid-column:2; }
+  .arena .yacht-bar button { width:100%; min-height:36px; padding:4px; font-size:12px; }
+  .arena .y-quick { grid-template-columns:1fr; }
+  .arena .y-quick button { display:flex; align-items:center; justify-content:space-between; padding:4px; }
+  .arena .y-quick b { font-size:12px; }
+  .arena .yacht-hint { font-size:11px; }
+  .arena .puyo [data-play] { display:grid;grid-template-columns:minmax(0,1fr) 30%; gap:8px; }
+  .arena .puyo-boards { grid-row:1/span 2; grid-column:1; }
+  .arena .puyo-hud { flex-wrap:wrap; margin-bottom:0; }
+  .arena .puyo-pad { display:grid;grid-template-columns:repeat(2,1fr);margin:0; }
+  .arena .puyo-pad button { width:100%; max-width:none; height:44px; }
+  .arena .puyo-pad [data-ctl=down] { grid-column:span 2; grid-row:3; }
+  .arena .puyo-pad [data-ctl=right] { grid-row:1; grid-column:2; }
+}
+.play-tools { display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px; }
+.arena .play-tools .arena-back { margin:0;display:flex; min-height:36px; }
+.arena .play-tools button { min-height:36px; padding:4px 13px;font-size:13px; }
+.arena .play-tools [aria-pressed=true] { color:var(--accent);background:var(--wash);border-color:var(--accent); }
+@media (orientation:landscape) and (max-height:640px) {
+  .arena .yacht-head { right:calc(100px + env(safe-area-inset-right)); max-width:50%; }
+}

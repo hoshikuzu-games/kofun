@@ -12,6 +12,7 @@
   const CUP = { cx: 74, cy: 73 };
   let ready = false; let readyKey = '';
   let off = { l: 0, t: 0, a: 0, amp: 0 }; let lastPt = null;
+  let strength = 0;
   let shaking = false; let shakeTimer = 0; let lockUntil = 0;
   let st = null; let prev = null; let busy = false; let dice = null; let sel = null;
   const spins = [0, 0, 0, 0, 0]; const felt = [null, null, null, null, null]; let cupPos = null;
@@ -116,6 +117,9 @@
     if (!local && prev && (prev.round !== st.round || prev.turn !== st.turn || prev.rollSeq !== st.rollSeq || prev.status !== st.status)) sel = null;
     if (sel && !(st.options && sel in st.options)) sel = null;
     const rolling = !local && prev && st.rollSeq !== prev.rollSeq && st.rolled;
+    if (rolling) window.kofunSE?.play('roll');
+    if (!local && prev && st.status==='done' && prev.status!=='done') window.kofunSE?.play('finish');
+    if (!local && prev?.rolled && st.rolled && !rolling && st.held.some((v,i)=>v!==prev.held[i])) window.kofunSE?.play('wood');
     if (rolling) { lockUntil = Date.now() + 1100; const seq = st.rollSeq; setTimeout(() => { render(true); if (st && st.rollSeq === seq) celebrate(st.dice); }, 1150); }
     stage.classList.toggle('rolling', Date.now() < lockUntil && !reduce);
     const newTurn = !local && (!prev || prev.round !== st.round || prev.turn !== st.turn);
@@ -140,10 +144,14 @@
         dice[i].style.transition = 'none'; put(i, { l: CUP.cx - 7, t: CUP.cy - 7, z: 0 });
         void dice[i].offsetWidth; dice[i].style.transition = '';
         if (!reduce) {
-          dice[i].querySelector('.die').animate([
-            {translate:'0 0'}, {translate:'0 -68%',offset:.32},
-            {translate:'0 0',offset:.64}, {translate:'0 -12%',offset:.78}, {translate:'0 0'}
-          ],{duration:750+i*60,easing:'ease-out'});
+          // 指で振った強さを最初の跳ね上がりに反映。出目はサーバーの確定値。
+          const arc = 32 + 36*strength + 4*i;
+          const frames = Array.from({length:31},(_,j)=>{
+            const t=j/30;
+            const [u,h]= t<.6 ? [t/.6,arc] : t<.87 ? [(t-.6)/.27,arc*.24] : [(t-.87)/.13,arc*.055];
+            return {translate:'0 '+(-4*u*(1-u)*h)+'%', offset:t};
+          });
+          dice[i].querySelector('.die').animate(frames,{duration:720+i*65});
           cupEl.classList.remove('shake'); void cupEl.offsetWidth; cupEl.classList.add('shake'); }
       }
       dice[i].dataset.value = st.dice[i];
@@ -155,6 +163,7 @@
       dice[i].classList.toggle('tip', !!(st.tip && st.rolled && st.tip.hold[i] && !st.held[i] && st.rollsLeft > 0));
       dice[i].disabled = !(canAct() && st.rolled && st.rollsLeft > 0) || Date.now() < lockUntil;
     }
+    if (rolling) strength=0;
     const mine = canAct();
     const roll = $('[data-roll]');
     roll.hidden = !(st.status === 'play' && st.you >= 0);
@@ -207,6 +216,7 @@
   // カップを押さえている間はずっとシャカシャカ振れて(サイコロには触れない)、はなすと転がり出る
   const shakeStart = () => {
     if (Date.now() < lockUntil || shaking || !canAct() || st.rollsLeft <= 0 || busy || gated()) return;
+    window.kofunSE?.play('cup');
     shaking = true; sel = null; cupEl.classList.add('shaking'); off = { l: 0, t: 0, a: 0, amp: 0 }; lastPt = null;
     dice.forEach((d, i) => { if (st.rolled && st.held[i]) return; d.classList.add('incup'); d.disabled = true; });
     if (reduce) return;
@@ -226,6 +236,7 @@
   };
   const shakeEnd = (cancel) => {
     if (!shaking) return;
+    strength = Math.min(1, off.amp/22);
     shaking = false; clearInterval(shakeTimer); cupEl.classList.remove('shaking', 'follow'); cupEl.style.transform = ''; off = { l: 0, t: 0, a: 0, amp: 0 }; lastPt = null;
     dice.forEach((d) => { d.style.transition = ''; });
     if (cancel || !canAct()) { render(true); return; }

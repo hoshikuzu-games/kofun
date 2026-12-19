@@ -32,7 +32,7 @@
   const send = async (body) => { if (busy) return; busy = true; const r = await api('action', body); busy = false; if (!r.ok) msg(r.error || '操作できません。', true); };
 
   const tn = (t) => (t < 27 ? `${t % 9 + 1}${['萬', '筒', '索'][Math.floor(t / 9)]}` : HON[t - 27]);
-  const river = (rv, dir, isLast, drop) => `<div class="mj-river ${dir}">${rv.map((x, i) => tile(x.t, `sm ${x.r ? 'rch' : ''} ${x.called ? 'called' : ''} ${isLast && i === rv.length - 1 && !x.called ? `last${drop ? ' drop' : ''}` : ''}`)).join('')}</div>`;
+  const river = (rv, dir, isLast, drop) => `<div class="mj-river ${dir}">${rv.map((x, i) => tile(x.t, `sm face-${x.t} ${x.r ? 'rch' : ''} ${x.called ? 'called' : ''} ${isLast && i === rv.length - 1 && !x.called ? `last${drop ? ' drop' : ''}` : ''}`)).join('')}</div>`;
   // 鳴いた面子(順子・刻子・槓子)。暗槓は両端を伏せる
   const meldHtml = (m) => {
     const ts = m.k === 's' ? [m.t, m.t + 1, m.t + 2] : Array(m.k === 'k' ? 4 : 3).fill(m.t);
@@ -102,7 +102,9 @@
         const before=lastTable.seats[i];
         const meld=seat.melds.length>before.melds.length && seat.melds.at(-1);
         const label=seat.riichi && !before.riichi ? 'リーチ' : meld ? ({s:'チー',k:'カン',p:'ポン'}[meld.k] || 'ポン') : '';
+        if (seat.river.length > before.river.length) window.kofunSE?.play('tile');
         if (!label) continue;
+        window.kofunSE?.play('call');
         const banner=document.createElement('strong');
         banner.className='mj-call';
         banner.textContent=WIND[seat.wind]+'　'+label;
@@ -111,6 +113,9 @@
       }
     }
     if (lastTable !== st) { $('[data-seats]').innerHTML = table(base); lastTable = st; }
+    for (const t of root.querySelectorAll('.mj3d-river .mj')) {
+      t.classList.toggle('matching',sel !== null && t.classList.contains('face-'+sel));
+    }
     let h = '';
     if (me >= 0 && st.hand) {
       const mine = st.turn === me && st.phase === 'act';
@@ -189,11 +194,13 @@
     const tt = Number(t.dataset.t);
     if (riichiMode && !(st.riichiOpts || []).includes(tt)) return;
     if (sel === tt && selectedIndex === Number(t.dataset.index)) { sel = null; const rm = riichiMode; riichiMode = false; await send({ type: 'discard', tile: tt, riichi: rm }); return; }
+    window.kofunSE?.play('select');
     sel = tt; selectedIndex = Number(t.dataset.index); render();
   });
   const es = new EventSource(`/games/mahjong/${RID}/events`);
   es.addEventListener('state', (e) => {
     const prev = st; st = JSON.parse(e.data);
+    if (prev && st.status==='done' && prev.status!=='done') window.kofunSE?.play('finish');
     if (!prev || prev.turn !== st.turn || prev.phase !== st.phase) { sel = null; if (st.phase !== 'act') riichiMode = false; }
     render();
   });

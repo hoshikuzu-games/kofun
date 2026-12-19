@@ -44,7 +44,11 @@
   (async () => {
     if (root.dataset.join) { const r = await api('join'); if (!r.ok) $('[data-hint]').textContent = r.error; }
     const es = new EventSource(`/games/mawashi/r/${RID}/events`);
-    es.addEventListener('state', (e) => { st = JSON.parse(e.data); render(); });
+    es.addEventListener('state', (e) => { const prev = st;
+      st = JSON.parse(e.data);
+      if (prev && st.last && st.last.seq !== lastSeq) window.kofunSE?.play('cup');
+      if (prev && prev.status !== 'done' && st.status === 'done') window.kofunSE?.play('finish');
+      render(); });
     es.addEventListener('gone', () => { es.close(); location.href = '/games/mawashi'; });
   })();
 })();

@@ -202,6 +202,7 @@
         promotion.showModal();
       } else propose(move);
     } else {
+      window.kofunSE?.play('select');
       sel = !same(sel,t) && st.legal.some(m => same(m.f,t)) ? t : null;
       render();
     }
@@ -220,6 +221,11 @@
   es.addEventListener('state', e => {
     const prev = st;
     st = JSON.parse(e.data);
+    if (prev && prev.status !== 'done' && st.status === 'done') {
+      window.kofunSE?.play(st.you >= 0 && st.result?.winner != null && st.you !== st.result.winner ? 'fail' : 'finish');
+    } else if (prev && st.count > prev.count) {
+      window.kofunSE?.play(st.game === 'haniwa' ? 'drop' : ['chess','checkers','hasami'].includes(st.game) ? 'wood' : 'stone');
+    }
     $('[data-network]').textContent = '';
     if (!prev || prev.count !== st.count || prev.status !== st.status) {
       sel = pending.move = null;
