@@ -24,7 +24,7 @@
 npm install
 npm run create-admin -- <ユーザー名> <パスワード>   # 手元の管理者
 npm start                                           # http://localhost:3000
-npm test                                            # SQLite。今は 102 件
+npm test                                            # SQLite。今は 110 件
 ```
 - Turso 相当のテスト: 手元で `sqld` を `--http-listen-addr 127.0.0.1:8089` で起動し、`npm run test:turso`。終わったら**自分で起動した sqld だけ**止める。
 - 画面確認は Playwright (iPhone 13 エミュレーション)。WebGL は `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist`。

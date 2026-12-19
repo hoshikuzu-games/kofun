@@ -2529,3 +2529,31 @@ test('着せ替えセットは初期レベルで組み合わせて保存でき�
   assert.match(profile, /class="card profile frame-luna"/);
   assert.match(profile, /class="plate plate-jade"/);
 });
+
+test('すでにあるアカウントを、パスワードで確かめて追加できる', async (t) => {
+  const { db, alice, bob, id } = await world(t);
+  const group = async (name) => (await db.get('SELECT COALESCE(group_id, id) g FROM users WHERE username = ?', [name])).g;
+  // bob にはサブのアカウントがある → まとめて加わる
+  await bob('/accounts', { method: 'POST', form: { username: 'bob_sub', display_name: 'ボブ2', password: 'password1' } });
+  assert.notEqual(await group('bob'), await group('alice'));
+
+  // パスワードが違うと追加できない
+  let r = await alice('/accounts/link', { method: 'POST', form: { username: 'bob', password: 'wrongpass' } });
+  assert.match(r.location, /accounts\/new/);
+  assert.notEqual(await group('bob'), await group('alice'));
+
+  r = await alice('/accounts/link', { method: 'POST', form: { username: 'BOB', password: 'password1' } });
+  assert.equal(r.location, '/');
+  assert.equal(await group('bob'), await group('alice'));
+  assert.equal(await group('bob_sub'), await group('alice'));
+  const home = (await alice('/')).text;
+  assert.match(home, new RegExp(`action="/accounts/switch/${await id('bob')}"`));
+  assert.match(home, new RegExp(`action="/accounts/switch/${await id('bob_sub')}"`));
+
+  // もう一度は追加できない。切り替えはパスワードなしでできる
+  r = await alice('/accounts/link', { method: 'POST', form: { username: 'bob', password: 'password1' } });
+  assert.match(r.location, /accounts\/new/);
+  await alice(`/accounts/switch/${await id('bob')}`, { method: 'POST' });
+  await alice('/posts', { method: 'POST', form: { body: '切り替えた投稿' } });
+  assert.equal((await db.get("SELECT u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.body = '切り替えた投稿'")).username, 'bob');
+});

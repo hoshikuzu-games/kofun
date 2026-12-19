@@ -16,6 +16,14 @@ module.exports = (app, { db, v, auth, flash, render, USERNAME_RE, normalizeUsern
             <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
           <button>作成して切り替える</button>
         </form>
+      </section>
+      <section class="card narrow"><h2>すでにあるアカウントを追加</h2>
+        <p class="hint">前に作った自分のアカウントのユーザー名とパスワードを入れると、メニューからパスワードなしで切り替えられるようになります。</p>
+        <form method="post" action="/accounts/link" class="stack">
+          <label>ユーザー名<input name="username" maxlength="20" required autocomplete="off" autocapitalize="off"></label>
+          <label>パスワード<input name="password" type="password" required autocomplete="current-password"></label>
+          <button>追加する</button>
+        </form>
       </section>`);
   });
 
@@ -42,6 +50,21 @@ module.exports = (app, { db, v, auth, flash, render, USERNAME_RE, normalizeUsern
     await setSessionCookie(res, result.userId);
     flash(res, 'ok', `@${username} を作成して、切り替えました。`);
     res.redirect(`/u/${encodeURIComponent(username)}`);
+  });
+
+  // すでにあるアカウントを、自分のアカウントのまとまりに加える (そのアカウントのパスワードで本人確認)
+  app.post('/accounts/link', async (req, res) => {
+    const back = (msg) => { flash(res, 'error', msg); res.redirect('/accounts/new'); };
+    const target = await db.get('SELECT * FROM users WHERE username = ?', [normalizeUsername(req.body?.username)]);
+    const ok = auth.verifyPassword(String(req.body?.password || ''), target ? target.password_hash : auth.DUMMY_HASH);
+    if (!target || !ok || !target.is_active) return back('ユーザー名またはパスワードが違います。');
+    const group = groupOf(req.me);
+    const theirs = groupOf(target);
+    if (theirs === group) return back('そのアカウントは、もう追加されています。');
+    // 相手にサブのアカウントがあれば、それもまとめて同じまとまりにする
+    await db.run('UPDATE users SET group_id = ? WHERE COALESCE(group_id, id) = ?', [group, theirs]);
+    flash(res, 'ok', `@${target.username} を追加しました。メニューから切り替えられます。`);
+    res.redirect('/');
   });
 
   // 同じ人のアカウントへ切り替える
