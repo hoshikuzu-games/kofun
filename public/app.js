@@ -804,7 +804,54 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     const img = document.createElement('img');
     img.src = a.href; img.alt = '';
     if (a.dataset.zoom === 'round') img.className = 'round';
-    box.append(img);
+    // プロフィールのアイコン・ヘッダーは、飾りあり / なしを選んで見られる (前に選んだ方を覚えておく)
+    const ring = a.matches('.avatar-zoom') ? a.querySelector('.av-deco') : null;
+    const sky = !ring && a.closest('.banner') ? a.closest('.banner').querySelector(':scope > canvas.fx-canvas, :scope > .relic-sky') : null;
+    let deco = null;
+    if (ring) {
+      deco = document.createElement('div');
+      deco.className = 'lb-ring';
+      const r = ring.cloneNode(true);
+      r.querySelector('.av3d')?.remove();
+      r.classList.remove('polished');
+      const im = r.querySelector('img'); im.src = a.href; im.removeAttribute('loading');
+      deco.append(r);
+    } else if (sky) {
+      deco = document.createElement('div');
+      deco.className = 'banner lb-banner';
+      const s = sky.cloneNode(true);
+      s.querySelectorAll('canvas').forEach((c) => c.classList.remove('lit'));
+      const im = document.createElement('img'); im.src = a.href; im.alt = '';
+      im.onload = () => { if (im.naturalWidth) deco.style.aspectRatio = `${im.naturalWidth} / ${im.naturalHeight}`; };
+      deco.append(s, im);
+    }
+    if (deco) {
+      const KEY = 'kofun_zoom_deco';
+      const bar = document.createElement('div');
+      bar.className = 'lb-switch';
+      bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '飾りの表示');
+      bar.innerHTML = '<button type="button" data-v="1">飾りあり</button><button type="button" data-v="0">飾りなし</button>';
+      const show = (on) => {
+        box.classList.toggle('lb-deco', on);
+        (on ? img : deco).remove();
+        box.prepend(on ? deco : img);
+        for (const b of bar.querySelectorAll('[data-v]')) b.setAttribute('aria-pressed', String((b.dataset.v === '1') === on));
+        try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* 保存できない */ }
+      };
+      bar.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const b = ev.target.closest('button[data-v]');
+        if (b) show(b.dataset.v === '1');
+      });
+      box.append(bar);
+      let saved = null; try { saved = localStorage.getItem(KEY); } catch { /* 読めない */ }
+      show(saved !== '0');
+      deco.addEventListener('click', (ev) => ev.stopPropagation()); // 飾りを指でなぞって光を見るときは閉じない
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button'; closeBtn.className = 'lb-close'; closeBtn.textContent = '閉じる';
+      bar.append(closeBtn);
+      closeBtn.addEventListener('click', () => close());
+    } else box.append(img);
     const close = () => { box.remove(); document.removeEventListener('keydown', onKey); };
     const onKey = (ev) => { if (ev.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);

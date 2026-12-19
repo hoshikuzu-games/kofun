@@ -7,7 +7,7 @@ import {
   MeshBasicMaterial, PointsMaterial, AdditiveBlending, BackSide, DoubleSide, AmbientLight, DirectionalLight, HemisphereLight, PMREMGenerator, Euler, Quaternion, Vector3,
   SRGBColorSpace, ACESFilmicToneMapping, MathUtils, Float32BufferAttribute, LatheGeometry, ExtrudeGeometry, CylinderGeometry, ConeGeometry, CircleGeometry, RingGeometry, Vector2, Raycaster, TubeGeometry, CatmullRomCurve3, Sprite, SpriteMaterial, FogExp2, Path, RepeatWrapping, PCFSoftShadowMap, IcosahedronGeometry, PointLight,
 } from 'three';
-import { TAU, rnd, reduce, DPR, renderer as coreRenderer, getEnv, draw, soft } from './core3d.js';
+import { TAU, rnd, reduce, DPR, tilt, renderer as coreRenderer, getEnv, draw, soft } from './core3d.js';
 import { buildRing, RING_KEYS, ringGlow } from './rings3d.js';
 import { buildFx, FX_KEYS } from './bg3d.js';
 import { buildPlate, PLATE_KEYS } from './plates3d.js';
@@ -252,7 +252,7 @@ function sizeOf(el, scale = 1) { const r = el.getBoundingClientRect(); return { 
 const jewels = new Map();
 function paintRing(T, now, dt) {
   const { el, kind, cv, ctx } = T;
-  const zoom = !!el.closest('.jewel-view');
+  const zoom = !!el.closest('.jewel-view,.lb-ring');
   const hero = zoom || !!el.closest('.profile-row,.fitting');
   const want = Math.round(el.getBoundingClientRect().width * 1.44); // 実際の大きさに近い段で描く (大きいアイコンがぼやけないように)
   const side = zoom ? 324 : want <= 72 ? 72 : want <= 120 ? 120 : 180;
@@ -272,8 +272,8 @@ function paintRing(T, now, dt) {
   }
   const staticIcon = !!el.closest('.decor-opt,.outfits');
   if (now !== source.stamp && (hero || now-source.stamp >= 1000/24 || !T.painted)) {
-    const control = el.closest('.jewel-view,.profile,.fitting');
-    source.b.tick(now*.001,dt,control?._aimX,control?._aimY,reduce);
+    const control = el.closest('.jewel-view,.lb-ring,.profile,.fitting');
+    source.b.tick(now*.001,dt,control?._aimX || tilt.x,control?._aimY || tilt.y,reduce); // 指で触っていないときは携帯の傾き
     draw(source,source.b.scene,source.b.cam);
     source.stamp=now;
   }
@@ -436,7 +436,7 @@ function loop(now) {
   const dt=Math.min(.05,(now-last)/1000 || 0);
   last=now;
   let animate=false; let built=0; frame++;
-  const zoom=document.querySelector('.jewel-view[open]');
+  const zoom=document.querySelector('.jewel-view[open],.lightbox.lb-deco');
   for (const T of targets) {
     if (!T.el.isConnected) continue;
     if (!T.vis || (zoom && !zoom.contains(T.el))) continue;
@@ -486,10 +486,43 @@ function scan() {
   document.querySelectorAll('.av-deco').forEach(addRing);
   document.querySelectorAll('canvas.fx-canvas[data-fx],canvas[data-sky]').forEach(addBanner);
   document.querySelectorAll('.plate[class*="plate-"]').forEach(addPlate);
-  document.querySelectorAll('.profile,.fitting,.jewel-view').forEach(tiltCard);
+  document.querySelectorAll('.profile,.fitting,.jewel-view,.lb-ring').forEach(tiltCard);
   document.querySelectorAll('.kofun-stage[data-kofun]').forEach(addKofun);
   document.querySelectorAll('.village-stage[data-village]').forEach(addVillage);
   kick();
 }
-export function start() { renderer(); scan(); let tm = 0; new MutationObserver(() => { clearTimeout(tm); tm = setTimeout(scan, 60); }).observe(document.documentElement, { childList: true, subtree: true }); document.addEventListener('visibilitychange', kick); }
+// 携帯の傾き: 持っている角度を基準にして、そこからの傾きで輪・板・宝飾を動かす。
+// iPhone は許可が必要なので、最初に画面を触ったときに1回だけ聞く (断られたら覚えておき、もう聞かない)
+function listenTilt() {
+  if (reduce || !('DeviceOrientationEvent' in window)) return;
+  let base = null; let on = false;
+  const clamp = (v) => Math.max(-1, Math.min(1, v));
+  const onOrient = (e) => {
+    if (e.beta == null || e.gamma == null) return;
+    const a = (screen.orientation?.angle ?? window.orientation ?? 0) | 0;
+    let lr = e.gamma; let fb = e.beta;
+    if (a === 90) { lr = e.beta; fb = -e.gamma; } else if (a === -90 || a === 270) { lr = -e.beta; fb = e.gamma; }
+    if (base == null) base = fb;
+    base += (fb - base) * .004; // 持ち方が変わったら、ゆっくり基準も合わせる
+    const tx = clamp(lr / 28); const ty = clamp((fb - base) / 24);
+    tilt.x += (tx - tilt.x) * .2; tilt.y += (ty - tilt.y) * .2;
+    if (Math.abs(tx) + Math.abs(ty) > .02) kick();
+  };
+  const begin = () => { if (on) return; on = true; window.addEventListener('deviceorientation', onOrient); };
+  const ask = DeviceOrientationEvent.requestPermission;
+  if (typeof ask !== 'function') { begin(); return; }
+  let saved = null; try { saved = localStorage.getItem('kofun_tilt'); } catch { /* 読めない */ }
+  if (saved === 'denied') return;
+  if (saved === 'granted') begin(); // 前に許可されていれば、そのまま届くこともある
+  const onTap = () => {
+    document.removeEventListener('touchend', onTap, true); document.removeEventListener('click', onTap, true);
+    if (!document.documentElement.dataset.fx3d) return;
+    ask.call(DeviceOrientationEvent).then((r) => {
+      try { localStorage.setItem('kofun_tilt', r); } catch { /* 保存できない */ }
+      if (r === 'granted') begin();
+    }).catch(() => {});
+  };
+  document.addEventListener('touchend', onTap, true); document.addEventListener('click', onTap, true);
+}
+export function start() { renderer(); scan(); listenTilt(); let tm = 0; new MutationObserver(() => { clearTimeout(tm); tm = setTimeout(scan, 60); }).observe(document.documentElement, { childList: true, subtree: true }); document.addEventListener('visibilitychange', kick); }
 export const handles = (cv) => FX_KEYS.includes(cv.dataset.fx);

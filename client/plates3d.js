@@ -3,7 +3,7 @@ import {
   Scene, OrthographicCamera, Group, Mesh, ExtrudeGeometry, TubeGeometry, CurvePath, LineCurve3, QuadraticBezierCurve3, Vector3, Color, Path,
   MeshPhysicalMaterial, MeshBasicMaterial, DirectionalLight, AmbientLight, AdditiveBlending, RepeatWrapping,
 } from 'three';
-import { TAU, rnd, getEnv, canvasTex, noiseTex, fbm, vnoise, brushed, gemMaterial, roundRect } from './core3d.js';
+import { TAU, rnd, tilt as TL, getEnv, canvasTex, noiseTex, fbm, vnoise, brushed, gemMaterial, roundRect } from './core3d.js';
 
 const lin = (r, g, b) => new Color().setRGB(r, g, b);
 // 板の表面の絵 (大きさに関係なく使えるよう、くり返しの模様にする)
@@ -101,9 +101,9 @@ export function buildPlate(kind, w, h, pad) {
   const tilt = Math.min(.5, 22 / w); // 横長の板ほど小さく傾ける (はみ出さないように)
   const ph = rnd(0, TAU);
   const tick = (t) => {
-    g.rotation.y = Math.sin(t * .5 + ph) * tilt * .6; g.rotation.x = -.14 + Math.cos(t * .4 + ph) * .06;
-    key.position.set(Math.cos(t * .35 + ph) * 3, 2, 3); scene.environmentRotation.y = t * .3 + ph; // 光が板の上をゆっくり流れる
-    gems.forEach((m) => { m.uniforms.rot.value = t * .3 + ph; });
+    g.rotation.y = Math.sin(t * .5 + ph) * tilt * .6 + TL.x * tilt * 1.1; g.rotation.x = -.14 + Math.cos(t * .4 + ph) * .06 + TL.y * .16;
+    key.position.set(Math.cos(t * .35 + ph) * 3 + TL.x * 3, 2 - TL.y * 1.5, 3); scene.environmentRotation.y = t * .3 + ph + TL.x * 1.4; scene.environmentRotation.x = TL.y * .45; // 光が板の上をゆっくり流れ、携帯を傾けると映り込みが動く
+    gems.forEach((m) => { m.uniforms.rot.value = t * .3 + ph + TL.x * 1.4; });
     if (neon) { const hue = (.85 + .12 * Math.sin(t * .4)) % 1; neon.glowM.color.setHSL(hue, 1, .55); neon.glow2M.color.setHSL(hue, 1, .55); neon.core.material.color.setHSL(hue, .6, .85); }
   };
   return { scene, cam, tick };

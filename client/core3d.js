@@ -8,6 +8,8 @@ export const TAU = Math.PI * 2;
 export const rnd = (a, b) => a + Math.random() * (b - a);
 export const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const DPR = () => Math.min(2, devicePixelRatio || 1);
+// 携帯の傾き (-1〜1)。fx3d.src.js が deviceorientation から入れる。輪・板はこれで向きと映り込みを変える
+export const tilt = { x: 0, y: 0 };
 
 let R = null; let env = null; let cube = null; let maxW = 0; let maxH = 0;
 // 宝飾品を撮る写真スタジオ: 暗い部屋に、強い光の箱 (ソフトボックス) をいくつか置く。明暗の差があるほど金属や宝石が本物らしく光る

@@ -324,10 +324,10 @@ export function buildRing(kind) {
   const g = new Group(); scene.add(g); const gems = [];
   const c = { g, upd: [], sway: .13, gem: (o) => { const m = gemMaterial(o); gems.push(m); return m; } };
   def.build(c);
-  const tick = (t, dt) => {
-    g.rotation.x = Math.sin(t * .6) * c.sway; g.rotation.y = Math.cos(t * .5) * c.sway;
-    scene.environmentRotation.y = t * .35; key.position.set(Math.cos(t * .4) * 3, 3, 4); // 映り込みがゆっくり流れて、光沢がきらっと動く
-    gems.forEach((m) => { m.uniforms.rot.value = t * .35; });
+  const tick = (t, dt, x = 0, y = 0) => { // x, y: 携帯の傾き・指の位置 (-1〜1)
+    g.rotation.x = Math.sin(t * .6) * c.sway + y * .42; g.rotation.y = Math.cos(t * .5) * c.sway + x * .5;
+    scene.environmentRotation.y = t * .35 + x * 1.3; scene.environmentRotation.x = y * .5; key.position.set(Math.cos(t * .4) * 3 + x * 2.5, 3 - y * 2, 4); // 映り込みがゆっくり流れて、傾けると光沢がきらっと動く
+    gems.forEach((m) => { m.uniforms.rot.value = t * .35 + x * 1.3; });
     c.upd.forEach((f) => f(t, dt));
   };
   return { scene, cam, tick };
