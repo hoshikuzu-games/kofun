@@ -99,7 +99,7 @@ function avatar(user, cls = '') {
   if (user.avatar_media_id) {
     return wrap(`<img class="avatar ${cls}" src="/m/${Number(user.avatar_media_id)}" alt="" loading="lazy">`);
   }
-  // 画像を設定していない人には、はにわを表示
+  // 画像のない人には、ユーザー名ごとの配色を使用
   return wrap(`<img class="avatar ${cls}" src="${haniwaAvatar(user.username)}" alt="" loading="lazy">`);
 }
 
@@ -132,8 +132,8 @@ const ICON_PATHS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
   replyarrow: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/>',
-  reply: '<path d="M8 4h8a5.5 5.5 0 0 1 5.5 5.5v3A5.5 5.5 0 0 1 16 18h-4l-5.5 3v-3.2a5.5 5.5 0 0 1-4-5.3v-3A5.5 5.5 0 0 1 8 4Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/>',
-  repost: '<path d="M3 12V9a4 4 0 0 1 4-4h12m-3.5-3.2L19 5l-3.5 3.5M21 12v3a4 4 0 0 1-4 4H5m3.5 3.2L5 19l3.5-3.5"/>',
+  reply: '<path d="M12 3C6.1 3 2.5 6.6 2.5 11.2c0 3.9 2.7 7 7.2 7.7v3c4.5-1.6 11.8-5.3 11.8-10.7C21.5 6.6 17.9 3 12 3Z"/>',
+  repost: '<path d="m1.8 8 4-4 4 4M5.8 4v11.5A3.5 3.5 0 0 0 9.3 19H12m10.2-3-4 4-4-4m4 4V8.5A3.5 3.5 0 0 0 14.7 5H12"/>',
   heart: '<path d="M12 21C9.8 19.4 2 14.4 2 8.6 2 2.9 9 1.1 12 6c3-4.9 10-3.1 10 2.6C22 14.4 14.2 19.4 12 21Z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>',
   poll: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
@@ -497,6 +497,7 @@ function postCard(p, me, { linkThread = true } = {}) {
         <form method="post" action="/posts/${p.id}/bookmark" class="inline" data-toggle="bookmark">
           <button class="act act-bookmark${p.bookmarked ? ' on' : ''}" title="ブックマーク" aria-label="ブックマーク" aria-pressed="${p.bookmarked ? 'true' : 'false'}">${icon('bookmark')}</button>
         </form>
+        <button type="button" class="act act-share" data-share="/posts/${p.id}" title="共有" aria-label="共有">${icon('share')}</button>
       </div>
       <div class="rx" data-rx="${p.id}"><button type="button" class="rx-add" title="絵文字でリアクション" aria-label="絵文字でリアクションをつける">${icon('smileplus')}</button></div>
       </div>

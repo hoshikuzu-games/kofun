@@ -29,6 +29,15 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   app.get('/', async (req, res) => {
     const tab = ['following', 'random'].includes(req.query.tab) ? req.query.tab : 'all';
     const tabs = v.tabs([['all', 'みんな', '/'], ['random', 'おすすめ', '/?tab=random'], ['following', 'フォロー中', '/?tab=following']], tab);
+    const homeTools = (winner, rank, led) => `
+      ${tabs}
+      <details class="feed-extra">
+        <summary>${v.icon('mound')}古墳ワールド<span>イベント・キリ番</span>${v.icon('back')}</summary>
+        <a class="world-art" href="/kofun"><strong>マイ古墳</strong><span>Lv. ${require('../kofun').level(req.me.kp || 0)}</span>${v.icon('back')}</a>
+        ${newyear.banner(v, winner, undefined, rank)}
+        ${led}
+      </details>
+      ${liveSpaces()}`;
     const winnerP = newyear.findWinner(db);
     const ledP = milestone.ticker(db, v);
     const rankP = newyear.ranking(db, req.me.id);
@@ -43,10 +52,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
         orderBy: '((f.id * 2654435761 + :seed * 40503) % 4294967291)', limit: `LIMIT ${feed.PAGE_SIZE}`,
       }), { me: req.me.id, seed });
       return render(req, res, 'ホーム', `
-        ${newyear.banner(v, await winnerP, undefined, await rankP)}
-        ${await ledP}
-        ${liveSpaces()}
-        ${tabs}
+        ${homeTools(await winnerP, await rankP, await ledP)}
         <section class="timeline">${v.postList(posts, req.me, null, 'まだはにわがありません。')}
         <p class="more"><a href="/?tab=random&s=${Math.floor(Math.random() * 1e9)}">もう一度シャッフル</a></p></section>`);
     }
@@ -56,10 +62,7 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       baseHref: tab === 'following' ? '/?tab=following' : '/',
     })]);
     render(req, res, 'ホーム', `
-      ${newyear.banner(v, winner, undefined, rank)}
-      ${led}
-      ${liveSpaces()}
-      ${tabs}
+      ${homeTools(winner, rank, led)}
       <section class="timeline">${v.postList(posts, req.me, moreHref,
         tab === 'following' ? 'フォロー中の人のはにわはまだありません。メンバー一覧からフォローしてみましょう。' : 'まだはにわがありません。')}</section>`);
   });
