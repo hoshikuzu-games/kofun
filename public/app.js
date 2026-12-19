@@ -1327,6 +1327,7 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     const chosen = [...form.querySelectorAll('input:checked')];
     const parts = Object.fromEntries(chosen.map(input => [input.name, input.value]));
     const card = form.querySelector('.fitting');
+    card.querySelector('.inspect-jewel').hidden = !parts.deco;
     card.className = 'fitting' + (parts.frame ? ' frame-' + parts.frame : '');
     card.querySelector('b').className = parts.plate ? 'plate plate-' + parts.plate : '';
     for (const [kind, target] of [['deco','avatar'], ['fx','fx']]) {
@@ -1336,6 +1337,7 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
       const sample = chosen.find(input => input.name === kind).nextElementSibling.firstElementChild;
       const copy = sample?.cloneNode(true);
       copy?.querySelector('.av3d')?.remove();
+      copy?.querySelector('canvas[data-sky]')?.classList.remove('lit');
       slot.replaceChildren(...(copy ? [copy] : []));
     }
     for (const button of form.querySelectorAll('[data-outfit]')) {
@@ -1357,6 +1359,21 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     form.addEventListener('click', event => {
       const button = event.target.closest('button');
       if (!button) return;
+      if (button.matches('.inspect-jewel')) {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'jewel-view';
+        dialog.setAttribute('aria-label', '飾りの拡大表示');
+        dialog.innerHTML = '<h2></h2><div class="jewel-stage"></div><p>指でなぞって光の反射を確認</p><button type="button">閉じる</button>';
+        const name = form.querySelector('input[name=deco]:checked').closest('label').querySelector('.decor-name');
+        dialog.querySelector('h2').textContent = name.firstChild.textContent;
+        const jewel = form.querySelector('[data-preview-avatar] .av-deco').cloneNode(true);
+        jewel.querySelector('.av3d')?.remove();
+        dialog.querySelector('.jewel-stage').append(jewel);
+        dialog.querySelector('button').onclick = () => dialog.close();
+        dialog.onclose = () => dialog.remove();
+        document.body.append(dialog);
+        dialog.showModal();
+      }
       if (button.dataset.part) selectPart(form, Number(button.dataset.part));
       if (button.dataset.outfit) {
         for (const input of form.querySelectorAll('input:not(:disabled)')) {

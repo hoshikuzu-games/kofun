@@ -1,3 +1,4 @@
+import { jewelry, jewelKind, atmosphereJewels } from './jewelry.js';
 // 3D 版の飾り (Three.js)。ビルド: client/build.sh → public/fx3d.js
 // WebGL は1つだけ作って使い回し、描いた絵を各要素の 2D canvas に写す (WebGL の同時個数の上限を避けるため)
 import {
@@ -17,6 +18,7 @@ let R = null; let env = null; let maxW = 0; let maxH = 0;
 function renderer() {
   if (R) return R;
   R = new WebGLRenderer({ antialias: true, alpha: true, premultipliedAlpha: true });
+  R.domElement.addEventListener('webglcontextlost', () => { document.documentElement.removeAttribute('data-fx3d'); });
   R.setClearColor(0x000000, 0); R.outputColorSpace = SRGBColorSpace; R.toneMapping = ACESFilmicToneMapping; R.toneMappingExposure = .95;
   R.setScissorTest(true); R.shadowMap.enabled = true; R.shadowMap.type = PCFSoftShadowMap;
   // 反射用の環境 (スタジオのように、明るい面を数枚置いた箱)
@@ -54,80 +56,6 @@ const bentPetal = () => { // 少し反らせた花びら
   for (let i = 0; i < p.count; i++) { const x = p.getX(i); const y = p.getY(i); p.setZ(i, x * x * 1.1 + y * y * .25); }
   g.computeVertexNormals(); return g;
 };
-
-// ---------- アイコンの輪 ----------
-const RING_STYLE = {
-  gold: { glow: '#ffcf4a' }, kofun: { glow: '#3fd98a' }, sakura: { glow: '#ff8fbf' }, ocean: { glow: '#38a8ff' },
-  aurora: { glow: '#b48cff' }, flame: { glow: '#ff7a1a' }, neon: { glow: '#37e0ff' },
-};
-function buildRing(kind) {
-  const scene = new Scene(); scene.environment = env;
-  const cam = new PerspectiveCamera(20, 1, .1, 50); cam.position.z = 5.67;
-  const grp = new Group(); scene.add(grp);
-  scene.add(new AmbientLight(0xffffff, .35)); const key = new DirectionalLight(0xffffff, 2.2); key.position.set(2, 3, 4); scene.add(key);
-  const RAD = .8; const TUBE = .1; const tor = (r = RAD, t = TUBE) => new TorusGeometry(r, t, 48, 160);
-  const extra = { upd: [], kind };
-  let ring;
-  if (kind === 'gold') ring = new Mesh(tor(), new MeshStandardMaterial({ color: 0xffc83d, metalness: 1, roughness: .2, envMapIntensity: 1.5 }));
-  else if (kind === 'kofun') {
-    ring = new Mesh(tor(), new MeshPhysicalMaterial({ color: 0x1fb86a, metalness: .15, roughness: .12, clearcoat: 1, clearcoatRoughness: .04, envMapIntensity: 1.3, transmission: 0, ior: 1.6 }));
-    const inner = new Mesh(tor(RAD, .03), new MeshStandardMaterial({ color: 0xc9a25a, metalness: 1, roughness: .25, envMapIntensity: 1.4 })); inner.position.z = .0; grp.add(inner); // 青銅の細い筋
-    inner.scale.set(1, 1, 1.0);
-  } else if (kind === 'sakura') {
-    ring = new Mesh(tor(), new MeshPhysicalMaterial({ color: 0xff8fbd, metalness: .25, roughness: .18, clearcoat: 1, envMapIntensity: 1.2 }));
-    const pg = bentPetal(); const pm = new MeshStandardMaterial({ color: 0xffc2d6, side: DoubleSide, roughness: .55, emissive: 0x401022, envMapIntensity: .6 });
-    const n = 7; const im = new InstancedMesh(pg, pm, n); const o = new Object3D(); const ph = Array.from({ length: n }, (_, i) => ({ a: (i / n) * TAU, r: RAD + rnd(.02, .16), z: rnd(-.12, .12), sp: rnd(.5, 1), tw: rnd(0, TAU), s: rnd(.13, .2) }));
-    grp.add(im);
-    extra.upd.push((t) => { ph.forEach((p, i) => { const a = p.a + t * p.sp * .7; o.position.set(Math.cos(a) * p.r, Math.sin(a) * p.r, p.z + Math.sin(t * 2 + p.tw) * .05); o.rotation.set(t * 1.6 + p.tw, t * 1.1, a + t); o.scale.setScalar(p.s); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.instanceMatrix.needsUpdate = true; });
-  } else if (kind === 'ocean') {
-    ring = new Mesh(tor(), new MeshPhysicalMaterial({ color: 0x1b86f0, metalness: .1, roughness: .05, clearcoat: 1, transparent: true, opacity: .93, envMapIntensity: 1.6, iridescence: .6 }));
-    const bg = new SphereGeometry(1, 20, 14); const bm = new MeshPhysicalMaterial({ color: 0xbfe9ff, roughness: 0, transparent: true, opacity: .35, envMapIntensity: 2 });
-    const n = 6; const im = new InstancedMesh(bg, bm, n); const o = new Object3D(); grp.add(im);
-    const ph = Array.from({ length: n }, () => ({ a: rnd(0, TAU), r: RAD + rnd(-.1, .22), s: rnd(.025, .06), sp: rnd(.4, .9), z: rnd(-.1, .1) }));
-    extra.upd.push((t) => { ph.forEach((p, i) => { const a = p.a - t * p.sp; o.position.set(Math.cos(a) * p.r, Math.sin(a) * p.r, p.z + Math.sin(t * 3 + i) * .05); o.scale.setScalar(p.s); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.instanceMatrix.needsUpdate = true; });
-  } else if (kind === 'aurora') {
-    const g = tor(); const col = new Float32Array(g.attributes.position.count * 3); const pos = g.attributes.position; const c = new Color();
-    for (let i = 0; i < pos.count; i++) { const a = Math.atan2(pos.getY(i), pos.getX(i)); c.setHSL(((a / TAU) + 1) % 1, .85, .6); col.set([c.r, c.g, c.b], i * 3); }
-    g.setAttribute('color', new Float32BufferAttribute(col, 3));
-    ring = new Mesh(g, new MeshStandardMaterial({ vertexColors: true, metalness: .25, roughness: .3, envMapIntensity: .75 }));
-    extra.upd.push((t) => { ring.rotation.z = t * .9; });
-  } else if (kind === 'flame') {
-    const g = tor(); const col = new Float32Array(g.attributes.position.count * 3); const pos = g.attributes.position; const c = new Color();
-    for (let i = 0; i < pos.count; i++) { const a = Math.atan2(pos.getY(i), pos.getX(i)); c.setHSL(.02 + .09 * (.5 + .5 * Math.sin(a * 2)), 1, .5 + .1 * Math.sin(a * 3)); col.set([c.r, c.g, c.b], i * 3); }
-    g.setAttribute('color', new Float32BufferAttribute(col, 3));
-    ring = new Mesh(g, new MeshStandardMaterial({ vertexColors: true, metalness: .2, roughness: .35, emissive: 0xff5a00, emissiveIntensity: .9 }));
-    // 炎の粒: 輪から立ちのぼる
-    const N = 60; const geo = new BufferGeometry(); const P = new Float32Array(N * 3); const S = new Float32Array(N); const C = new Float32Array(N * 3);
-    geo.setAttribute('position', new BufferAttribute(P, 3)); geo.setAttribute('size', new BufferAttribute(S, 1)); geo.setAttribute('color', new BufferAttribute(C, 3));
-    const pts = new Points(geo, new ShaderMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, vertexColors: true, uniforms: { px: { value: 1 } },
-      vertexShader: 'attribute float size; varying vec3 vC; uniform float px; void main(){ vC=color; vec4 mv=modelViewMatrix*vec4(position,1.); gl_PointSize=size*px; gl_Position=projectionMatrix*mv; }',
-      fragmentShader: 'varying vec3 vC; void main(){ float d=length(gl_PointCoord-.5)*2.; float a=1.-smoothstep(0.,1.,d); a*=a; gl_FragColor=vec4(vC*a, a); }' }));
-    pts.renderOrder = 5; grp.add(pts); extra.pts = pts;
-    const st = Array.from({ length: N }, () => ({ life: rnd(0, 1), a: rnd(0, TAU), sp: rnd(.5, 1.1) }));
-    extra.upd.push((t, dt) => {
-      st.forEach((s, i) => {
-        s.life += dt * s.sp; if (s.life > 1) { s.life = 0; s.a = rnd(0, TAU); s.sp = rnd(.5, 1.1); }
-        const L = s.life; const r = RAD + (1 - L) * .02; const x = Math.cos(s.a) * r; const y = Math.sin(s.a) * r;
-        P.set([x * (1 + L * .12) + Math.sin(t * 5 + i) * .03 * L, y * (1 + L * .12) + L * .2, .05], i * 3);
-        S[i] = Math.sin(Math.min(1, L * 1.1) * Math.PI) * 22 * DPR() * (.5 + (i % 3) * .3);
-        c.setHSL(.13 - L * .08, 1, .66 - L * .1); C.set([c.r, c.g, c.b], i * 3);
-      });
-      geo.attributes.position.needsUpdate = geo.attributes.size.needsUpdate = geo.attributes.color.needsUpdate = true;
-    });
-  } else if (kind === 'neon') {
-    ring = new Mesh(tor(RAD, .045), new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
-    const mk = (r, o) => { const m = new Mesh(tor(RAD, r), new MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: o, blending: AdditiveBlending, depthWrite: false })); grp.add(m); return m; };
-    const g1 = mk(.085, .55); const g2 = mk(.14, .22);
-    extra.upd.push((t) => { const col = new Color().setHSL((.5 + .25 * (.5 + .5 * Math.sin(t * .8))) % 1, 1, .6); g1.material.color.copy(col); g2.material.color.copy(col); });
-  }
-  if (ring) grp.add(ring); extra.ring = ring; extra.grp = grp;
-  extra.tick = (t, dt) => {
-    const wob = kind === 'neon' ? .25 : .5;
-    grp.rotation.x = Math.sin(t * .9) * wob; grp.rotation.y = Math.cos(t * .7) * wob;
-    extra.upd.forEach((f) => f(t, dt));
-  };
-  return { scene, cam, extra };
-}
 
 // ---------- プロフィールエフェクト ----------
 function buildFx(kind, aspect) {
@@ -424,31 +352,98 @@ function buildVillage(rows) {
 const targets = new Set(); let raf = 0; let last = 0;
 function sizeOf(el, scale = 1) { const r = el.getBoundingClientRect(); return { w: Math.max(1, Math.round(r.width * scale)), h: Math.max(1, Math.round(r.height * scale)) }; }
 
+// 同じ種類の小さな輪は一度だけ描き、表示中のアイコンに配る。
+const jewels = new Map();
+function paintRing(T, now, dt) {
+  const { el, kind, cv, ctx } = T;
+  const zoom = !!el.closest('.jewel-view');
+  const hero = zoom || !!el.closest('.profile-row,.fitting');
+  const side = zoom ? 324 : hero ? 120 : 72;
+  const key = kind + ':' + side + ':' + hero;
+  let source = jewels.get(key);
+  if (!source) {
+    const surface = document.createElement('canvas');
+    surface.width = surface.height = Math.round(side*DPR());
+    source = { cv:surface, ctx:surface.getContext('2d'), w:side, h:side, b:jewelry(kind,env,hero), stamp:-Infinity };
+    jewels.set(key,source);
+    if (jewels.size > 16) {
+      const oldest = jewels.keys().next().value;
+      const old = jewels.get(oldest);
+      old.b.scene.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); o.shadow?.dispose(); });
+      jewels.delete(oldest);
+    }
+  }
+  const staticIcon = !!el.closest('.decor-opt,.outfits');
+  if (now !== source.stamp && (hero || now-source.stamp >= 1000/24 || !T.painted)) {
+    const control = el.closest('.jewel-view,.profile,.fitting');
+    source.b.tick(now*.001,dt,control?._aimX,control?._aimY,reduce);
+    draw(source,source.b.scene,source.b.cam);
+    source.stamp=now;
+  }
+  if (T.stamp !== source.stamp) {
+    if (cv.width !== source.cv.width) cv.width=cv.height=source.cv.width;
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.drawImage(source.cv,0,0);
+    T.stamp=source.stamp;
+    T.painted=true;
+    cv.classList.add('polished');
+  }
+  return !staticIcon;
+}
 function addRing(span) {
   if (span._r3) return;
-  const kind = [...span.classList].map((c) => c.replace('deco-', '')).find((k) => RING_STYLE[k]); if (!kind) return;
-  renderer();
-  const cv = document.createElement('canvas'); cv.className = 'av3d'; cv.setAttribute('aria-hidden', 'true'); span.style.setProperty('--glow', RING_STYLE[kind].glow); span.appendChild(cv);
-  const b = buildRing(kind); const T = { el: span, cv, ctx: cv.getContext('2d'), w: 0, h: 0, vis: true, t: rnd(0, 20), b, type: 'ring' };
-  span._r3 = T;
-  const resize = () => { const s = sizeOf(span, 1.44); if (!s.w) return; T.w = s.w; T.h = s.w; const d = DPR(); cv.width = Math.round(T.w * d); cv.height = Math.round(T.w * d); };
-  resize(); new ResizeObserver(resize).observe(span);
-  new IntersectionObserver((e) => { T.vis = e[0].isIntersecting; kick(); }).observe(span);
-  targets.add(T); render(T, 0);
+  const kind=jewelKind(span);
+  if (!kind) return;
+  const cv=document.createElement('canvas');
+  cv.className='av3d'; cv.setAttribute('aria-hidden','true');
+  span.appendChild(cv);
+  const T={el:span,cv,ctx:cv.getContext('2d'),kind,type:'ring',vis:false};
+  span._r3=T;
+  T.observer=new IntersectionObserver(([entry]) => {
+    T.vis=entry.isIntersecting && entry.intersectionRect.width>0;
+    if (T.vis && reduce) paintRing(T,0,0);
+    if (T.vis) kick();
+  });
+  T.observer.observe(span);
+  targets.add(T);
+}
+function releaseBanner(T) {
+  T.b?.scene.traverse(o => {
+    o.geometry?.dispose();
+    o.material?.map?.dispose();
+    o.material?.dispose();
+    if (o.isInstancedMesh) o.dispose();
+  });
+  T.b=null;
 }
 function addBanner(cv) {
-  if (cv._f3 || !['snow', 'petals', 'stars', 'fireflies', 'bubbles'].includes(cv.dataset.fx)) return;
-  renderer();
-  const T = { el: cv, cv, ctx: cv.getContext('2d'), w: 0, h: 0, vis: true, t: rnd(0, 50), type: 'fx', kind: cv.dataset.fx, b: null };
-  cv._f3 = T;
-  const resize = () => { const s = sizeOf(cv); if (!s.w) return; const d = DPR(); T.w = s.w; T.h = s.h; cv.width = Math.round(s.w * d); cv.height = Math.round(s.h * d); T.b = buildFx(T.kind, s.w / s.h); };
-  resize(); new ResizeObserver(() => { const s = sizeOf(cv); if (Math.abs(s.w - T.w) > 2 || Math.abs(s.h - T.h) > 2) resize(); }).observe(cv);
-  new IntersectionObserver((e) => { T.vis = e[0].isIntersecting; kick(); }).observe(cv);
-  targets.add(T); render(T, 0);
+  const kind=cv.dataset.fx || cv.dataset.sky;
+  if (cv._f3 || (!cv.dataset.sky && !handles(cv))) return;
+  const T={el:cv,cv,ctx:cv.getContext('2d'),vis:false,w:0,h:0,type:'fx',kind,t:rnd(0,50)};
+  cv._f3=T;
+  const resize=()=>{
+    if (!T.vis || !cv.isConnected) return;
+    const w=cv.clientWidth, h=cv.clientHeight;
+    if (!w || !h || (w===T.w && h===T.h)) return;
+    releaseBanner(T);
+    T.w=w; T.h=h;
+    cv.width=Math.round(w*DPR()); cv.height=Math.round(h*DPR());
+    T.b=cv.dataset.sky ? atmosphereJewels(kind,env,w/h) : buildFx(kind,w/h);
+    render(T,0);
+    cv.classList.add('lit');
+  };
+  T.sizeObserver=new ResizeObserver(resize);
+  T.sizeObserver.observe(cv);
+  T.observer=new IntersectionObserver(([entry])=>{
+    T.vis=entry.isIntersecting && entry.intersectionRect.width>0;
+    if (T.vis) { resize(); kick(); }
+  });
+  T.observer.observe(cv);
+  targets.add(T);
 }
 function render(T, dt) {
   if (!T.w || !T.b) return; T.t += dt;
-  if (T.type === 'ring') T.b.extra.tick(T.t, dt); else T.b.tick(T.t, dt);
+  T.b.tick(T.t, dt);
   if (T.type === 'k' || T.type === 'v') { T.b.cam.aspect = T.w / T.h; T.b.cam.updateProjectionMatrix(); }
   draw(T, T.b.scene, T.b.cam);
   if (T.type === 'v') labelsOf(T);
@@ -508,31 +503,53 @@ function addVillage(stage) {
   targets.add(T); render(T, 0);
 }
 function loop(now) {
-  raf = 0; const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; let n = 0;
+  raf=0;
+  const dt=Math.min(.05,(now-last)/1000 || 0);
+  last=now;
+  let animate=false;
+  const zoom=document.querySelector('.jewel-view[open]');
   for (const T of targets) {
-    if (!T.el.isConnected) { targets.delete(T); continue; }
-    if (T.vis && n < 14) { render(T, dt); n++; }
+    if (!T.el.isConnected) continue;
+    if (!T.vis || (zoom && !zoom.contains(T.el))) continue;
+    if (T.type==='ring') {
+      if (T.painted && T.el.closest('.decor-opt,.outfits')) continue;
+      if (paintRing(T,now,dt)) animate=true;
+    } else {
+      if (T.type==='fx' && T.el.closest('.decor-sw')) continue;
+      render(T,dt);
+      animate=true;
+    }
   }
-  if (n && !document.hidden && !reduce) raf = requestAnimationFrame(loop);
+  if (animate && !document.hidden && !reduce) raf=requestAnimationFrame(loop);
 }
 function kick() { if (!raf && !reduce && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } }
 
 // 傾きと反射: プロフィールカードを指に合わせて傾ける
 function tiltCard(card) {
-  if (card._tilt) return; card._tilt = true;
-  const glare = document.createElement('div'); glare.className = 'glare3d'; card.appendChild(glare);
+  if (card._tilt || reduce) return; card._tilt = true;
+  if (card.matches('.profile')) { const glare = document.createElement('div'); glare.className = 'glare3d'; card.appendChild(glare); }
   let busy = false;
   const move = (x, y) => { const r = card.getBoundingClientRect(); const px = Math.max(0, Math.min(1, (x - r.left) / r.width)); const py = Math.max(0, Math.min(1, (y - r.top) / r.height));
+    card._aimX=2*px-1; card._aimY=2*py-1;
+    if (!card.matches('.profile[class*="frame-"]')) return;
     card.style.setProperty('--ry', `${(px - .5) * 9}deg`); card.style.setProperty('--rx', `${(.5 - py) * 7}deg`); card.style.setProperty('--gx', `${px * 100}%`); card.style.setProperty('--gy', `${py * 100}%`); card.classList.add('tilting'); };
+  card.addEventListener('pointerdown', e => move(e.clientX,e.clientY));
   card.addEventListener('pointermove', (e) => { if (!busy) { busy = true; requestAnimationFrame(() => { busy = false; }); move(e.clientX, e.clientY); } });
-  const rest = () => { card.classList.remove('tilting'); card.style.removeProperty('--ry'); card.style.removeProperty('--rx'); };
+  const rest = () => { card._aimX=card._aimY=0; card.classList.remove('tilting'); card.style.removeProperty('--ry'); card.style.removeProperty('--rx'); };
   card.addEventListener('pointerleave', rest); card.addEventListener('pointerup', () => setTimeout(rest, 400)); card.addEventListener('pointercancel', rest);
 }
 
 function scan() {
+  for (const T of targets) {
+    if (T.el.isConnected) continue;
+    T.observer?.disconnect();
+    T.sizeObserver?.disconnect();
+    if (T.type==='fx') releaseBanner(T);
+    targets.delete(T);
+  }
   document.querySelectorAll('.av-deco').forEach(addRing);
-  document.querySelectorAll('canvas.fx-canvas[data-fx]').forEach(addBanner);
-  document.querySelectorAll('.profile[class*="frame-"]').forEach(tiltCard);
+  document.querySelectorAll('canvas.fx-canvas[data-fx],canvas[data-sky]').forEach(addBanner);
+  document.querySelectorAll('.profile,.fitting,.jewel-view').forEach(tiltCard);
   document.querySelectorAll('.kofun-stage[data-kofun]').forEach(addKofun);
   document.querySelectorAll('.village-stage[data-village]').forEach(addVillage);
   kick();

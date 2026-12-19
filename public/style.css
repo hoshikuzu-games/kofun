@@ -1414,9 +1414,9 @@ html[data-skin="helsinki"] #splash .sp-g { transform-origin: 50px 70px; }
 .decor-sw .plate { font-size: 13px; }
 
 /* ===== 3D 表示 (html[data-fx3d="1"]): 輪は three.js の canvas、カードは傾いて光る ===== */
-html[data-fx3d="1"] .av-deco::before, html[data-fx3d="1"] .av-deco::after { display: none; }
+html[data-fx3d="1"] .av-deco:has(> .polished)::before, html[data-fx3d="1"] .av-deco:has(> .polished)::after { display:none; }
 .av3d { position: absolute; left: -22%; top: -22%; width: 144%; height: 144%; z-index: 2; pointer-events: none; }
-html[data-fx3d="1"] .av-deco { box-shadow: 0 0 12px 4px color-mix(in srgb, var(--glow, transparent) 55%, transparent); }
+html:not([data-fx3d]) .av3d { display:none; }
 html[data-fx3d="1"] .plate { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -3px 6px rgba(0, 0, 0, .3), 0 1px 0 rgba(0, 0, 0, .35), 0 2px 0 rgba(0, 0, 0, .28), 0 3px 0 rgba(0, 0, 0, .22), 0 7px 12px var(--pg, rgba(0, 0, 0, .3)); transform: perspective(260px) rotateX(10deg) rotateY(var(--ps, 0deg)); animation: plate-sway 5s ease-in-out infinite alternate; }
 @keyframes plate-sway { from { --ps: -7deg; } to { --ps: 7deg; } }
 @property --ps { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
@@ -1986,3 +1986,40 @@ html .av-deco:is(.deco-jade,.deco-luna,.deco-maplefall)::after {
   .fitting { position:sticky; top:calc(70px + env(safe-area-inset-top)); z-index:5; }
   .decor-opt,.decor-form button { scroll-margin-top:calc(258px + env(safe-area-inset-top)); }
 }
+
+/* 立体の輪は描画が完了してから平面の飾りと切り替える */
+.av3d { filter:drop-shadow(0 1px 1px #0007); }
+.profile .av3d,.fitting .av3d { filter:drop-shadow(0 2px 1px #18090088) drop-shadow(0 4px 4px #17090842); }
+html[data-fx3d="1"] .profile[class*="frame-"]:not(.tilting),html[data-fx3d="1"] .plate {
+  animation:none; transform:none;
+}
+html[data-fx3d="1"] .plate::after { opacity:.45; animation-duration:7s; }
+html[data-fx3d="1"] .profile[class*="frame-"] { box-shadow:0 2px 1px #0005,0 9px 22px #0a0a172b; }
+html[data-fx3d="1"] .profile[class*="frame-"]::after,.fitting[class*="frame-"]::after {
+  display:block; content:''; pointer-events:none; position:absolute; inset:-4px; border-radius:19px;
+  background:none; mask:none; padding:0; animation:none;
+  box-shadow:inset 0 1px 1px #fff9,inset 0 -2px 2px #11060773,0 2px 3px #0d071a38;
+}
+.decor-form button.inspect-jewel {
+  position:absolute; z-index:3; top:8px; right:8px; min-height:36px; color:#fff;
+  border:1px solid #fff6; background:#0a111ab8; font-size:12px; padding:5px 10px;
+}
+.inspect-jewel .icon { width:15px; height:15px; }
+.inspect-jewel[hidden],html:not([data-fx3d]) .jewel-view p { display:none; }
+.jewel-view {
+  width:min(93vw,460px); padding:24px 12px; border-radius:26px; border:1px solid #ffffff30; text-align:center;
+  background:radial-gradient(ellipse at 45% 35%,#33454d,#101820 61%,#070b10); color:#fff;
+  box-shadow:0 24px 80px #0008;
+}
+.jewel-view::backdrop { background:#03070bc9; backdrop-filter:blur(8px); }
+.jewel-view h2 { margin:0; font-size:19px; letter-spacing:.08em; }
+.jewel-stage { display:grid; place-items:center; aspect-ratio:1; touch-action:none; cursor:grab; }
+.jewel-stage .av-deco { width:70%; box-shadow:0 14px 21px #0009; }
+.jewel-stage .avatar { width:100%;height:auto;aspect-ratio:1; }
+.jewel-stage .av3d { filter:drop-shadow(0 2px 2px #0a0304c2) drop-shadow(0 8px 5px #08000380); }
+.jewel-view p { margin:0 0 19px; color:#d7e1ea; font-size:13px; }
+.jewel-view button { min-width:132px; min-height:44px; background:#fff2; border:1px solid #fff4; color:white; }
+@media(prefers-reduced-motion:reduce) { .jewel-view p { display:none; } }
+.relic-sky canvas[data-sky] { position:absolute; inset:0; width:100%; height:100%; z-index:1; }
+html[data-fx3d="1"] .relic-sky:has(.lit) i,html:not([data-fx3d]) canvas[data-sky] { display:none; }
+.jewel-view h2 { color:#fff; }

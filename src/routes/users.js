@@ -11,14 +11,14 @@ const K = require('../kofun');
 // プロフィール上部の動く飾り (点を CSS で漂わせる)
 const fxLayer = (fx) => {
   const k = pickDecor('fx', fx);
-  if (sets.some(([name]) => name === k)) return `<span class="relic-sky sky-${k}" aria-hidden="true">${'<i></i>'.repeat(8)}</span>`;
+  if (sets.some(([name]) => name === k)) return `<span class="relic-sky sky-${k}" aria-hidden="true">${'<i></i>'.repeat(8)}<canvas data-sky="${k}"></canvas></span>`;
   return k ? `<canvas class="fx-canvas" data-fx="${k}" aria-hidden="true"></canvas>` : '';
 };
 // 設定の「飾り」: 見本を見ながら選ぶ
 const decorSection = (me, v, fx3d) => { const lv = me.is_admin ? 99 : K.level(me.kp || 0); return `<div>
         <form method="post" action="/settings/decor" class="decor-form">
           <div class="fitting" aria-label="プレビュー">
-            <div class="fitting-cover">${me.header_media_id ? `<img src="/media/${Number(me.header_media_id)}" alt="" loading="lazy">` : ''}<span data-preview-fx></span></div>
+            <button type="button" class="inspect-jewel" hidden>${v.icon('search')} 拡大</button><div class="fitting-cover">${me.header_media_id ? `<img src="/media/${Number(me.header_media_id)}" alt="" loading="lazy">` : ''}<span data-preview-fx></span></div>
             <div class="fitting-id"><span data-preview-avatar></span><div><b>${v.esc(me.display_name)}${v.check(me)}</b><small>@${v.esc(me.username)}</small></div></div>
           </div>
           <div class="outfits">${sets.map(([k, name]) => `<button type="button" class="secondary" data-outfit="${k}">${v.avatar({...me,deco:k})}${name}</button>`).join('')}</div>
