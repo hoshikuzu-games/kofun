@@ -337,6 +337,11 @@ const COLUMNS = [
   ['bookmarks', 'folder_id', 'INTEGER'], // ブックマークのフォルダ (NULL = 未分類)
   ['users', 'deleted_at', 'INTEGER'], // 本人が削除した時刻 (30日以内なら復活できる)
   ['users', 'purged_at', 'INTEGER'], // 中身を完全に消した時刻
+  ['users', 'frozen_at', 'INTEGER'], // 管理者が凍結した時刻 (NULL = 凍結されていない)。認められるまでログイン・復活できない
+  ['users', 'freeze_reason', 'TEXT'], // 凍結の理由 (本人に見せる)
+  ['users', 'appeal', 'TEXT'], // 本人からの申し立て (管理者の確認待ち)
+  ['users', 'appeal_at', 'INTEGER'],
+  ['users', 'appeal_rejected_at', 'INTEGER'], // 申し立てを認めなかった時刻 (24時間たつと、また送れる)
   ['users', 'birth_year', 'INTEGER'], // 生年月日 (年は任意)
   ['users', 'birth_month', 'INTEGER'],
   ['users', 'birth_day', 'INTEGER'],

@@ -199,6 +199,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
 
   // ---- ログイン不要の画面 ----
   require('./routes/auth')(app, ctx);
+  require('./routes/freeze')(app, ctx); // 凍結の申し立て (ログイン前) と、管理者の凍結・解除
 
   // ---- ここから下はログイン必須 (メンバー以外には何も見せない) ----
   app.use((req, res, next) => (req.me ? next() : res.redirect('/login')));

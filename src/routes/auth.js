@@ -1,5 +1,6 @@
 // ログイン・ログアウト・招待コードでの登録
 const { clientIp } = require('../clientip');
+const { frozenPage, issueToken } = require('./freeze');
 const { RESTORE_SECONDS, restore } = (() => { const m = require('../accountdelete'); return { ...m, RESTORE_SECONDS: m.RESTORE_DAYS * 86400 }; })();
 
 module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, flash, render, setSessionCookie, tooMany, recordFailure, clearFailures, logAccess }) => {
@@ -53,6 +54,10 @@ module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, fl
       flash(res, 'error', 'アカウントIDまたはパスワードが違います。');
       return res.redirect('/restore');
     }
+    if (user.frozen_at) { // 凍結中は、自分では復活できない
+      await logAccess(req, user.id, 'ログイン失敗(凍結中)');
+      return render(req, res, 'アカウントの凍結', frozenPage(v, user, issueToken(user.id)), 403);
+    }
     if (user.is_active) { flash(res, 'ok', 'このアカウントは削除されていません。ログインしてください。'); return res.redirect('/login'); }
     if (!user.deleted_at || user.purged_at || user.deleted_at <= Math.floor(Date.now() / 1000) - RESTORE_SECONDS) {
       flash(res, 'error', 'このアカウントは復活できません (削除から30日たったか、削除されたものではありません)。');
@@ -81,6 +86,11 @@ module.exports = (app, { db, v, auth, USERNAME_RE, normalizeUsername, COOKIE, fl
       return res.redirect('/login');
     }
     const ok = auth.verifyPassword(String(password), user ? user.password_hash : auth.DUMMY_HASH);
+    if (user && ok && user.frozen_at) { // 凍結中: 理由と、申し立ての欄を見せる
+      clearFailures(key);
+      await logAccess(req, user.id, 'ログイン失敗(凍結中)');
+      return render(req, res, 'アカウントの凍結', frozenPage(v, user, issueToken(user.id)), 403);
+    }
     if (user && ok && !user.is_active && user.deleted_at && !user.purged_at && user.deleted_at > Math.floor(Date.now() / 1000) - RESTORE_SECONDS) {
       flash(res, 'error', 'このアカウントは削除されています。30日以内なら、下の「削除したアカウントを復活」から戻せます。');
       return res.redirect('/restore');

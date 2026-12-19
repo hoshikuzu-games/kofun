@@ -2557,3 +2557,56 @@ test('すでにあるアカウントを、パスワードで確かめて追加�
   await alice('/posts', { method: 'POST', form: { body: '切り替えた投稿' } });
   assert.equal((await db.get("SELECT u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.body = '切り替えた投稿'")).username, 'bob');
 });
+
+test('凍結されたアカウントは、管理者が認めるまでログインも復活もできない', async (t) => {
+  const { db, base, admin, alice, bob, id } = await world(t);
+  await bob('/accounts', { method: 'POST', form: { username: 'bob_sub', display_name: 'ボブ2', password: 'password1' } });
+  const bobId = await id('bob');
+  assert.equal((await bob('/')).status, 200);
+  // 管理者以外は凍結できない
+  await alice(`/admin/users/${bobId}/freeze`, { method: 'POST', form: { reason: 'x' } });
+  assert.equal((await db.get('SELECT frozen_at FROM users WHERE id = ?', [bobId])).frozen_at, null);
+
+  await admin(`/admin/users/${bobId}/freeze`, { method: 'POST', form: { reason: 'ルール違反', group: '1' } });
+  assert.ok((await db.get("SELECT frozen_at FROM users WHERE username = 'bob_sub'")).frozen_at, '同じ人のアカウントも凍結');
+  assert.match((await bob('/')).location, /\/login/, 'すぐにログアウトされる');
+  assert.match((await admin('/admin')).text, /凍結中/);
+
+  // ログインすると凍結の画面。自分で復活・利用再開はできない
+  const fresh = client(base);
+  let r = await fresh('/login', { method: 'POST', form: { username: 'bob', password: 'password1' } });
+  assert.equal(r.status, 403);
+  assert.match(r.text, /凍結されています/);
+  assert.match(r.text, /ルール違反/);
+  assert.match((await fresh('/')).location, /\/login/);
+  r = await fresh('/restore', { method: 'POST', form: { username: 'bob', password: 'password1' } });
+  assert.equal(r.status, 403);
+  assert.equal((await db.get('SELECT is_active FROM users WHERE id = ?', [bobId])).is_active, 0);
+  await admin(`/admin/users/${bobId}/toggle`, { method: 'POST' }); // 「再開」では戻らない
+  assert.equal((await db.get('SELECT is_active FROM users WHERE id = ?', [bobId])).is_active, 0);
+  // パスワードが違うと凍結の画面も出ない
+  r = await client(base)('/login', { method: 'POST', form: { username: 'bob', password: 'wrongpass' } });
+  assert.doesNotMatch(r.text || '', /凍結されています/);
+
+  // 申し立て: 鍵がないと送れない
+  await client(base)('/frozen/appeal', { method: 'POST', form: { token: 'nope', appeal: 'いたずら' } });
+  assert.equal((await db.get('SELECT appeal FROM users WHERE id = ?', [bobId])).appeal, null);
+  r = await fresh('/login', { method: 'POST', form: { username: 'bob', password: 'password1' } });
+  const token = r.text.match(/name="token" value="([^"]+)"/)[1];
+  r = await fresh('/frozen/appeal', { method: 'POST', form: { token, appeal: 'ごめんなさい。もうしません' } });
+  assert.match(r.text, /申し立てを受け付けました/);
+  assert.match((await admin('/admin')).text, /ごめんなさい。もうしません/);
+
+  // 認めない → 凍結のまま。すぐには送り直せない
+  await admin(`/admin/users/${bobId}/reject-appeal`, { method: 'POST' });
+  r = await fresh('/login', { method: 'POST', form: { username: 'bob', password: 'password1' } });
+  assert.match(r.text, /認められませんでした/);
+  assert.doesNotMatch(r.text, /name="token"/);
+
+  // 認める → 同じ人のアカウントも一緒に戻り、ログインできる
+  await admin(`/admin/users/${bobId}/unfreeze`, { method: 'POST' });
+  assert.equal((await db.get("SELECT is_active FROM users WHERE username = 'bob_sub'")).is_active, 1);
+  r = await fresh('/login', { method: 'POST', form: { username: 'bob', password: 'password1' } });
+  assert.equal(r.location, '/');
+  assert.equal((await fresh('/')).status, 200);
+});

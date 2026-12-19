@@ -18,13 +18,19 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
       (SELECT body FROM posts WHERE r.kind = 'post' AND id = CAST(r.target AS INTEGER)) AS post_body
       FROM reports r JOIN users ru ON ru.id = r.reporter_id JOIN users ou ON ou.id = r.owner_id
       WHERE r.status = 'open' ORDER BY r.created_at DESC LIMIT 100`);
+    const appeals = users.filter((u) => u.frozen_at && u.appeal_at).sort((a, b) => a.appeal_at - b.appeal_at);
     const { REASONS } = require('./reports');
     const now = Math.floor(Date.now() / 1000);
     const origin = `${req.protocol}://${req.get('host')}`;
     render(req, res, '管理', `
       <div class="control-center">
       <h1>管理</h1>
-      <p class="center-sub"><b>${users.length}</b> メンバー <span>未対応の通報 <b>${reports.length}${reports.length === 100 ? '以上' : ''}</b> 件</span></p>
+      <p class="center-sub"><b>${users.length}</b> メンバー <span>未対応の通報 <b>${reports.length}${reports.length === 100 ? '以上' : ''}</b> 件</span>${appeals.length ? ` <span>凍結の申し立て <b>${appeals.length}</b> 件</span>` : ''}</p>
+      ${appeals.length ? `<section class="card" id="frozen"><h2>凍結の申し立て</h2>
+        <ul class="dev-list">${appeals.map((u) => `<li><b>${v.esc(u.display_name)}</b> <span class="handle">@${v.esc(u.username)}</span> <span class="hint">${v.formatDate(u.appeal_at)} · 凍結の理由: ${v.esc(u.freeze_reason || 'なし')}</span>
+          <blockquote class="frozen-appeal">${v.esc(u.appeal)}</blockquote>
+          <form method="post" action="/admin/users/${u.id}/unfreeze" class="inline" data-confirm="@${v.esc(u.username)} の凍結を解きますか？"><input type="hidden" name="back" value="list"><button>認める (凍結を解く)</button></form>
+          <form method="post" action="/admin/users/${u.id}/reject-appeal" class="inline"><input type="hidden" name="back" value="list"><button class="secondary">認めない</button></form></li>`).join('')}</ul></section>` : ''}
       <label class="pref-find" hidden>${v.icon('search')}<input type="search" aria-label="管理項目を検索" placeholder="管理項目を検索" autocomplete="off"></label>
       <p class="empty" data-no-pref hidden>一致する項目がありません。</p>
       <section class="pref-group"><h2>コミュニティ</h2>
@@ -39,7 +45,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
             <td><a href="/u/${v.esc(u.username)}">${v.esc(u.display_name)}${v.check(u)}</a> <span class="handle">@${v.esc(u.username)}</span>${u.is_admin ? ' <span class="badge">管理者</span>' : ''}${u.same_person > 1 ? ` <span class="badge">同じ人のアカウント ${u.same_person}つ</span>` : ''}${u.is_private ? ' <span class="badge">鍵</span>' : ''}
               <br><span class="hint">${v.formatDate(u.created_at)} 登録${u.made_by ? ` · 作成元: <a href="/u/${v.esc(u.made_by)}">@${v.esc(u.made_by)}</a> (1つ目のアカウント)` : ''}</span></td>
             <td data-label="はにわ">${u.post_count}</td>
-            <td data-label="状態">${u.is_active ? '有効' : u.purged_at ? '削除済み(完全)' : u.deleted_at ? '本人が削除' : '停止中'}</td>
+            <td data-label="状態">${u.frozen_at ? (u.appeal_at ? '<b>凍結中 (申し立てあり)</b>' : '凍結中') : u.is_active ? '有効' : u.purged_at ? '削除済み(完全)' : u.deleted_at ? '本人が削除' : '停止中'}</td>
             <td class="nowrap"><a href="/admin/users/${u.id}">操作・バッジ</a><br><a href="/admin/users/${u.id}/devices">端末・ログイン</a></td>
           </tr>`).join('')}</tbody>
         </table>
@@ -160,7 +166,17 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
           ${u.id !== req.me.id ? `
           <h2>アカウントの管理</h2>
           <form method="post" action="/admin/users/${u.id}/reset-password" class="inline" data-confirm="@${v.esc(u.username)} のパスワードを再設定しますか？"><button class="link">パスワード再設定</button></form>
-          <form method="post" action="/admin/users/${u.id}/toggle" class="inline"><input type="hidden" name="back" value="1"><button class="link ${u.is_active ? 'danger' : ''}">${u.is_active ? '利用停止' : '再開'}</button></form>` : ''}
+          ${u.frozen_at ? '' : `<form method="post" action="/admin/users/${u.id}/toggle" class="inline"><input type="hidden" name="back" value="1"><button class="link ${u.is_active ? 'danger' : ''}">${u.is_active ? '利用停止' : '再開'}</button></form>`}
+          <h2>凍結</h2>
+          ${u.frozen_at ? `<p><b>凍結中</b> (${v.formatDate(u.frozen_at)}〜)${u.freeze_reason ? ` · 理由: ${v.esc(u.freeze_reason)}` : ''}</p>
+            ${u.appeal_at ? `<p>申し立て (${v.formatDate(u.appeal_at)}):</p><blockquote class="frozen-appeal">${v.esc(u.appeal)}</blockquote>
+              <form method="post" action="/admin/users/${u.id}/reject-appeal" class="inline"><button class="link">申し立てを認めない</button></form>` : `<p class="hint">${u.appeal_rejected_at ? `前の申し立ては ${v.formatDate(u.appeal_rejected_at)} に認めませんでした。` : 'まだ申し立てはありません。'}</p>`}
+            <form method="post" action="/admin/users/${u.id}/unfreeze" class="inline" data-confirm="@${v.esc(u.username)} の凍結を解きますか？"><button class="link">認める (凍結を解く)</button></form>`
+          : u.is_admin ? '<p class="hint">管理者のアカウントは凍結できません。</p>' : `<p class="hint">凍結すると、すぐにログアウトされ、ログインも「削除したアカウントを復活」もできなくなります。本人はログイン画面から申し立てを送れ、管理者が認めるまで戻りません。</p>
+            <form method="post" action="/admin/users/${u.id}/freeze" class="stack" data-confirm="@${v.esc(u.username)} を凍結しますか？">
+              <label>理由 (本人に見せます。任意)<input name="reason" maxlength="200"></label>
+              <label class="check"><input type="checkbox" name="group" value="1" checked> 同じ人の他のアカウントもまとめて凍結</label>
+              <button class="danger">凍結する</button></form>`}` : ''}
         </div>
       </section>`);
   });
@@ -276,6 +292,7 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
     const user = await db.get('SELECT * FROM users WHERE id = ?', [id]);
     if (!user) return res.status(404).send('Not Found');
     if (user.purged_at) { flash(res, 'error', '完全に削除されたアカウントは戻せません。'); return res.redirect('/admin'); }
+    if (user.frozen_at) { flash(res, 'error', '凍結中のアカウントは、「凍結」の欄から解いてください。'); return res.redirect(`/admin/users/${id}`); }
     await db.run('UPDATE users SET is_active = ?, deleted_at = NULL WHERE id = ?', [user.is_active ? 0 : 1, id]);
     if (user.is_active) await db.run('DELETE FROM sessions WHERE user_id = ?', [id]); // 停止したら即ログアウト
     flash(res, 'ok', `@${user.username} を${user.is_active ? '利用停止' : '再開'}しました。`);
