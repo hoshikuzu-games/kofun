@@ -43,6 +43,7 @@ function chunks(text) {
 }
 
 class QuotaError extends Error {}
+let quotaUntil = 0; // サーバーの無料の回数が尽きたら、しばらく外へ送らない (その間は、見ている人の端末で訳す)
 
 // 外の翻訳サービスへ送る (テストではこれを差し替える)
 let provider = async (text, from, to) => {
@@ -56,7 +57,7 @@ let provider = async (text, from, to) => {
   if (!data || Number(data.responseStatus) !== 200) throw new Error(`translate ${res.status} ${data?.responseDetails || ''}`);
   return { text: String(data.responseData.translatedText || ''), from: data.responseData.detectedLanguage || from };
 };
-const setProvider = (fn) => { provider = fn; };
+const setProvider = (fn) => { provider = fn; quotaUntil = 0; };
 
 const decode = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
@@ -66,12 +67,14 @@ async function translatePost(db, post, to) {
   const hash = crypto.createHash('sha1').update(body).digest('hex');
   const hit = await db.get('SELECT text, src_lang FROM translations WHERE post_id = ? AND lang = ? AND src_hash = ?', [post.id, to, hash]);
   if (hit) return { text: hit.text, from: hit.src_lang, to, cached: true };
+  if (Date.now() < quotaUntil) throw new QuotaError('quota');
   const guess = guessLang(body);
   let from = guess;
   const parts = [];
   for (const c of chunks(body)) {
     if (!c.trim()) { parts.push(c); continue; }
-    const r = await provider(c.trim(), guess, to);
+    let r;
+    try { r = await provider(c.trim(), guess, to); } catch (e) { if (e instanceof QuotaError) quotaUntil = Date.now() + 3600_000; throw e; }
     if (from === 'auto' && r.from && r.from !== 'auto') from = String(r.from).split('-')[0];
     parts.push(c.replace(c.trim(), decode(r.text)));
   }

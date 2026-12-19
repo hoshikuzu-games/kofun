@@ -1460,6 +1460,39 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
       body.after(btn);
     }
   };
+  // サーバーで訳せないときは、この端末から直接訳す (端末ごとに無料の回数がある)。MyMemory → だめなら Google 翻訳
+  const enc = new TextEncoder();
+  const pieces = (text) => {
+    const out = []; let cur = '';
+    for (const ch of text) { if (enc.encode(cur + ch).length > 450) { const cut = Math.max(cur.lastIndexOf('\n'), cur.lastIndexOf('。'), cur.lastIndexOf('. ')); if (cut > 100) { out.push(cur.slice(0, cut + 1)); cur = cur.slice(cut + 1); } else { out.push(cur); cur = ''; } } cur += ch; }
+    if (cur) out.push(cur);
+    return out;
+  };
+  const viaMyMemory = async (q, src, to) => {
+    const u = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(q)}&langpair=${src === 'auto' ? 'autodetect' : src}|${to}`;
+    const d = await (await fetch(u)).json();
+    const t = d?.responseData?.translatedText || '';
+    if (Number(d?.responseStatus) !== 200 || d.quotaFinished || /MYMEMORY WARNING/i.test(t)) throw new Error('mymemory');
+    const x = document.createElement('textarea'); x.innerHTML = t; // &#39; などを元の文字に戻す
+    return { text: x.value, from: d.responseData.detectedLanguage || src };
+  };
+  const viaGoogle = async (q, src, to) => {
+    const d = await (await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${src === 'auto' ? 'auto' : src}&tl=${to}&dt=t&q=${encodeURIComponent(q)}`)).json();
+    return { text: (d?.[0] || []).map((r) => r?.[0] || '').join(''), from: d?.[2] || src };
+  };
+  const inBrowser = async (data) => {
+    let from = data.src; let via = 'MyMemory'; const parts = [];
+    for (const q of pieces(data.text)) {
+      let r;
+      if (via === 'MyMemory') { try { r = await viaMyMemory(q, data.src, data.to); } catch { via = 'Google 翻訳'; } }
+      if (!r) r = await viaGoogle(q, data.src, data.to);
+      if (from === 'auto' && r.from) from = String(r.from).split('-')[0];
+      parts.push(r.text);
+    }
+    if (from === data.to) throw new Error(`この投稿は、もう${data.toName}です。`);
+    return { text: parts.join(''), from: data.names?.[from] || '', to: data.toName, via };
+  };
+
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest?.('.tr-btn');
     if (!btn) return;
@@ -1471,15 +1504,20 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     btn.disabled = true; btn.textContent = '翻訳中…';
     try {
       const res = await fetch(`/posts/${id}/translate`, { method: 'POST', headers: { 'x-requested-with': 'fetch' } });
-      const data = await res.json().catch(() => ({}));
+      let data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || '翻訳できませんでした。');
+      if (data.fallback) {
+        try { data = await inBrowser(data); } catch (err) { throw new Error(/もう/.test(err.message) ? err.message : '翻訳できませんでした。少したってからお試しください。'); }
+      }
       const out = document.createElement('div');
       out.className = 'tr-out';
       const note = document.createElement('p');
       note.className = 'tr-note';
-      note.textContent = `${data.from ? `${data.from}から` : ''}${data.to}に翻訳 (MyMemory)`;
+      note.textContent = `${data.from ? `${data.from}から` : ''}${data.to}に翻訳 (${data.via || 'MyMemory'})`;
       const text = document.createElement('div');
-      text.className = 'body'; text.innerHTML = data.html; // サーバーで安全に整形した本文
+      text.className = 'body';
+      if (data.html) text.innerHTML = data.html; // サーバーで安全に整形した本文
+      else { text.textContent = data.text; text.style.whiteSpace = 'pre-wrap'; } // 端末で訳した文は、そのまま文字として出す
       out.append(note, text);
       btn.after(out);
       btn.textContent = '原文だけにする';

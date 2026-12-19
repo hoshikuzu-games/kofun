@@ -55,7 +55,7 @@ function createApp(db, { secureCookies = process.env.NODE_ENV === 'production', 
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'same-origin',
-      'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      'Content-Security-Policy': "default-src 'self'; script-src 'self'; connect-src 'self' https://api.mymemory.translated.net https://translate.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
       'X-Robots-Tag': 'noindex, nofollow',
     });
     next();

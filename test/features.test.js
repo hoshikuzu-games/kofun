@@ -2677,6 +2677,8 @@ test('翻訳: 違う言語の投稿を訳して保存し、見られない投稿
   await db.run("UPDATE users SET is_private = 0 WHERE username = 'bob'");
   const p3 = (await db.get("SELECT id FROM posts WHERE body = 'Another one'")).id;
   r = await post(alice, p3);
-  assert.equal(r.status, 503);
-  assert.match(JSON.parse(r.text).error, /上限/);
+  assert.equal(r.status, 200);
+  d = JSON.parse(r.text);
+  assert.equal(d.fallback, true, 'サーバーの回数切れのときは、端末で訳してもらう');
+  assert.equal(d.text, 'Another one');
 });

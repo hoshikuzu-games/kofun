@@ -421,9 +421,9 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
       if (r.from === to) return res.status(400).json({ error: `この投稿は、もう${tr.nameOf(to)}です。` });
       res.json({ html: v.renderBody(r.text), from: r.from ? tr.nameOf(r.from) : '', to: tr.nameOf(to) });
     } catch (e) {
-      if (e instanceof tr.QuotaError) return res.status(503).json({ error: '今日の無料の翻訳の上限に達しました。明日もう一度お試しください。' });
-      console.error('translate', e.message);
-      res.status(502).json({ error: '翻訳できませんでした。少したってからお試しください。' });
+      // サーバーで訳せない (無料の回数切れ・通信の失敗) ときは、見ている人の端末から直接訳してもらう
+      if (!(e instanceof tr.QuotaError)) console.error('translate', e.message);
+      res.json({ fallback: true, text: post.body, src: guess, to, toName: tr.nameOf(to), names: { ja: '日本語', en: '英語', ko: '韓国語', 'zh-CN': '中国語', zh: '中国語', ru: 'ロシア語', th: 'タイ語', ar: 'アラビア語', fr: 'フランス語', de: 'ドイツ語', es: 'スペイン語', it: 'イタリア語', pt: 'ポルトガル語', vi: 'ベトナム語', id: 'インドネシア語' } });
     }
   });
 
