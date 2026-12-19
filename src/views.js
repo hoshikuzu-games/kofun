@@ -157,17 +157,15 @@ const ICON_PATHS = {
 };
 const icon = (name) => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
 
-// メニューの中の「アカウント切り替え」(同じ人の他のアカウントがあるときと、追加できるとき)
+// メニューの中の「アカウント切り替え」と「アカウントを追加」
 function accountSwitcher(me) {
   let all = [];
   try { all = JSON.parse(me.accounts_json || '[]'); } catch { all = []; }
   const others = all.filter((a) => a.id !== me.id).sort((a, b) => a.id - b.id);
-  const canAdd = (me.accounts_total || 1) < 5;
-  if (!others.length && !canAdd) return '';
   return `<div class="menu-accounts">
     ${others.map((a) => `<form method="post" action="/accounts/switch/${Number(a.id)}"><button class="acct">${avatar(a, 'small')}
       <span><b>${esc(a.display_name)}</b><span class="handle">@${esc(a.username)}</span></span><span class="hint">切り替え</span></button></form>`).join('')}
-    ${canAdd ? `<a href="/accounts/new" class="acct-add">${icon('plus')}アカウントを追加</a>` : ''}
+    <a href="/accounts/new" class="acct-add">${icon('plus')}アカウントを追加</a>
   </div>`;
 }
 

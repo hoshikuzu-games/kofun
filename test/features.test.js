@@ -927,7 +927,7 @@ test('鍵アカウント: 公開に戻すと、待っているリクエストは
   assert.doesNotMatch((await bob('/notifications')).text, /フォローリクエスト/);
 });
 
-test('アカウントは5つまで作れて、パスワードなしで切り替えられる', async (t) => {
+test('アカウントは上限なく作れて、パスワードなしで切り替えられる', async (t) => {
   const { db, base, alice, admin } = await world(t);
   const count = async () => (await db.get("SELECT COUNT(*) n FROM users WHERE COALESCE(group_id, id) = (SELECT COALESCE(group_id, id) FROM users WHERE username = 'alice')")).n;
   assert.equal(await count(), 1);
@@ -951,15 +951,12 @@ test('アカウントは5つまで作れて、パスワードなしで切り替�
   await alice('/posts', { method: 'POST', form: { body: '本垢の投稿' } });
   assert.equal((await db.get("SELECT u.username FROM posts p JOIN users u ON u.id = p.user_id WHERE p.body = '本垢の投稿'")).username, 'alice');
 
-  // 5つまで。同じ名前・短いパスワードは作れない
+  // 上限はない。同じ名前・短いパスワードは作れない
   assert.match((await alice('/accounts', { method: 'POST', form: { username: 'ALICE_sub', display_name: 'x', password: 'password1' } })).location, /accounts\/new/);
   assert.match((await alice('/accounts', { method: 'POST', form: { username: 'a3', display_name: 'x', password: 'short' } })).location, /accounts\/new/);
-  for (const n of ['a3', 'a4', 'a5']) await alice('/accounts', { method: 'POST', form: { username: n, display_name: n, password: 'password1' } });
-  assert.equal(await count(), 5);
-  r = await alice('/accounts', { method: 'POST', form: { username: 'a6', display_name: 'x', password: 'password1' } });
-  assert.match(r.location, /accounts\/new/);
-  assert.equal(await count(), 5);
-  assert.doesNotMatch((await alice('/')).text, /アカウントを追加/);
+  for (const n of ['a3', 'a4', 'a5', 'a6', 'a7']) await alice('/accounts', { method: 'POST', form: { username: n, display_name: n, password: 'password1' } });
+  assert.equal(await count(), 7); // 6つ目以降も作れる
+  assert.match((await alice('/')).text, /アカウントを追加/);
 
   // 他人のアカウントには切り替えられない
   const bobId = (await db.get("SELECT id FROM users WHERE username = 'bob'")).id;
