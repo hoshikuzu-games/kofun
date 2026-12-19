@@ -39,9 +39,13 @@ const itemOf = (key) => ITEMS.find((i) => i.key === key);
 // 飾りの解放レベル (キー: 'deco.gold' など)。一覧にないものは最初から使える
 const UNLOCK = {
   'deco.sakura': 2, 'deco.gold': 3, 'deco.ocean': 4, 'deco.flame': 5, 'deco.aurora': 6, 'deco.neon': 7,
+  'deco.pearl': 2, 'deco.chain': 2, 'deco.wood': 3, 'deco.maple': 3, 'deco.laurel': 4, 'deco.magatama': 4, 'deco.ice': 5, 'deco.mirror': 5,
+  'deco.butterfly': 6, 'deco.gems': 6, 'deco.thunder': 7, 'deco.planet': 7, 'deco.halo': 8, 'deco.diamond': 9, 'deco.crown': 10,
   'fx.stars': 2, 'fx.snow': 3, 'fx.petals': 4, 'fx.fireflies': 5, 'fx.bubbles': 6,
+  'fx.clouds': 3, 'fx.maple': 4, 'fx.rain': 5, 'fx.lanterns': 6, 'fx.sparkle': 7, 'fx.aurora': 8, 'fx.fireworks': 9,
   'frame.double': 3, 'frame.gold': 4, 'frame.dots': 5, 'frame.neon': 6,
   'plate.sunset': 2, 'plate.ocean': 3, 'plate.sakura': 4, 'plate.night': 5,
+  'plate.wood': 2, 'plate.copper': 3, 'plate.silver': 4, 'plate.marble': 5, 'plate.carbon': 5, 'plate.jade': 6, 'plate.lacquer': 7, 'plate.neon': 7, 'plate.crystal': 8, 'plate.gold': 9,
 };
 const unlockLevel = (kind, key) => UNLOCK[`${kind}.${key}`] || 1;
 

@@ -17,7 +17,7 @@
 - 画面遷移は PJAX: `x-requested-with: pjax` で取得して `document.body.innerHTML` を入れ替える。`<script>` を含むページは普通の読み込みになる。新しい `public/*.js` は `src/views.js` の `ASSET_VERSION` 用ファイル一覧に足し、ページに `<script>` を付ける。
 - DB のスキーマは `src/db.js` の `SCHEMA` (表) と `COLUMNS` (後から足す列) に書く。起動時に反映される。`test/helpers.js` の表の掃除リストにも表名を足す。
 - 主なファイル: `src/app.js` (配線)、`src/routes/*.js` (画面)、`src/feed.js` (タイムライン SQL)、`src/kofun.js` (古墳ポイント)、`src/*rooms.js` (ゲーム部屋。`roomstore.js` で再起動後も復元)、`src/gamereward.js` (対局終了でポイント)、`src/daily.js` (毎日のパズル)、`src/milestone.js` (キリ番の電光掲示板)、`src/push.js` (通知)、`src/decor.js` (プロフィールの飾り)。
-- 3D (Three.js): ソースは `client/fx3d.src.js`、`sh client/build.sh` で `public/fx3d.js` に固めて**コミットする** (three と esbuild はリポジトリに入れず、一時フォルダに入れて使う)。`public/effects.js` が 2D の粒子と、3D の読み込み・失敗時の 2D 戻しを担当。
+- 3D (Three.js): ソースは `client/*.js` (入口 `fx3d.src.js`、土台 `core3d.js`、アイコンの輪 `rings3d.js`、背景 `bg3d.js`、ネームプレート `plates3d.js`)。`sh client/build.sh` で `public/fx3d.js` に固めて**コミットする** (three と esbuild はリポジトリに入れず、一時フォルダに入れて使う)。飾りのキーを足すときは `src/decor.js`・`src/kofun.js` の UNLOCK・CSS (2D 用)・3D 側の一覧をそろえる。`public/effects.js` が 2D の粒子と、3D の読み込み・失敗時の 2D 戻しを担当。
 
 ## 開発・テスト
 ```sh

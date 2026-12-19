@@ -84,8 +84,10 @@
     },
   };
 
+  // 3D にしかない景色は、2D では近い粒で代わりに出す
+  const ALIAS = { aurora: 'stars', fireworks: 'stars', sparkle: 'stars', clouds: 'stars', lanterns: 'fireflies', rain: 'snow', maple: 'petals' };
   function init(cv) {
-    const kind = KINDS[cv.dataset.fx]; if (!kind || cv._fx) return;
+    const kind = KINDS[cv.dataset.fx] || KINDS[ALIAS[cv.dataset.fx]]; if (!kind || cv._fx) return;
     const s = { cv, kind, g: cv.getContext('2d'), ps: [], W: 0, H: 0, vis: true, t: Math.random() * 100, shoot: null, next: rnd(2, 5) };
     cv._fx = s;
     const fit = () => {
