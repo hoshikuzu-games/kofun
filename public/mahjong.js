@@ -4,10 +4,27 @@
   const RID = root.dataset.mj; const $ = (s) => root.querySelector(s);
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MAN = '一二三四五六七八九'; const HON = ['東', '南', '西', '北', '白', '發', '中']; const WIND = ['東', '南', '西', '北'];
-  let st = null; let sel = null; let riichiMode = false; let busy = false;
+  let st = null; let sel = null; let selectedIndex = -1; let riichiMode = false; let busy = false;
 
+  // 牌面は34種。小さい河でも柄が潰れないよう、各図柄は一度だけ生成。
+  const marks = ['','4','17','048','0268','02468','023568','0123568','01235678','012345678'];
+  const patterns = Array.from({length:18},(_,index)=>{
+    const n = index%9+1, bamboo = index>=9;
+    const parts = [...marks[n]].map((k,i)=>{
+      const x=12+k%3*18, y=16+Math.floor(k/3)*24;
+      const ink = (n===5 && k==='4') || (n===9 && k>=3 && k<=5) || n===1 ? '#bb2735' :
+        (bamboo ? i%3===1 : i%2===0) ? '#0d795b' : '#153960';
+      const size=n===1 ? 2.6 : n<4 ? 1.23 : 1;
+      const mark=bamboo
+        ? '<path d="M-5 -10H5L4 -2H6V2H4L5 10H-5L-4 2H-6V-2H-4Z"/><path d="M-2 -8V8" stroke="#f9f2d4" stroke-width="1.5"/>'
+        : '<circle r="8"/><circle r="4.6" fill="none" stroke="#fff6d9" stroke-width="1.8"/><circle r="1.5" fill="#fff6d9"/>';
+      return `<g transform="translate(${x} ${y}) scale(${size})" fill="${ink}">${mark}</g>`;
+    }).join('');
+    return `<svg viewBox="0 0 60 80" aria-hidden="true">${parts}</svg>`;
+  });
   const tile = (t, cls = '', extra = '') => {
-    if (t < 27) { const su = Math.floor(t / 9); const n = t % 9; return `<span class="mj s${su} ${cls}" ${extra}><i>${su === 0 ? MAN[n] : n + 1}</i><b>${['萬', '筒', '索'][su]}</b></span>`; }
+    if (t >= 9 && t < 27) return `<span class="mj pattern ${cls}" title="${tn(t)}" ${extra}>${patterns[t-9]}<small>${t%9+1}</small></span>`;
+    if (t < 9) return `<span class="mj s0 ${cls}" ${extra}><i>${MAN[t]}</i><b>萬</b></span>`;
     return `<span class="mj h h${t - 27} ${cls}" ${extra}><i>${HON[t - 27]}</i></span>`;
   };
   const api = (path, body) => fetch(`/games/mahjong/${RID}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json()).catch(() => ({ ok: false, error: '通信に失敗しました。' }));
@@ -15,7 +32,7 @@
   const send = async (body) => { if (busy) return; busy = true; const r = await api('action', body); busy = false; if (!r.ok) msg(r.error || '操作できません。', true); };
 
   const tn = (t) => (t < 27 ? `${t % 9 + 1}${['萬', '筒', '索'][Math.floor(t / 9)]}` : HON[t - 27]);
-  const river = (rv, dir, isLast, drop) => `<div class="mj-river ${dir}">${rv.map((x, i) => tile(x.t, `sm ${x.r ? 'rch' : ''} ${x.called ? 'called' : ''} ${isLast && i === rv.length - 1 && !x.called ? `last${drop ? ' drop' : ''}` : ''}`)).join('')}</div>`;
+  const river = (rv, dir, isLast, drop) => `<div class="mj-river ${dir}">${rv.map((x, i) => tile(x.t, `sm face-${x.t} ${x.r ? 'rch' : ''} ${x.called ? 'called' : ''} ${isLast && i === rv.length - 1 && !x.called ? `last${drop ? ' drop' : ''}` : ''}`)).join('')}</div>`;
   // 鳴いた面子(順子・刻子・槓子)。暗槓は両端を伏せる
   const meldHtml = (m) => {
     const ts = m.k === 's' ? [m.t, m.t + 1, m.t + 2] : Array(m.k === 'k' ? 4 : 3).fill(m.t);
@@ -29,14 +46,14 @@
   const backs = (n) => `<div class="mj-backs">${'<span class="mj sm back"></span>'.repeat(Math.min(n, 14))}</div>`;
   // 卓の盤面(雀魂風): 卓を斜めから見たCSS 3D。席ごとに「手前向きの絵」を回して置くので、河や副露は各自の向きになる
   const ROT = [0, -90, 180, 90];
-  let dropKey = '';
+  let dropKey = ''; let lastTable = null;
   const table = (base) => {
     const sd = st.seats;
     const key = sd && st.last != null ? `${st.round.name}:${st.round.honba}:${st.last}:${sd[st.last].river.length}` : ''; const drop = key !== dropKey; dropKey = key;
     // 牌山: 残りの枚数ぶんの山(2段)を、席の順に並べる
     const stacks = Math.ceil((st.wall || 0) / 2); const walls = [0, 1, 2, 3].map((i) => Math.min(17, Math.floor((stacks + 3 - i) / 4))); const order = [base, (base + 1) % 4, (base + 2) % 4, (base + 3) % 4];
     const seat = (s, i) => sd ? `<div class="mj3d-seat" style="--r:${ROT[i]}deg;--cz:${-ROT[i]}deg">
-        <div class="mj3d-wall">${'<span class="wl"></span>'.repeat(walls[i])}</div>
+        <div class="mj3d-wall">${'<span class="wl"><i></i><b></b></span>'.repeat(walls[i])}</div>
         ${sd[s].riichi ? '<span class="mj3d-stick"></span>' : ''}
         <div class="mj3d-river">${river(sd[s].river, 'h', st.last === s, drop).replace('class="mj-river h"', 'class="mj-river"')}</div>
         ${sd[s].melds.length ? `<div class="mj3d-melds">${sd[s].melds.map(meldHtml).join('')}</div>` : ''}
@@ -54,6 +71,16 @@
     </div>`;
   };
 
+  const angle = document.createElement('button');
+  angle.type = 'button';
+  angle.dataset.view = '';
+  angle.className = 'secondary';
+  angle.textContent = '真上から見る';
+  angle.onclick = () => {
+    angle.textContent = root.classList.toggle('overhead') ? '立体に戻す' : '真上から見る';
+  };
+  root.querySelector('h1').append(angle);
+
   function renderWait() {
     const el = $('[data-info]'); el.innerHTML = '';
     $('[data-seats]').innerHTML = '';
@@ -66,18 +93,37 @@
     $('[data-controls]').innerHTML = c; $('[data-result]').hidden = true;
   }
   function render() {
-    if (st.status === 'wait') return renderWait();
+    angle.hidden = st.status === 'wait';
+    if (angle.hidden) return renderWait();
     const me = st.you; const base = me >= 0 ? me : 0;
     $('[data-info]').innerHTML = '';
-    $('[data-seats]').innerHTML = table(base);
+    if (lastTable && lastTable !== st && lastTable.seats && st.seats) {
+      for (const [i,seat] of st.seats.entries()) {
+        const before=lastTable.seats[i];
+        const meld=seat.melds.length>before.melds.length && seat.melds.at(-1);
+        const label=seat.riichi && !before.riichi ? 'リーチ' : meld ? ({s:'チー',k:'カン',p:'ポン'}[meld.k] || 'ポン') : '';
+        if (seat.river.length > before.river.length) window.kofunSE?.play('tile');
+        if (!label) continue;
+        window.kofunSE?.play('call');
+        const banner=document.createElement('strong');
+        banner.className='mj-call';
+        banner.textContent=WIND[seat.wind]+'　'+label;
+        root.append(banner);
+        setTimeout(()=>banner.remove(),950);
+      }
+    }
+    if (lastTable !== st) { $('[data-seats]').innerHTML = table(base); lastTable = st; }
+    for (const t of root.querySelectorAll('.mj3d-river .mj')) {
+      t.classList.toggle('matching',sel !== null && t.classList.contains('face-'+sel));
+    }
     let h = '';
     if (me >= 0 && st.hand) {
       const mine = st.turn === me && st.phase === 'act';
       const ok = (t) => !riichiMode || (st.riichiOpts || []).includes(t);
       const clickable = mine && !st.locked;
-      const tl = (t, extra) => tile(t, `${clickable && !ok(t) ? 'dim' : ''} ${sel === t ? 'sel' : ''} ${extra || ''}`, clickable ? `data-t="${t}"` : '');
+      const tl = (t, index, extra) => tile(t, `${clickable && !ok(t) ? 'dim' : ''} ${sel === t && index === selectedIndex ? 'sel' : ''} ${extra || ''}`, clickable ? `role="button" tabindex="0" aria-label="${tn(t)}" data-index="${index}" data-t="${t}"` : '');
       if (st.seats && st.seats[me].melds.length) h += melds(st.seats[me].melds);
-      h += `<div class="mj-hand">${st.hand.map((t) => tl(t)).join('')}${st.drawn != null ? `<span class="mj-gap"></span>${tl(st.drawn, 'drawn')}` : ''}</div>`;
+      h += `<div class="mj-hand">${st.hand.map((t,i) => tl(t,i)).join('')}${st.drawn != null ? `<span class="mj-gap"></span>${tl(st.drawn, st.hand.length, 'drawn')}` : ''}</div>`;
     }
     $('[data-me]').innerHTML = h;
     // メッセージと操作
@@ -86,6 +132,7 @@
       if (me >= 0 && st.turn === me) {
         if (st.locked) m = 'リーチ中です。自動で進みます。';
         else { m = riichiMode ? 'リーチ: 切る牌を選んでください。' : 'あなたの番です。切る牌をタップしてください。'; }
+        if (sel !== null) m = tn(sel) + 'を選択中。もう一度タップで' + (riichiMode ? 'リーチします。' : '切ります。');
         if (st.canTsumo) c += '<button type="button" data-act="tsumo">ツモ</button> ';
         for (const o of st.kanOpts || []) c += `<button type="button" class="secondary" data-act="kan" data-kt="${o.tile ?? o.t}">${o.kind === 'an' ? '暗槓' : '加槓'}(${tn(o.t)})</button> `;
         if (!st.locked && (st.riichiOpts || []).length) c += `<button type="button" class="${riichiMode ? '' : 'secondary'}" data-act="riichi">${riichiMode ? 'リーチをやめる' : 'リーチ'}</button>`;
@@ -123,6 +170,14 @@
     } else R.hidden = true;
   }
 
+  root.addEventListener('keydown', e => {
+    if (e.target.matches('[data-t]') && ['Enter',' '].includes(e.key)) {
+      e.preventDefault();
+      const index = e.target.dataset.index;
+      e.target.click();
+      root.querySelector('[data-index="' + index + '"]')?.focus();
+    }
+  });
   root.addEventListener('click', async (e) => {
     const a = e.target.closest('[data-act]');
     if (a) {
@@ -138,12 +193,14 @@
     const t = e.target.closest('[data-t]'); if (!t || !st) return;
     const tt = Number(t.dataset.t);
     if (riichiMode && !(st.riichiOpts || []).includes(tt)) return;
-    if (sel === tt) { sel = null; const rm = riichiMode; riichiMode = false; await send({ type: 'discard', tile: tt, riichi: rm }); return; }
-    sel = tt; render();
+    if (sel === tt && selectedIndex === Number(t.dataset.index)) { sel = null; const rm = riichiMode; riichiMode = false; await send({ type: 'discard', tile: tt, riichi: rm }); return; }
+    window.kofunSE?.play('select');
+    sel = tt; selectedIndex = Number(t.dataset.index); render();
   });
   const es = new EventSource(`/games/mahjong/${RID}/events`);
   es.addEventListener('state', (e) => {
     const prev = st; st = JSON.parse(e.data);
+    if (prev && st.status==='done' && prev.status!=='done') window.kofunSE?.play('finish');
     if (!prev || prev.turn !== st.turn || prev.phase !== st.phase) { sel = null; if (st.phase !== 'act') riichiMode = false; }
     render();
   });

@@ -45,7 +45,7 @@ const UNLOCK = {
   'fx.clouds': 3, 'fx.maple': 4, 'fx.rain': 5, 'fx.lanterns': 6, 'fx.sparkle': 7, 'fx.aurora': 8, 'fx.fireworks': 9,
   'frame.double': 3, 'frame.gold': 4, 'frame.dots': 5, 'frame.neon': 6,
   'plate.sunset': 2, 'plate.ocean': 3, 'plate.sakura': 4, 'plate.night': 5,
-  'plate.wood': 2, 'plate.copper': 3, 'plate.silver': 4, 'plate.marble': 5, 'plate.carbon': 5, 'plate.jade': 6, 'plate.lacquer': 7, 'plate.neon': 7, 'plate.crystal': 8, 'plate.gold': 9,
+  'plate.wood': 2, 'plate.copper': 3, 'plate.silver': 4, 'plate.marble': 5, 'plate.carbon': 5, 'plate.hisui': 6, 'plate.lacquer': 7, 'plate.neon': 7, 'plate.crystal': 8, 'plate.gold': 9,
 };
 const unlockLevel = (kind, key) => UNLOCK[`${kind}.${key}`] || 1;
 

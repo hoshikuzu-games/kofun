@@ -2,11 +2,12 @@
 // 人が書いた文章 (投稿・自己紹介・メッセージ・名前) は絶対に書き換えない。
 // 文字として表示される部分 (タグの外) と、aria-label / title / placeholder など表示用の属性だけを対象にする。
 // いいね → Moi (フィンランド語のあいさつ)。ハートのアイコン → 大聖堂 (線画)
-const HEART = '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>';
+const HEART = '<path d="M12 21C9.8 19.4 2 14.4 2 8.6 2 2.9 9 1.1 12 6c3-4.9 10-3.1 10 2.6C22 14.4 14.2 19.4 12 21Z"/>';
 const CATHEDRAL = '<path d="M8.5 9.5V7.5a3.5 3.5 0 0 1 7 0v2"/><path d="M12 4V2"/><path d="M4.5 21v-9.5h15V21"/><path d="M2.5 21h19"/><path d="M9.5 21v-3.5a2.5 2.5 0 0 1 5 0V21"/><path d="M5.5 11.5V10a1.2 1.2 0 0 1 2.4 0v1.5M16.1 11.5V10a1.2 1.2 0 0 1 2.4 0v1.5"/>';
 const WORDS = [[/いいね/g, 'Moi'], [/はにわる/g, 'Helsinkiする'], [/はにわ/g, 'Helsinki'], [/古墳/g, 'ヘルシンキ'], [/kofun/g, 'Helsinki']];
-// 既定 (kofun) の見た目: いいね → 古墳、ハート → 古墳(前方後円墳のような鍵穴形)のアイコン
-const KOFUN_ICON = '<path d="M12 3.2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM8.4 12.4 3.6 20.8h16.8l-4.8-8.4"/>';
+// 既定 (kofun) の見た目: いいね → 古墳
+// 外濠と墳丘。選択時は墳丘だけ塗りつぶす
+const KOFUN_ICON = '<path fill="none" d="M5 10a7 7 0 1 1 14 0l2 12H3Z"/><path class="mound-core" d="M9.4 11.5a4 4 0 1 1 5.2 0l1.9 7H7.5Z"/>';
 const KOFUN_WORDS = [[/いいね/g, '古墳']];
 let words = WORDS;
 const say = (s, hel, plain = false) => (hel === undefined ? words : hel ? WORDS : plain ? [] : KOFUN_WORDS).reduce((t, [a, b]) => t.replace(a, b), s);

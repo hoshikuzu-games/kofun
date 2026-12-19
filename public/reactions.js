@@ -45,15 +45,21 @@
   // 絵文字を選ぶ窓
   let pop = null; let popId = 0;
   const closePop = () => { if (pop) { pop.remove(); pop = null; } };
+  const place = (panel, anchor) => {
+    const r = anchor.getBoundingClientRect();
+    const left = Math.min(r.left, innerWidth - panel.offsetWidth - 8);
+    const bottom = innerHeight - panel.offsetHeight - 8;
+    const above = r.top - panel.offsetHeight - 6;
+    panel.style.left = Math.max(8,left)+'px';
+    panel.style.top = Math.max(8,r.bottom+6 > bottom && above >= 8 ? above : Math.min(bottom,r.bottom+6))+'px';
+  };
   const openPop = (btn, id) => {
     closePop(); popId = id;
     pop = document.createElement('div'); pop.className = 'rx-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', '絵文字を選ぶ');
     pop.innerHTML = `<div class="rx-grid">${PICK.map((e) => `<button type="button" class="rx-pick" data-e="${e}">${e}</button>`).join('')}</div>
       <form class="rx-own"><input name="e" maxlength="16" placeholder="好きな絵文字を貼る" aria-label="絵文字を入力"><button class="secondary">つける</button></form>`;
     document.body.append(pop);
-    const r = btn.getBoundingClientRect(); const w = pop.offsetWidth; const h = pop.offsetHeight;
-    pop.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
-    pop.style.top = `${r.bottom + h + 12 > innerHeight && r.top > h + 12 ? r.top - h - 6 : r.bottom + 6}px`;
+    place(pop, btn);
     pop.addEventListener('click', (e) => { const p = e.target.closest('.rx-pick'); if (p) { const em = p.dataset.e; closePop(); toggle(popId, em); } });
     pop.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); const raw = new FormData(e.target).get('e').trim();
       // 複数入力されたら最初の絵文字だけ使う
@@ -71,11 +77,9 @@
     const j = await fetch(`/posts/${id}/reactors?emoji=${encodeURIComponent(emoji)}`, { credentials: 'same-origin' }).then((r) => r.json()).catch(() => null);
     if (!j || !j.ok) return;
     who = document.createElement('div'); who.className = 'rx-pop rx-who'; who.setAttribute('role', 'dialog');
-    who.innerHTML = `<div class="rx-who-h"><span class="e">${esc(emoji)}</span> ${j.users.length}人</div><ul>${j.users.map((u) => `<li><a href="/u/${encodeURIComponent(u.username)}"><img class="avatar" src="${u.avatar_media_id ? `/m/${Number(u.avatar_media_id)}` : '/default-avatar.png'}" alt=""><b>${esc(u.display_name || u.username)}</b> <small>@${esc(u.username)}</small></a></li>`).join('')}</ul>`;
+    who.innerHTML = `<div class="rx-who-h"><span class="e">${esc(emoji)}</span> ${j.users.length}人</div><ul>${j.users.map((u) => `<li><a href="/u/${encodeURIComponent(u.username)}"><img class="avatar" src="${u.avatar_media_id ? `/m/${Number(u.avatar_media_id)}` : haniwaAvatar(u.username)}" alt=""><b>${esc(u.display_name || u.username)}</b> <small>@${esc(u.username)}</small></a></li>`).join('')}</ul>`;
     document.body.append(who);
-    const r = chip.getBoundingClientRect(); const w = who.offsetWidth; const h = who.offsetHeight;
-    who.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
-    who.style.top = `${r.bottom + h + 12 > innerHeight && r.top > h + 12 ? r.top - h - 6 : r.bottom + 6}px`;
+    place(who, chip);
   };
   document.addEventListener('pointerdown', (e) => {
     const chip = e.target.closest('.rx-chip');

@@ -22,33 +22,36 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
     const now = Math.floor(Date.now() / 1000);
     const origin = `${req.protocol}://${req.get('host')}`;
     render(req, res, '管理', `
-      <section class="card" id="reports">
-        <h1>通報${reports.length ? ` (${reports.length})` : ''}</h1>
-        ${reports.length ? reports.map((r) => `<div class="report-item">
-          <p><b>${v.esc(REASONS[r.reason] || r.reason)}</b> ・ @${v.esc(r.reporter)} さんが、@${v.esc(r.owner)} さんの${r.kind === 'post' ? `<a href="/posts/${v.esc(r.target)}">はにわ</a>` : `<a href="/u/${v.esc(r.owner)}">アカウント</a>`}を通報 <span class="hint">${v.formatDate(r.created_at)}</span></p>
-          ${r.post_body ? `<blockquote class="hint">${v.esc(r.post_body.slice(0, 120))}</blockquote>` : ''}${r.note ? `<p class="hint">${v.esc(r.note)}</p>` : ''}
-          <div class="draw-row"><form method="post" action="/admin/reports/${r.id}/done" class="inline"><button class="secondary">対応済みにする</button></form>
-          ${r.kind === 'post' ? `<form method="post" action="/posts/${v.esc(r.target)}/delete" class="inline" data-confirm="このはにわを削除しますか？"><button class="secondary danger">はにわを削除</button></form>` : ''}</div></div>`).join('') : '<p class="empty">未対応の通報はありません。</p>'}
-      </section>
-      <section class="card">
-        <h1>IPの取れ方 (確認用)</h1>
-        <p class="hint">いまあなたの端末がこのサーバーにどう見えているか。「使われるIP」があなたの回線のIPなら、正しく取れています。全員が同じIPなら、下の表を見せてください (中継サーバーのIPが入っている可能性があります)。</p>
-        <ul class="dev-list">${Object.entries(ipDebug(req)).map(([k, val]) => `<li><b>${v.esc(k)}</b><div><code>${v.esc(val || '(なし)')}</code></div></li>`).join('')}</ul>
-      </section>
-      <section class="card">
-        <h1>最近のログイン</h1>
-        <p class="hint">いつ・どのアカウントが・どの端末とブラウザ・どのIPから入ったか (新しい順 30件)。身元の分からない人は、ここやメンバー管理の「端末を見る」で調べられます。</p>
-        <ul class="dev-list">${recent.map((l) => { const d = describeUA(l.ua); return `<li><b>${v.esc(d.device)}</b> <span class="hint">${v.esc(d.browser)}</span>
-          <div><a href="/admin/users/${l.user_id}/devices">@${v.esc(l.username)}</a> · ${v.esc(l.kind)} · <code>${v.esc(l.ip || '不明')}</code></div>
-          <div class="hint">${v.formatDate(l.created_at)}</div></li>`; }).join('') || '<li class="empty">まだ記録がありません (この機能の導入後のログインから記録されます)</li>'}</ul>
-      </section>
-      <section class="card"><h1>そのほかの管理</h1><p><a href="/admin/roles">ロール(肩書き)</a> ・ <a href="/admin/ips">禁止しているIP</a></p></section>
-      <section class="card">
-        <h1>招待コードを発行</h1>
+      <div class="control-center">
+      <h1>管理</h1>
+      <p class="center-sub"><b>${users.length}</b> メンバー <span>未対応の通報 <b>${reports.length}${reports.length === 100 ? '以上' : ''}</b> 件</span></p>
+      <label class="pref-find" hidden>${v.icon('search')}<input type="search" aria-label="管理項目を検索" placeholder="管理項目を検索" autocomplete="off"></label>
+      <p class="empty" data-no-pref hidden>一致する項目がありません。</p>
+      <section class="pref-group"><h2>コミュニティ</h2>
+      <details class="pref" id="members">
+        <summary>${v.icon('users')}<span><b>メンバー管理</b><small>名前・IDの検索、バッジ、利用停止、端末の確認</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
+        <input type="search" data-member-filter hidden placeholder="名前・IDでメンバーを検索" aria-label="名前・IDでメンバーを検索">
+        <p class="empty" data-no-member hidden>該当するメンバーがいません。</p>
+        <table class="table">
+          <thead><tr><th>ユーザー</th><th>はにわ</th><th>状態</th><th></th></tr></thead>
+          <tbody>${users.map((u) => `<tr class="${u.is_active ? '' : 'muted'}">
+            <td><a href="/u/${v.esc(u.username)}">${v.esc(u.display_name)}${v.check(u)}</a> <span class="handle">@${v.esc(u.username)}</span>${u.is_admin ? ' <span class="badge">管理者</span>' : ''}${u.same_person > 1 ? ` <span class="badge">同じ人のアカウント ${u.same_person}つ</span>` : ''}${u.is_private ? ' <span class="badge">鍵</span>' : ''}
+              <br><span class="hint">${v.formatDate(u.created_at)} 登録${u.made_by ? ` · 作成元: <a href="/u/${v.esc(u.made_by)}">@${v.esc(u.made_by)}</a> (1つ目のアカウント)` : ''}</span></td>
+            <td data-label="はにわ">${u.post_count}</td>
+            <td data-label="状態">${u.is_active ? '有効' : u.purged_at ? '削除済み(完全)' : u.deleted_at ? '本人が削除' : '停止中'}</td>
+            <td class="nowrap"><a href="/admin/users/${u.id}">操作・バッジ</a><br><a href="/admin/users/${u.id}/devices">端末・ログイン</a></td>
+          </tr>`).join('')}</tbody>
+        </table>
+        </div>
+      </details>
+      <details class="pref" id="invites">
+        <summary>${v.icon('follow')}<span><b>招待コードを発行</b><small>招待リンクの作成・コピー・停止</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
         <form method="post" action="/admin/invites" class="row-form">
-          <input name="note" maxlength="60" placeholder="メモ (どこに貼るか など)">
-          <select name="uses"><option value="0" selected>何人でも使える</option><option value="1">1人だけ</option></select>
-          <select name="days"><option value="1">1日有効</option><option value="7" selected>7日有効</option><option value="30">30日有効</option><option value="0">無期限</option></select>
+          <input aria-label="招待メモ" name="note" maxlength="60" placeholder="メモ (どこに貼るか など)">
+          <select aria-label="利用人数" name="uses"><option value="0" selected>何人でも使える</option><option value="1">1人だけ</option></select>
+          <select aria-label="有効期間" name="days"><option value="1">1日有効</option><option value="7" selected>7日有効</option><option value="30">30日有効</option><option value="0">無期限</option></select>
           <button>発行</button>
         </form>
         <p class="hint">「何人でも使える」コードは、有効期限まで何人でも登録できます。リンクを広めすぎないように注意してください。止めたいときは「停止」を押します。</p>
@@ -68,20 +71,40 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
               <td>${open ? `<form method="post" action="/admin/invites/${encodeURIComponent(i.code)}/delete" class="inline" data-confirm="この招待コードを停止しますか？ (登録済みの人はそのまま使えます)"><button class="link danger">停止</button></form>` : ''}</td></tr>`;
           }).join('') || '<tr><td colspan="4" class="empty">まだありません</td></tr>'}</tbody>
         </table>
+        </div>
+      </details>
+      <details class="pref" id="reports">
+        <summary>${v.icon('shield')}<span><b>通報${reports.length ? ` (${reports.length})` : ''}</b><small>未対応の通報を確認・対応</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
+        ${reports.length ? reports.map((r) => `<div class="report-item">
+          <p><b>${v.esc(REASONS[r.reason] || r.reason)}</b> ・ @${v.esc(r.reporter)} さんが、@${v.esc(r.owner)} さんの${r.kind === 'post' ? `<a href="/posts/${v.esc(r.target)}">はにわ</a>` : `<a href="/u/${v.esc(r.owner)}">アカウント</a>`}を通報 <span class="hint">${v.formatDate(r.created_at)}</span></p>
+          ${r.post_body ? `<blockquote class="hint">${v.esc(r.post_body.slice(0, 120))}</blockquote>` : ''}${r.note ? `<p class="hint">${v.esc(r.note)}</p>` : ''}
+          <div class="draw-row"><form method="post" action="/admin/reports/${r.id}/done" class="inline"><button class="secondary">対応済みにする</button></form>
+          ${r.kind === 'post' ? `<form method="post" action="/posts/${v.esc(r.target)}/delete" class="inline" data-confirm="このはにわを削除しますか？"><button class="secondary danger">はにわを削除</button></form>` : ''}</div></div>`).join('') : '<p class="empty">未対応の通報はありません。</p>'}
+        </div>
+      </details>
+      <a class="pref-link" href="/admin/roles">${v.icon('user')}<span><b>ロール(肩書き)</b><small>ロールを作成・削除</small></span>${v.icon('back')}</a>
       </section>
-      <section class="card">
-        <h1>メンバー管理</h1>
-        <table class="table">
-          <thead><tr><th>ユーザー</th><th>はにわ</th><th>状態</th><th></th></tr></thead>
-          <tbody>${users.map((u) => `<tr class="${u.is_active ? '' : 'muted'}">
-            <td><a href="/u/${v.esc(u.username)}">${v.esc(u.display_name)}${v.check(u)}</a> <span class="handle">@${v.esc(u.username)}</span>${u.is_admin ? ' <span class="badge">管理者</span>' : ''}${u.same_person > 1 ? ` <span class="badge">同じ人のアカウント ${u.same_person}つ</span>` : ''}${u.is_private ? ' <span class="badge">鍵</span>' : ''}
-              <br><span class="hint">${v.formatDate(u.created_at)} 登録${u.made_by ? ` · 作成元: <a href="/u/${v.esc(u.made_by)}">@${v.esc(u.made_by)}</a> (1つ目のアカウント)` : ''}</span></td>
-            <td>${u.post_count}</td>
-            <td>${u.is_active ? '有効' : u.purged_at ? '削除済み(完全)' : u.deleted_at ? '本人が削除' : '停止中'}</td>
-            <td class="nowrap"><a href="/admin/users/${u.id}">操作・バッジ</a><br><a href="/admin/users/${u.id}/devices">端末・ログイン</a></td>
-          </tr>`).join('')}</tbody>
-        </table>
-      </section>`);
+      <section class="pref-group"><h2>ログインとアクセス</h2>
+      <details class="pref" id="recent">
+        <summary>${v.icon('clock')}<span><b>最近のログイン</b><small>端末・ブラウザ・IPアドレスの記録</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
+        <p class="hint">いつ・どのアカウントが・どの端末とブラウザ・どのIPから入ったか (新しい順 30件)。身元の分からない人は、ここやメンバー管理の「端末を見る」で調べられます。</p>
+        <ul class="dev-list">${recent.map((l) => { const d = describeUA(l.ua); return `<li><b>${v.esc(d.device)}</b> <span class="hint">${v.esc(d.browser)}</span>
+          <div><a href="/admin/users/${l.user_id}/devices">@${v.esc(l.username)}</a> · ${v.esc(l.kind)} · <code>${v.esc(l.ip || '不明')}</code></div>
+          <div class="hint">${v.formatDate(l.created_at)}</div></li>`; }).join('') || '<li class="empty">まだ記録がありません (この機能の導入後のログインから記録されます)</li>'}</ul>
+        </div>
+      </details>
+      <a class="pref-link" href="/admin/ips">${v.icon('block')}<span><b>禁止しているIP</b><small>一覧の確認・禁止の解除</small></span>${v.icon('back')}</a>
+      <details class="pref" id="ip-debug">
+        <summary>${v.icon('gear')}<span><b>IPの取れ方 (確認用)</b><small>自分の接続情報を確認</small></span>${v.icon('back')}</summary>
+        <div class="pref-body">
+        <p class="hint">いまあなたの端末がこのサーバーにどう見えているか。「使われるIP」があなたの回線のIPなら、正しく取れています。全員が同じIPなら、中継サーバーのIPが表示されている可能性があります。</p>
+        <ul class="dev-list">${Object.entries(ipDebug(req)).map(([k, val]) => `<li><b>${v.esc(k)}</b><div><code>${v.esc(val || '(なし)')}</code></div></li>`).join('')}</ul>
+        </div>
+      </details>
+      </section>
+    </div>`);
   });
 
   // メンバー1人ぶんの操作 (バッジ・表示フォロワー・パスワード再設定・利用停止)。一覧は狭い画面で崩れるので、ここに分けた
@@ -126,14 +149,16 @@ module.exports = (app, { db, v, auth, flash, render, requireAdmin }) => {
         <h1>${v.esc(u.display_name)}${v.check(u)} <span class="handle">@${v.esc(u.username)}</span></h1>
         <p><a href="/admin">← 管理にもどる</a> · <a href="/admin/users/${u.id}/devices">端末・ログインを見る</a></p>
         ${roleForm}
-        <div class="manage-list">
+        <h2>バッジ</h2><div class="manage-list">
               <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><button class="link">${u.verified % 10 === 1 ? '金チェックを外す' : '金チェックを付ける'}</button></form>
           <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><input type="hidden" name="kind" value="kofun"><button class="link">${u.verified % 10 === 2 ? '古墳バッジを外す' : '古墳バッジ(緑)を付ける'}</button></form>
           <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><input type="hidden" name="kind" value="blue"><button class="link">${u.verified % 10 === 3 ? '青チェックを外す' : '青チェックを付ける'}</button></form>
           <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><input type="hidden" name="kind" value="ai"><button class="link">${u.verified % 10 === 4 ? 'AIバッジを外す' : 'AIバッジを付ける'}</button></form>
           <form method="post" action="/admin/users/${u.id}/verify" class="inline"><input type="hidden" name="back" value="1"><select name="kind" aria-label="2つ目のバッジ"><option value="+0">2つ目: なし</option><option value="+1">2つ目: 金</option><option value="+2">2つ目: 古墳</option><option value="+3">2つ目: 青</option><option value="+4">2つ目: AI</option></select><button class="link">2つ目を設定</button></form>
+          <h2>表示フォロワー数</h2>
           <form method="post" action="/admin/users/${u.id}/follower-bonus" class="inline"><input type="hidden" name="back" value="1"><input type="number" name="n" min="-1000000000" max="1000000000" value="${u.follower_bonus || 0}" style="width:7em" aria-label="表示だけ足すフォロワー数"><button class="link">表示を足す</button></form>
           ${u.id !== req.me.id ? `
+          <h2>アカウントの管理</h2>
           <form method="post" action="/admin/users/${u.id}/reset-password" class="inline" data-confirm="@${v.esc(u.username)} のパスワードを再設定しますか？"><button class="link">パスワード再設定</button></form>
           <form method="post" action="/admin/users/${u.id}/toggle" class="inline"><input type="hidden" name="back" value="1"><button class="link ${u.is_active ? 'danger' : ''}">${u.is_active ? '利用停止' : '再開'}</button></form>` : ''}
         </div>

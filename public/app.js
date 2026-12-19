@@ -589,6 +589,7 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     const num = button.querySelector('.num');
     if (kind === 'repost') { // 表示する数 = リポスト + 引用
       const label = button.parentElement.querySelector('.lbl');
+      if (label?.nextElementSibling) label.nextElementSibling.textContent = on ? '自分の再投稿を解除' : 'タイムラインに再投稿';
       if (label) label.textContent = skinText(on ? '並べるのを取り消す' : 'はにわを並べる');
       if (num && count !== undefined) { const n = count + (Number(button.dataset.quotes) || 0); num.textContent = n > 0 ? n : ''; }
       return;
@@ -611,7 +612,7 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     const oldCount = num ? Math.max(0, (Number(num.textContent) || 0) - (kind === 'repost' ? Number(button.dataset.quotes) || 0 : 0)) : undefined;
     const on = !wasOn;
     setState(kind, button, on, oldCount === undefined ? undefined : Math.max(0, oldCount + (on ? 1 : -1)));
-    if (on && kind === 'like') { button.classList.remove('pop'); void button.offsetWidth; button.classList.add('pop'); }
+    if (on && ['like','repost','bookmark'].includes(kind)) { button.classList.remove('pop'); void button.offsetWidth; button.classList.add('pop'); }
 
     const seq = (pending.get(button) || 0) + 1;
     pending.set(button, seq);
@@ -650,10 +651,13 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   };
   const likeId = (btn) => /\/posts\/(\d+)\/like/.exec(btn.closest('form')?.getAttribute('action') || '')?.[1];
   let holdTimer = null;
+  let holdPoint = null;
+  const cancelLikeHold = () => { clearTimeout(holdTimer); holdPoint = null; };
   document.addEventListener('pointerdown', (e) => {
     const btn = e.target.closest?.('.act-like'); if (!btn || e.button > 0) return;
     const id = likeId(btn); if (!id) return;
-    clearTimeout(holdTimer);
+    cancelLikeHold();
+    holdPoint = {x:e.clientX, y:e.clientY, id:e.pointerId};
     holdTimer = setTimeout(() => { likeHeld = true; navigator.vibrate?.(15); openLikers(id); }, 450);
   });
   // 投票の「○票」を長押し: 管理者だけ、だれが投票したか見られる
@@ -664,7 +668,12 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   });
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) document.addEventListener(ev, () => clearTimeout(voteTimer), true);
   document.addEventListener('contextmenu', (e) => { const el = e.target.closest?.('[data-voters]'); if (!el) return; e.preventDefault(); if (!voteHeld) openLikers(el.dataset.voters, { title: '投票した人 (管理者だけ)', url: `/posts/${el.dataset.voters}/voters` }); voteHeld = false; });
-  for (const ev of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) document.addEventListener(ev, () => clearTimeout(holdTimer), true);
+  // アイコンと数字の境目で pointerleave が起きても長押しは継続する。
+  document.addEventListener('pointermove', e => {
+    if (holdPoint && e.pointerId === holdPoint.id && Math.hypot(e.clientX-holdPoint.x,e.clientY-holdPoint.y) > 10) cancelLikeHold();
+  }, {passive:true});
+  for (const ev of ['pointerup', 'pointercancel', 'scroll']) document.addEventListener(ev, cancelLikeHold, true);
+  window.addEventListener('blur', cancelLikeHold);
   document.addEventListener('contextmenu', (e) => { // 長押しのメニューや右クリックメニューを出さずに、一覧を開く
     const btn = e.target.closest?.('.act-like'); if (!btn) return;
     e.preventDefault(); const id = likeId(btn); if (id && !likeHeld) openLikers(id);
@@ -846,7 +855,10 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     for (const d of document.querySelectorAll('details.repost-wrap[open]')) if (!d.contains(e.target)) d.open = false;
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') for (const d of document.querySelectorAll('details.repost-wrap[open]')) d.open = false;
+    if (e.key === 'Escape') for (const d of document.querySelectorAll('details.repost-wrap[open]')) {
+      d.open = false;
+      d.querySelector('summary')?.focus({ preventScroll:true });
+    }
   });
 
   // ---- アイコン変更 ----
@@ -1076,6 +1088,7 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   };
 
   const canNavigate = (a, e) => {
+    if (document.querySelector("main.arena")) return false; // 対局の接続や描画をページと一緒に終了
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
     if ((a.target && a.target !== '_self') || a.hasAttribute('download') || a.dataset.noNav !== undefined) return false;
     const u = new URL(a.href, location.href);
@@ -1104,7 +1117,11 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
 
   // 戻る・進む: 前に見たときの位置に戻す
   history.scrollRestoration = 'manual';
-  window.addEventListener('popstate', (e) => go(location.href, { push: false, scroll: e.state?.scroll || 0 }));
+  window.addEventListener('popstate', (e) => {
+    if (document.querySelector('main.arena')) return;
+    if (document.querySelector('.control-center')?.dataset.path === location.pathname && openPanel()) return;
+    go(location.href, { push: false, scroll: e.state?.scroll || 0 });
+  });
   window.addEventListener('pagehide', () => history.replaceState({ ...history.state, scroll: window.scrollY }, ''));
   window.addEventListener('load', () => { if (history.state?.scroll) window.scrollTo(0, history.state.scroll); });
 
@@ -1164,16 +1181,71 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
   // 設定・管理画面で「保存」などを押したあと、先頭へ飛ばさず、押したときの位置に戻す。結果のメッセージは画面の上に浮かせて出す
   document.addEventListener('submit', (e) => {
     const a = e.target.getAttribute?.('action') || '';
-    if (/^\/(settings|admin)(\/|$)/.test(a)) sessionStorage.setItem('kofun_scroll', JSON.stringify({ path: location.pathname + location.search, y: window.scrollY, t: Date.now() }));
+    if (!/^\/(settings|admin)(\/|$)/.test(a)) return;
+    try {
+      sessionStorage.setItem('kofun_scroll', JSON.stringify({
+        path: location.pathname + location.search, y: window.scrollY, t: Date.now(),
+        panel: e.target.closest('.pref')?.id,
+      }));
+    } catch { /* 保存できなくても送信は続ける */ }
   }, true);
+  // 設定・管理の検索は端末内だけで行う。通報本文や招待コードは検索対象にしない。
+  const initCenter = () => {
+    const root = document.querySelector('.control-center');
+    if (!root) return;
+    const normalize = s => s.normalize('NFKC').toLowerCase().trim();
+    const filter = root.querySelector('.pref-find input');
+    filter.parentElement.hidden = false;
+    const groups = [...root.querySelectorAll('.pref-group')];
+    const apply = () => {
+      const q = normalize(filter.value);
+      for (const group of groups) {
+        const rows = [...group.querySelectorAll('.pref, .pref-link')];
+        for (const row of rows) {
+          const title = row.querySelector('summary') || row;
+          row.hidden = !normalize([group.firstElementChild.textContent, title.textContent, row.id, row.id === 'like-word' ? 'いいね 古墳' : '',
+            ...Array.from(row.querySelectorAll('legend'), x => x.textContent)].join(' ')).includes(q);
+        }
+        group.hidden = rows.every(row => row.hidden);
+      }
+      root.querySelector('[data-no-pref]').hidden = groups.some(group => !group.hidden);
+    };
+    filter.addEventListener('input', apply);
+    const member = root.querySelector('[data-member-filter]');
+    if (member) {
+      member.hidden = false;
+      const rows = [...root.querySelectorAll('#members tbody tr')];
+      member.addEventListener('input', () => {
+        const q = normalize(member.value);
+        for (const row of rows) {
+          const user = row.cells[0];
+          row.hidden = !normalize(user.querySelector('a').textContent + ' ' + user.querySelector('.handle').textContent).includes(q);
+        }
+        root.querySelector('[data-no-member]').hidden = rows.some(row => !row.hidden);
+      });
+    }
+    root.dataset.path = location.pathname;
+    openPanel();
+  };
+  function openPanel() {
+    const target = document.getElementById(location.hash.slice(1));
+    if (!target?.matches('.pref')) return false;
+    target.open = true;
+    target.scrollIntoView({ block: 'start' });
+    return true;
+  }
   const restoreScroll = () => {
     let s; try { s = JSON.parse(sessionStorage.getItem('kofun_scroll') || 'null'); } catch { s = null; }
     if (!s) return; sessionStorage.removeItem('kofun_scroll');
     if (Date.now() - s.t > 30000 || s.path !== location.pathname + location.search) return;
     const f = document.querySelector('.flash'); if (f) { f.classList.add('flash-float'); setTimeout(() => f.classList.add('gone'), 3500); } // 先に流れから外してから位置を戻す
-    window.scrollTo(0, s.y);
+    const panel = s.panel && document.getElementById(s.panel);
+    if (panel?.matches('.pref')) {
+      panel.open = true;
+      panel.scrollIntoView({ block: 'start' });
+    } else window.scrollTo(0, s.y);
   };
-  const initPage = () => { initComposers(); restoreScroll(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
+  const initPage = () => { initComposers(); initCenter(); restoreScroll(); initAvatarForm(); initMisc(); initPush(); const ta = document.querySelector('textarea[autofocus]');
     if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); document.querySelector('[data-kbtrick]')?.remove(); } };
   initPage();
 
@@ -1227,12 +1299,15 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
 // 起動画面は、終わったら取り除く (CSSだけでも見えなくなる)
 {
   const sp = document.getElementById('splash');
-  if (sp && document.documentElement.classList.contains('nosplash')) sp.remove();
-  else if (sp) {
-    // 読み込みの重い作業が終わって、画面が落ち着いてから動かし始める (カクつき防止)
-    const go = () => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => sp.classList.add('go'), 120)));
-    if (document.readyState === 'complete') go(); else addEventListener('load', go, { once: true });
-    setTimeout(() => sp.remove(), 9000);
+  if (sp) {
+    const remove = () => sp.remove();
+    if (getComputedStyle(sp).display === 'none') remove();
+    else {
+      sp.addEventListener('animationend', (event) => {
+        if (event.target === sp) remove();
+      });
+      setTimeout(remove, 1600);
+    }
   }
 }
 
@@ -1244,4 +1319,70 @@ window.skinText = (s) => (document.documentElement.dataset.skin === 'helsinki' ?
     const m = Math.max(0, Math.ceil((end - Date.now()) / 60000)); el.textContent = `あと ${Math.floor(m / 60)}時間${m % 60}分`;
   });
   tick(); setInterval(tick, 30000);
+})();
+
+// 着せ替えの状態は保存フォームのラジオボタンだけに持たせる。
+(() => {
+  function preview(form) {
+    const chosen = [...form.querySelectorAll('input:checked')];
+    const parts = Object.fromEntries(chosen.map(input => [input.name, input.value]));
+    const card = form.querySelector('.fitting');
+    card.querySelector('.inspect-jewel').hidden = !parts.deco;
+    card.className = 'fitting' + (parts.frame ? ' frame-' + parts.frame : '');
+    card.querySelector('b').className = parts.plate ? 'plate plate-' + parts.plate : '';
+    for (const [kind, target] of [['deco','avatar'], ['fx','fx']]) {
+      const slot = card.querySelector('[data-preview-' + target + ']');
+      if (slot.dataset.current === parts[kind]) continue;
+      slot.dataset.current = parts[kind];
+      const sample = chosen.find(input => input.name === kind).nextElementSibling.firstElementChild;
+      const copy = sample?.cloneNode(true);
+      copy?.querySelector('.av3d')?.remove();
+      copy?.querySelector('canvas[data-sky]')?.classList.remove('lit');
+      slot.replaceChildren(...(copy ? [copy] : []));
+    }
+    for (const button of form.querySelectorAll('[data-outfit]')) {
+      button.setAttribute('aria-pressed', chosen.every(input => input.value === button.dataset.outfit));
+    }
+  }
+  function selectPart(form, index) {
+    form.querySelectorAll('fieldset').forEach((panel,i) => { panel.hidden = i !== index; });
+    form.querySelectorAll('[data-part]').forEach((btn,i) => btn.setAttribute('aria-pressed', i === index));
+  }
+  function setup() {
+    const form = document.querySelector('#decor .decor-form');
+    if (!form || form.dataset.ready) return;
+    selectPart(form, 0);
+    preview(form);
+    form.dataset.ready = '1';
+    form.addEventListener('change', () => preview(form));
+    form.addEventListener('reset', () => requestAnimationFrame(() => preview(form)));
+    form.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      if (button.matches('.inspect-jewel')) {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'jewel-view';
+        dialog.setAttribute('aria-label', '飾りの拡大表示');
+        dialog.innerHTML = '<h2></h2><div class="jewel-stage"></div><p>指でなぞって光の反射を確認</p><button type="button">閉じる</button>';
+        const name = form.querySelector('input[name=deco]:checked').closest('label').querySelector('.decor-name');
+        dialog.querySelector('h2').textContent = name.firstChild.textContent;
+        const jewel = form.querySelector('[data-preview-avatar] .av-deco').cloneNode(true);
+        jewel.querySelector('.av3d')?.remove();
+        dialog.querySelector('.jewel-stage').append(jewel);
+        dialog.querySelector('button').onclick = () => dialog.close();
+        dialog.onclose = () => dialog.remove();
+        document.body.append(dialog);
+        dialog.showModal();
+      }
+      if (button.dataset.part) selectPart(form, Number(button.dataset.part));
+      if (button.dataset.outfit) {
+        for (const input of form.querySelectorAll('input:not(:disabled)')) {
+          if (input.value === button.dataset.outfit) input.checked = true;
+        }
+        preview(form);
+      }
+    });
+  }
+  document.addEventListener('toggle', e => { if (e.target.id === 'decor' && e.target.open) setup(); }, true);
+  setup();
 })();

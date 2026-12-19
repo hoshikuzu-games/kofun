@@ -1,3 +1,4 @@
+const haniwaAvatar = require('../public/avatar');
 const { normalizeTag } = require('./tags');
 
 const SITE_NAME = process.env.SITE_NAME || 'kofun';
@@ -5,7 +6,7 @@ const SITE_NAME = process.env.SITE_NAME || 'kofun';
 // CSS・JS の中身から作る版番号。変わったときだけ新しく取りに行き、それ以外はブラウザの保存分を使う (通信ゼロ)
 const ASSET_VERSION = (() => {
   const h = require('node:crypto').createHash('sha1');
-  for (const f of ['style.css', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'puyo.js', 'mahjong.js', 'yacht.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'effects.js', 'fx3d.js', 'splash.js', 'daily.js']) {
+  for (const f of ['style.css', 'avatar.js', 'haniwa-avatar.svg', 'kofun-mark.svg', 'app.js', 'space.js', 'draw.js', 'shogi.js', 'games.js', 'hall.js', 'game-audio.js', 'arena.css', 'puyo.js', 'mahjong.js', 'yacht.js', 'mawashi.js', 'channels.js', 'tierlist.js', 'reactions.js', 'effects.js', 'fx3d.js', 'splash.js', 'daily.js']) {
     try { h.update(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', f))); } catch { /* 無ければ無視 */ }
   }
   return h.digest('hex').slice(0, 10);
@@ -72,7 +73,7 @@ function badge(v) {
   if (!v) return '';
   const user = { verified: v };
   if (Number(user.verified) === 4) return `<svg class="verified ai" viewBox="0 0 24 24" role="img" aria-label="AI"><title>AI アカウント</title><rect x="1.5" y="1.5" width="21" height="21" rx="6.5" fill="#7c3aed"/><text x="12" y="16.3" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="11.5" font-weight="800" fill="#fff" letter-spacing="-.3">AI</text></svg>`;
-  if (Number(user.verified) === 2) return `<svg class="verified kofun" viewBox="0 0 24 24" role="img" aria-label="古墳"><title>古墳</title><circle cx="12" cy="12" r="11" fill="#2f9e5e"/><path fill="#fff" d="M12 5.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2zM10 12l-3.2 6.6h10.4L14 12z"/></svg>${HEL_BADGE}`;
+  if (Number(user.verified) === 2) return `<svg class="verified kofun" viewBox="0 0 24 24" role="img" aria-label="古墳"><title>古墳</title><circle cx="12" cy="12" r="11" fill="#2f9e5e"/><path fill="#fff" d="M9 12a4.4 4.4 0 1 1 6 0l1.6 6.4H7.4Z"/></svg>${HEL_BADGE}`;
   const blue = Number(user.verified) === 3;
   return `<svg class="verified${blue ? ' blue' : ''}" viewBox="0 0 24 24" role="img" aria-label="認証済み"><title>認証済み</title>
     <path fill="${blue ? '#1d9bf0' : '#E2A700'}" d="M12 1.5l2.4 1.9 3-.3 1.1 2.8 2.8 1.1-.3 3 1.9 2.4-1.9 2.4.3 3-2.8 1.1-1.1 2.8-3-.3L12 22.5l-2.4-1.9-3 .3-1.1-2.8-2.8-1.1.3-3L1.1 12 3 9.6l-.3-3 2.8-1.1 1.1-2.8 3 .3z"/>
@@ -98,8 +99,8 @@ function avatar(user, cls = '') {
   if (user.avatar_media_id) {
     return wrap(`<img class="avatar ${cls}" src="/m/${Number(user.avatar_media_id)}" alt="" loading="lazy">`);
   }
-  // アイコン未設定の人は共通の初期アイコン
-  return wrap(`<img class="avatar ${cls}" src="/default-avatar.png" alt="" loading="lazy">`);
+  // 画像のない人には、ユーザー名ごとの配色を使用
+  return wrap(`<img class="avatar ${cls}" src="${haniwaAvatar(user.username)}" alt="" loading="lazy">`);
 }
 
 // 線画アイコン (24x24)
@@ -109,7 +110,7 @@ const ICON_PATHS = {
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
-  quote: '<path d="M4 5h16v11H9l-5 4z"/>',
+  quote: '<path d="M10 6H6a3 3 0 0 0-3 3v9a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3v-4"/><path d="m10 14 1-4 7-7a2.12 2.12 0 0 1 3 3l-7 7Z"/>',
   micoff: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/>',
   hand: '<path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v6.5c0 4.2-2.4 7.5-6.2 7.5-2.8 0-4-1.4-5.8-4.4l-1.3-2.1a1.5 1.5 0 0 1 2.5-1.6L8 13"/>',
   cake: '<path d="M4 20h16v-6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2z"/><path d="M4 16.5c2 1.5 3 1.5 4 0s2-1.5 4 0 3 1.5 4 0 2-1.5 4 0M12 12V8.5M12 5v.01"/>',
@@ -122,18 +123,19 @@ const ICON_PATHS = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   more: '<circle cx="5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="19" cy="12" r="1.7" fill="currentColor"/>',
   pin: '<path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/><path d="M12 14v7"/>',
-  bookmark: '<path d="M6 3h12v18l-6-4.5L6 21z"/>',
+  bookmark: '<path d="M5 6a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v14a.7.7 0 0 1-1.1.6L12 16.8l-5.9 3.8A.7.7 0 0 1 5 20Z"/>',
   smileplus: '<path d="M20.5 12.2A8.5 8.5 0 1 1 11.8 3.5"/><path d="M8.5 14c.8 1.3 2 2 3.5 2s2.7-.7 3.5-2"/><path d="M9 9.5h.01M15 9.5h.01"/><path d="M18 2v6M15 5h6"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
   logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>',
+  plant: '<path d="M6 21V9a5 5 0 0 1 10 0v12ZM6 15q-4 0-4-5M16 16q4 0 4 4M9 9v1m4-1v1m-2 3v1M19 2v5m-2.5-2.5h5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
   replyarrow: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/>',
-  reply: '<path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1 1 20 11.5z"/>',
-  repost: '<path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="m7 22-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
-  heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21.2l7.8-7.7 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>',
+  reply: '<path d="M12 3C6.1 3 2.5 6.6 2.5 11.2c0 3.9 2.7 7 7.2 7.7v3c4.5-1.6 11.8-5.3 11.8-10.7C21.5 6.6 17.9 3 12 3Z"/>',
+  repost: '<path d="m1.8 8 4-4 4 4M5.8 4v11.5A3.5 3.5 0 0 0 9.3 19H12m10.2-3-4 4-4-4m4 4V8.5A3.5 3.5 0 0 0 14.7 5H12"/>',
+  heart: '<path d="M12 21C9.8 19.4 2 14.4 2 8.6 2 2.9 9 1.1 12 6c3-4.9 10-3.1 10 2.6C22 14.4 14.2 19.4 12 21Z"/>',
   trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6"/>',
   poll: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
   game: '<rect x="3" y="8" width="18" height="10" rx="5"/><path d="M8 11v4M6 13h4"/><circle cx="15.5" cy="12" r=".8"/><circle cx="17.5" cy="14" r=".8"/>',
@@ -142,7 +144,7 @@ const ICON_PATHS = {
   shogi: '<path d="M12 3l6 3 2 14H4L6 6z"/><path d="M12 9v6M9.5 12h5"/>',
   share: '<path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',
   tier: '<path d="M4 5h16M4 12h11M4 19h6"/>',
-  mound: '<path d="M12 3.2a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM8.4 12.4 3.6 20.8h16.8l-4.8-8.4"/>',
+  mound: '<path d="M8.1 12.4a5.7 5.7 0 1 1 7.8 0L18 21H6Z"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   hash: '<path d="M5 9h15M4 15h15M10 3 8 21M16 3l-2 18"/>',
@@ -169,16 +171,20 @@ function accountSwitcher(me) {
   </div>`;
 }
 
-// 起動画面: 茶色(Helsinki は青)の画面の真ん中に、小さな古墳(Helsinki は大聖堂)が現れる。
-// そのかたち全体が窓になって大きく広がり、中にホームが見えて、そのまま画面いっぱいに進む
+// アプリアイコンと同じ輪郭でホームを切り抜く。外側の長方形は横長画面にも対応。
+const markPath = require('node:fs').readFileSync(
+  require('node:path').join(__dirname, '../public/kofun-mark.svg'), 'utf8'
+).match(/<path[^>]* d="([^"]+)"/)[1];
+
 function splash(hel) {
   const outline = hel
     ? 'M18 86V58H22V50a4.5 4.5 0 0 1 9 0V58H38V44a12 12 0 0 1 24 0V58H69V50a4.5 4.5 0 0 1 9 0V58H82V86Z'
-    : 'M12 86 37.5 45.52A17 17 0 1 1 62.5 45.52L88 86Z';
-  const oy = hel ? 72 : 62; // ここへ向かって近づく
-  const c = hel ? { bg: '#003580', fill: '#ffffff', line: '#9db8e0' } : { bg: '#7a5c3e', fill: '#2f5e3e', line: '#c49a6c' };
-  return `<div id="splash" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" focusable="false">
-<g class="sp-g" style="transform-origin:50px ${oy}px"><path d="M-400-400H500V500H-400Z${outline}" fill="${c.bg}" fill-rule="evenodd"/><path class="sp-fill" d="${outline}" fill="${c.fill}"/><path d="${outline}" fill="none" stroke="${c.line}" stroke-width="2.4" stroke-linejoin="round"/></g></svg></div>`;
+    : markPath;
+  return `<div id="splash" aria-hidden="true"><svg viewBox="0 0 100 100" focusable="false">
+    <g class="sp-g">
+      <path d="M-2600-2600H2700V2700H-2600Z${outline}" fill="${hel ? '#003580' : '#126859'}" fill-rule="evenodd"/>
+      <path class="sp-fill" d="${outline}" fill="white" fill-rule="evenodd"/>
+    </g></svg></div>`;
 }
 
 function layout({ title, me, body, flash, counts = {}, path = '', theme = '', skin = '', splash: showSplash = false, fx3d = false, plainLike = false }) {
@@ -187,8 +193,9 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
   const logo = `<a class="logo" href="/">${hel ? `<svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${HEL_GLYPH}</svg>` : ''}${esc(SITE)}</a>`;
   const on = (prefix) => (prefix === '/' ? path === '/' : path.startsWith(prefix)) ? ' active' : '';
   const tab = (href, name, label, n = 0) =>
-    `<a href="${href}" class="tab${on(href)}" aria-label="${label}">${icon(name)}${n > 0 ? `<span class="dot">${n > 99 ? '99+' : n}</span>` : ''}</a>`;
+    `<a href="${href}" class="tab${on(href)}" aria-label="${label}">${icon(name)}<span class="nav-label">${label}</span>${n > 0 ? `<span class="dot">${n > 99 ? '99+' : n}</span>` : ''}</a>`;
   const item = (href, name, label) => `<a href="${href}" class="${on(href).trim()}">${icon(name)}${label}</a>`;
+  const arena = /^\/(games|daily|shogi)(?:\/|$)/.test(path);
   const sub = !['/', '/search', '/notifications', '/messages', '/compose'].includes(path); // 一覧ではないページには、戻るボタンを出す
   const header = me
     ? `<header>
@@ -207,6 +214,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
             ${item('/tierlist', 'tier', 'ティア表')}
             ${item('/shogi', 'shogi', '将棋')}
             ${item('/kofun', 'mound', '古墳')}
+            ${item('/daily', 'cards', '毎日のパズル')}
             ${item('/games', 'game', 'ゲーム')}
             ${item('/bookmarks', 'bookmark', 'ブックマーク')}
             ${item('/members', 'users', 'メンバー')}
@@ -217,15 +225,30 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
         </details>
         ${sub ? `<a href="/" class="back-btn" data-back aria-label="戻る">${icon('back')}</a>` : ''}
         ${logo}
-        ${sub ? '<span class="header-spacer"></span>' : ''}<span class="header-spacer"></span>
+        ${sub ? '<span class="header-spacer"></span>' : ''}<a class="head-saved" href="/bookmarks" aria-label="ブックマーク">${icon('bookmark')}</a>
       </header>
       <nav class="tabbar" aria-label="メインメニュー">
-        ${tab('/', 'home', 'ホーム')}
+        ${tab('/', hel ? 'home' : 'mound', 'ホーム')}
         ${tab('/search', 'search', '検索')}
         ${tab('/notifications', 'bell', '通知', counts.notifications)}
         ${tab('/messages', 'chat', 'メッセージ', counts.messages)}
+        <div class="nav-extra">
+          ${item('/bookmarks', 'bookmark', 'ブックマーク')}
+          ${item(`/u/${esc(me.username)}`, 'user', 'プロフィール')}
+          ${item('/settings', 'gear', '設定')}
+        </div>
       </nav>
-      ${path.startsWith('/messages/') || path === '/compose' ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}</a>`}`
+      <aside class="world-links" aria-label="古墳ワールド">
+        <a href="/kofun" class="world-art"><strong>マイ古墳</strong><span>Lv. ${require('./kofun').level(me.kp || 0)}</span>${icon('back')}</a>
+        <div class="world-menu">
+          ${item('/village', 'mound', 'みんなの村')}
+          ${item('/daily', 'cards', '毎日のパズル')}
+          ${item('/games', 'game', 'ゲーム')}
+          ${item('/spaces', 'mic', 'スペース')}
+          ${item('/channels', 'hash', 'チャンネル')}
+        </div>
+      </aside>
+      ${path.startsWith('/messages/') || path === '/compose' || arena ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon(hel ? 'plus' : 'plant')}<span>はにわを立てる</span></a>`}`
     : `<header><span class="header-spacer"></span>${logo}<span class="header-spacer"></span></header>`;
   const html = `<!DOCTYPE html>
 <html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}${hel ? ' data-skin="helsinki"' : ''}${fx3d ? ' data-fx3d="1"' : ''}${plainLike ? ' data-like="plain"' : ''}>
@@ -235,13 +258,15 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
 <meta name="robots" content="noindex, nofollow">
 <title>${esc(title ? `${title} - ${SITE}` : SITE)}</title>
 <link rel="stylesheet" href="/style.css?v=${ASSET_VERSION}">
+${arena ? `<link rel="stylesheet" href="/arena.css?v=${ASSET_VERSION}"><script src="/game-audio.js?v=${ASSET_VERSION}" defer></script>` : ''}
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="icon" href="/icon-192.png">
-<meta name="theme-color" content="${hel ? '#003580' : '#7a5c3e'}">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
+<link rel="icon" href="/icon-192.png?v=3">
+<meta name="theme-color" content="${hel ? '#003580' : '#126859'}">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="${esc(SITE)}">
 ${showSplash ? `<script src="/splash.js?v=${ASSET_VERSION}"></script>` : ''}
+<script src="/avatar.js?v=${ASSET_VERSION}" defer></script>
 <script src="/app.js?v=${ASSET_VERSION}" defer></script>
 <script src="/reactions.js?v=${ASSET_VERSION}" defer></script>
 <script src="/effects.js?v=${ASSET_VERSION}" defer></script>
@@ -250,7 +275,8 @@ ${me ? `<script src="/space.js?v=${ASSET_VERSION}" defer></script>` : ''}
 <body class="${me ? 'signed-in' : ''}">
 ${showSplash ? splash(hel) : ''}
 ${header}
-<main>
+<main${arena ? ' class="arena"' : ''}>
+${arena ? `<div class="play-tools"><a class="arena-back" href="${path === '/games' ? '/' : '/games'}">${icon('back')}${path === '/games' ? 'ホーム' : 'ゲーム一覧'}</a><button type="button" class="secondary" data-game-audio aria-label="ゲームの効果音" aria-pressed="false" hidden>SE</button></div>` : ''}
 ${flash ? `<p class="flash ${esc(flash.type)}">${esc(flash.text)}</p>` : ''}
 ${body}
 </main>
@@ -444,35 +470,38 @@ function postCard(p, me, { linkThread = true } = {}) {
     ${avatarLink(p)}
     <div class="post-main">
       <div class="post-head">
+        <div class="post-author">
         <a href="/u/${esc(p.username)}" class="name${plateClass(p.plate)}">${esc(p.display_name)}${check(p)}${lockBadge(p)}</a>
-        <span class="handle">@${esc(p.username)}</span>${roleTags(p.roles_raw)}
-        <a href="/posts/${p.id}" class="time" title="${formatDate(p.created_at)}">${formatTime(p.created_at)}</a>${p.edited_at ? ' <span class="edited" title="編集済み">編集済み</span>' : ''}
+        ${roleTags(p.roles_raw)}<span class="handle">@${esc(p.username)}</span></div>
+        <div class="post-date"><a href="/posts/${p.id}" class="time" title="${formatDate(p.created_at)}">${formatTime(p.created_at)}</a>${p.edited_at ? ' <span class="edited" title="編集済み">編集済み</span>' : ''}</div>
+        ${moreMenu(p, me, canDelete)}
       </div>
       ${p.reply_to && p.parent_username ? `<div class="reply-to">${icon('replyarrow')} <a href="/posts/${p.reply_to}">@${esc(p.parent_username)} への返信</a></div>` : ''}
       ${p.body ? `<div class="body">${renderBody(p.body)}</div>` : ''}
       ${mediaGrid(p.media_ids)}
       ${pollBlock(p, me)}
       ${quoteEmbed(p)}
-      <div class="actions">
-        <a href="/compose?reply=${p.id}" class="act act-reply" title="返信">${icon('reply')}${num(p.reply_count)}</a>
+      <div class="post-controls"><div class="actions">
+        <a href="/compose?reply=${p.id}" class="act act-reply" title="返信" aria-label="返信">${icon('reply')}${num(p.reply_count)}</a>
         <details class="repost-wrap">
-          <summary class="act act-repost${p.reposted ? ' on' : ''}" title="並べる・引用" data-quotes="${Number(p.quote_count) || 0}">${icon('repost')}${num((p.repost_count || 0) + (p.quote_count || 0))}</summary>
+          <summary class="act act-repost${p.reposted ? ' on' : ''}" title="並べる・引用" aria-label="再投稿・引用" data-quotes="${Number(p.quote_count) || 0}">${icon('repost')}${num((p.repost_count || 0) + (p.quote_count || 0))}</summary>
           <div class="repost-pop">
             <form method="post" action="/posts/${p.id}/repost" class="inline" data-toggle="repost">
-              <button class="pop-item">${icon('repost')}<span class="lbl">${p.reposted ? '並べるのを取り消す' : 'はにわを並べる'}</span></button>
+              <button class="pop-item">${icon('repost')}<span><span class="lbl">${p.reposted ? '並べるのを取り消す' : 'はにわを並べる'}</span><small>${p.reposted ? '自分の再投稿を解除' : 'タイムラインに再投稿'}</small></span></button>
             </form>
-            <a href="/posts/${p.id}/quote" class="pop-item">${icon('quote')}引用</a>
+            <a href="/posts/${p.id}/quote" class="pop-item">${icon('quote')}<span>引用<small>コメントを添えて投稿</small></span></a>
           </div>
         </details>
         <form method="post" action="/posts/${p.id}/like" class="inline" data-toggle="like">
-          <button class="act act-like${p.liked ? ' on' : ''}" title="いいね" aria-pressed="${p.liked ? 'true' : 'false'}">${icon('heart')}${num(p.like_count)}</button>
+          <button class="act act-like${p.liked ? ' on' : ''}" title="いいね" aria-label="いいね" aria-pressed="${p.liked ? 'true' : 'false'}">${icon('heart')}${num(p.like_count)}</button>
         </form>
         <form method="post" action="/posts/${p.id}/bookmark" class="inline" data-toggle="bookmark">
-          <button class="act act-bookmark${p.bookmarked ? ' on' : ''}" title="ブックマーク" aria-pressed="${p.bookmarked ? 'true' : 'false'}">${icon('bookmark')}</button>
+          <button class="act act-bookmark${p.bookmarked ? ' on' : ''}" title="ブックマーク" aria-label="ブックマーク" aria-pressed="${p.bookmarked ? 'true' : 'false'}">${icon('bookmark')}</button>
         </form>
-        ${moreMenu(p, me, canDelete)}
+        <button type="button" class="act act-share" data-share="/posts/${p.id}" title="共有" aria-label="共有">${icon('share')}</button>
       </div>
       <div class="rx" data-rx="${p.id}"><button type="button" class="rx-add" title="絵文字でリアクション" aria-label="絵文字でリアクションをつける">${icon('smileplus')}</button></div>
+      </div>
     </div>
     </div>
   </article>`;
@@ -505,5 +534,5 @@ function userList(users, me, empty = 'まだいません。') {
 module.exports = {
   roleTags,
   ASSET_VERSION, SITE_NAME, HEL_GLYPH, esc, renderBody, pollBlock, layout, tabs, composer, composeScreen, postCard, quoteEmbed, icon, postList, userList, followButton,
-  avatar, avatarLink, check, compactCount, lockBadge, formatTime, formatDate, mediaGrid,
+  haniwaAvatar, avatar, avatarLink, check, compactCount, lockBadge, formatTime, formatDate, mediaGrid,
 };

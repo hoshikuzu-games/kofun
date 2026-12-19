@@ -20,36 +20,37 @@
   let st = null; let recvAt = 0; let sel = null; let pending = null;
   let hist = null; let step = null; // 見返し中の手数(null は最新)
   let fx = null; // 直前の手の演出 { cap, pro }
-  let muted = localStorage.getItem('kofun:sg:mute') === '1';
+  const muted = () => window.kofunSE?.enabled === false;
 
   // ---- 効果音(音源ファイルは使わず、その場で作る) ----
   let ac = null;
   // 駒音の音声ファイルは、最初に触ったときに読み込んでおく
   const bufs = {};
   const play = (name, vol) => {
-    const b = bufs[name]; if (!b) return;
+    const b = bufs[name]; if (!b) { window.kofunSE?.play('wood'); return; }
     const s = ac.createBufferSource(); s.buffer = b; const g = ac.createGain(); g.gain.value = vol;
-    s.connect(g).connect(ac.destination); s.start();
+    s.connect(g).connect(window.kofunSE?.output?.context === ac ? window.kofunSE.output : ac.destination); s.start();
   };
   const loadSounds = () => {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (muted()) return;
+    ac = ac || window.kofunSE?.output?.context || new (window.AudioContext || window.webkitAudioContext)();
     for (const n of ['move', 'promote']) {
       if (bufs[n] !== undefined) continue; bufs[n] = null;
       fetch(`/sounds/${n}.mp3`).then((r) => r.arrayBuffer()).then((d) => ac.decodeAudioData(d)).then((b) => { bufs[n] = b; }).catch(() => { delete bufs[n]; });
     }
   };
-  root.addEventListener('pointerdown', () => { try { loadSounds(); if (ac.state === 'suspended') ac.resume(); } catch { /* 音が出せない環境 */ } }, { once: true });
+  root.addEventListener('pointerdown', () => { try { loadSounds(); if (ac?.state === 'suspended') ac.resume(); } catch { /* 音が出せない環境 */ } }, { once: true });
   const sound = (kind) => {
-    if (muted) return;
+    if (muted() || document.hidden) return;
     try {
       loadSounds();
-      if (ac.state === 'suspended') ac.resume();
+      if (ac?.state === 'suspended') ac.resume();
       const t = ac.currentTime;
       const tone = (freq, dur, vol, type = 'sine', slide = 0.5) => {
         const o = ac.createOscillator(); const g = ac.createGain();
         o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
         g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-        o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur);
+        o.connect(g).connect(window.kofunSE?.output?.context === ac ? window.kofunSE.output : ac.destination); o.start(t); o.stop(t + dur);
       };
       if (kind === 'move' || kind === 'cap' || kind === 'pro') {
         play(kind === 'pro' ? 'promote' : 'move', kind === 'cap' ? 1.3 : 1);
@@ -58,7 +59,7 @@
       else if (kind === 'lose') [392, 330, 262].forEach((f, i) => setTimeout(() => tone(f, 0.35, 0.25, 'sine', 0.95), i * 180));
     } catch { /* 音が出せない環境 */ }
   };
-  const buzz = (ms) => { if (!muted && navigator.vibrate) navigator.vibrate(ms); };
+  const buzz = (ms) => { if (!muted() && navigator.vibrate) navigator.vibrate(ms); };
 
   // ---- 演出 ----
   const banner = (text, cls) => {
@@ -162,7 +163,6 @@
       const undo = st.cpu && st.turn === st.you && st.kifu.length >= 2 ? '<button type="button" class="secondary" data-undo>待った</button>' : '';
       c.innerHTML = `${undo}<button type="button" class="secondary danger" data-resign>投了</button>`;
     } else c.innerHTML = '<a class="button secondary" href="/shogi">将棋の一覧へ</a>';
-    c.insertAdjacentHTML('beforeend', `<button type="button" class="secondary" data-sound>効果音: ${muted ? 'なし' : 'あり'}</button>`);
   }
 
   function resultText() {
@@ -249,7 +249,6 @@
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.join !== undefined) { const r = await api('join'); if (!r.ok) msg(r.error, true); return; }
     if (t.dataset.cancel !== undefined) { if (confirm('募集をやめますか?')) { await api('action', { type: 'cancel' }); location.href = '/shogi'; } return; }
-    if (t.dataset.sound !== undefined) { muted = !muted; localStorage.setItem('kofun:sg:mute', muted ? '1' : '0'); sound('move'); render(); return; }
     if (t.dataset.undo !== undefined) { const r = await api('action', { type: 'undo' }); if (!r.ok) msg(r.error, true); return; }
     if (t.dataset.resign !== undefined) { if (confirm('投了しますか?')) await api('action', { type: 'resign' }); return; }
     if (t.dataset.prev !== undefined || t.dataset.next !== undefined) {

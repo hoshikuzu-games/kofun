@@ -1,15 +1,27 @@
 // 3D 版の飾り (Three.js)。ビルド: client/build.sh → public/fx3d.js
 // WebGL は1つだけ作って使い回し、描いた絵を各要素の 2D canvas に写す (core3d.js)
+import { jewelry, atmosphereJewels } from './jewelry.js';
 import {
-  Scene, PerspectiveCamera, Color, Group, Mesh, InstancedMesh, Object3D,
-  SphereGeometry, PlaneGeometry, CanvasTexture, MeshStandardMaterial, MeshBasicMaterial, AdditiveBlending, DoubleSide, AmbientLight, DirectionalLight, HemisphereLight, Vector3,
-  SRGBColorSpace, MathUtils, Float32BufferAttribute, LatheGeometry, ExtrudeGeometry, CylinderGeometry, ConeGeometry, CircleGeometry, Vector2, Raycaster, Sprite, SpriteMaterial, FogExp2, RepeatWrapping, IcosahedronGeometry, PointLight, Shape, BufferAttribute,
-  Points, BufferGeometry, TorusGeometry, BoxGeometry, ShapeGeometry, MeshPhysicalMaterial, PointsMaterial, TubeGeometry, CatmullRomCurve3, Path,
+  WebGLRenderer, Scene, PerspectiveCamera, Color, Group, Mesh, Points, BufferGeometry, BufferAttribute, InstancedMesh, Object3D, InstancedBufferAttribute,
+  TorusGeometry, SphereGeometry, BoxGeometry, PlaneGeometry, ShapeGeometry, Shape, CanvasTexture, ShaderMaterial, MeshStandardMaterial, MeshPhysicalMaterial,
+  MeshBasicMaterial, PointsMaterial, AdditiveBlending, BackSide, DoubleSide, AmbientLight, DirectionalLight, HemisphereLight, PMREMGenerator, Euler, Quaternion, Vector3,
+  SRGBColorSpace, ACESFilmicToneMapping, MathUtils, Float32BufferAttribute, LatheGeometry, ExtrudeGeometry, CylinderGeometry, ConeGeometry, CircleGeometry, RingGeometry, Vector2, Raycaster, TubeGeometry, CatmullRomCurve3, Sprite, SpriteMaterial, FogExp2, Path, RepeatWrapping, PCFSoftShadowMap, IcosahedronGeometry, PointLight,
 } from 'three';
-import { TAU, rnd, reduce, DPR, renderer, getEnv, draw, soft } from './core3d.js';
+import { TAU, rnd, reduce, DPR, renderer as coreRenderer, getEnv, draw, soft } from './core3d.js';
 import { buildRing, RING_KEYS, ringGlow } from './rings3d.js';
 import { buildFx, FX_KEYS } from './bg3d.js';
 import { buildPlate, PLATE_KEYS } from './plates3d.js';
+
+// ---------- 共有レンダラ (core3d.js) ----------
+let R = null; let env = null;
+function renderer() {
+  if (R) return R;
+  R = coreRenderer(); env = getEnv();
+  R.domElement.addEventListener('webglcontextlost', () => { document.documentElement.removeAttribute('data-fx3d'); });
+  return R;
+}
+// 着せ替えセット (jewelry.js が描く)。それ以外の飾りは rings3d.js / bg3d.js / plates3d.js
+const SET_KEYS = ['jade', 'luna', 'maplefall'];
 
 // ---------- 古墳ワールド ----------
 // ---- 質感: 土・草・石のざらざらした模様を絵で作る ----
@@ -52,7 +64,7 @@ function moundGroup(level, { mini = false } = {}) {
   const tiers = level >= 6 ? 3 : level >= 3 ? 2 : 1;
   const radii = [[R], [R, R * .62], [R, R * .74, R * .48]][tiers - 1]; const hs = [[H], [H * .5, H], [H * .4, H * .72, H]][tiers - 1];
   const keyhole = level >= 5; let Lf = 0; let w0 = 0; let w1 = 0; let x0 = 0;
-  if (keyhole) { Lf = R * .95; w0 = R * .48; w1 = R * .82; x0 = R * .55; }
+  if (keyhole) { Lf = R * 1.61; w0 = R * .65; w1 = R * 1.05; x0 = R * .55; }
   const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const heightFn = (x, z) => {
     const r = Math.hypot(x, z); let h = 0;
@@ -76,8 +88,17 @@ function moundGroup(level, { mini = false } = {}) {
   const cxo = keyhole ? -(Lf + R * .55 - R) / 2 : 0; // 全体の中心を原点へ
   g.children.forEach((c) => { c.position.x += cxo; });
   if (level >= 7 && !mini) { // 堀
-    const rx = R + (keyhole ? (Lf + R * .55 - R) / 2 : 0) + 1.15; const ry = R + 1.1; const out = new Shape(); out.absellipse(0, 0, rx, ry, 0, TAU); const hole = new Path(); hole.absellipse(0, 0, rx - .5, ry - .5, 0, TAU, true); out.holes.push(hole);
-    const water = new Mesh(new ShapeGeometry(out, 64), new MeshStandardMaterial({ color: 0x3ea6e6, roughness: .08, metalness: .25, envMapIntensity: 1.6, transparent: true, opacity: .92 })); water.rotation.x = -Math.PI / 2; water.position.y = .025; g.add(water);
+    // 後円部を半円で囲み、前方部の両脇は直線、正面は平らにする。
+    const shore = (path, gap) => {
+      const end = cxo + x0 + Lf + gap;
+      path.absarc(cxo, 0, R + gap, Math.PI / 2, 3 * Math.PI / 2);
+      path.lineTo(end, -w1 - gap);
+      path.lineTo(end, w1 + gap);
+      path.closePath();
+    };
+    const out = new Shape(); const hole = new Path();
+    shore(out, 1.1); shore(hole, .38); out.holes.push(hole);
+    const water = new Mesh(new ShapeGeometry(out, 64), new MeshStandardMaterial({ color: 0x28675f, roughness: .08, metalness: .25, envMapIntensity: 1.6, transparent: true, opacity: .92 })); water.rotation.x = -Math.PI / 2; water.position.y = .025; g.add(water);
   }
   const trees = mini ? Math.min(4, Math.max(0, level - 4)) : level >= 6 ? 4 + (level - 5) * 2 : 0;
   const rrx = R + (keyhole ? (Lf + R * .55 - R) / 2 : 0) + 2.1; const rry = R + 2.0;
@@ -171,7 +192,7 @@ function stones(g, d) { // 葺石 (古墳の斜面をおおう石)
   im.castShadow = true; g.add(im);
 }
 function buildKofun(data) {
-  const scene = new Scene(); scene.environment = getEnv();
+  const scene = new Scene(); scene.environment = env;
   const hemi = new HemisphereLight(0xffffff, 0x666666, .5); scene.add(hemi); const sun = new DirectionalLight(0xffffff, 3); scene.add(sun);
   const g = moundGroup(data.level); scene.add(g); const d = g.userData.dims;
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -190,7 +211,7 @@ function buildKofun(data) {
   const fm = new PointsMaterial({ map: soft(), color: sky.P.night ? 0xe8ff7a : 0xfff3b0, size: sky.P.night ? .35 : .22, transparent: true, opacity: .95, blending: AdditiveBlending, depthWrite: false }); const fly = new Points(fg, fm); fly.frustumCulled = false; scene.add(fly);
   const fs = Array.from({ length: FN }, () => ({ a: rnd(0, TAU), r: rnd(3, FLAT + 6), y: rnd(.6, 3), sp: rnd(.2, .6), ph: rnd(0, TAU) }));
   const cam = new PerspectiveCamera(34, 1.6, .1, 160); const span = d.R + (d.keyhole ? d.Lf * .6 : 0) + 3.2;
-  const st = { yaw: .6, pitch: .46, dist: span * 1.8, auto: true, drag: 0 };
+  const st = { yaw: d.keyhole ? 1.47 : .6, pitch: d.keyhole ? 1.05 : .46, dist: span * (d.keyhole ? 2.45 : 1.8), auto: true, drag: 0 };
   const tick = (t, dt) => {
     if (st.auto) st.yaw += dt * .1;
     const bob = Math.sin(t * .5) * .15;
@@ -204,7 +225,7 @@ function buildKofun(data) {
   return { scene, cam, tick, st };
 }
 function buildVillage(rows) {
-  const scene = new Scene(); scene.environment = getEnv();
+  const scene = new Scene(); scene.environment = env;
   const hemi = new HemisphereLight(0xffffff, 0x666666, .5); scene.add(hemi); const sun = new DirectionalLight(0xffffff, 3); scene.add(sun);
   const n = rows.length; const gap = 7.2; const R = Math.sqrt(n) * gap * .62 + 9;
   const sky = atmosphere(scene, sun, hemi, { fogK: .006 });
@@ -224,51 +245,130 @@ function buildVillage(rows) {
 }
 
 // ---------- 対象の登録・ループ ----------
-const targets = new Set(); let raf = 0; let last = 0;
+const targets = new Set(); let raf = 0; let last = 0; let frame = 0;
 function sizeOf(el, scale = 1) { const r = el.getBoundingClientRect(); return { w: Math.max(1, Math.round(r.width * scale)), h: Math.max(1, Math.round(r.height * scale)) }; }
 
-// 見えたら動かす。動きを減らす設定のときはループが回らないので、ここで1枚だけ描く
-// 同じ輪は1つの立体を使い回す (タイムラインに同じ人のアイコンがたくさん並んでも、作るのは1回)
-const RINGS3 = new Map(); const ringOf = (k) => RINGS3.get(k) || (RINGS3.set(k, { ...buildRing(k), time: rnd(0, 20), frame: -1 }), RINGS3.get(k));
-function seen(T, vis) { T.vis = vis; if (vis && reduce && !T.b && T.make && T.w) { T.b = T.make(); render(T, 0); } kick(); }
+// 同じ種類の小さな輪は一度だけ描き、表示中のアイコンに配る。
+const jewels = new Map();
+function paintRing(T, now, dt) {
+  const { el, kind, cv, ctx } = T;
+  const zoom = !!el.closest('.jewel-view');
+  const hero = zoom || !!el.closest('.profile-row,.fitting');
+  const want = Math.round(el.getBoundingClientRect().width * 1.44); // 実際の大きさに近い段で描く (大きいアイコンがぼやけないように)
+  const side = zoom ? 324 : want <= 72 ? 72 : want <= 120 ? 120 : 180;
+  const key = kind + ':' + side + ':' + hero;
+  let source = jewels.get(key);
+  if (!source) {
+    const surface = document.createElement('canvas');
+    surface.width = surface.height = Math.round(side*DPR());
+    source = { cv:surface, ctx:surface.getContext('2d'), w:side, h:side, b:SET_KEYS.includes(kind) ? jewelry(kind,env,hero) : buildRing(kind), stamp:-Infinity };
+    jewels.set(key,source);
+    if (jewels.size > 16) {
+      const oldest = jewels.keys().next().value;
+      const old = jewels.get(oldest);
+      old.b.scene.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); o.shadow?.dispose(); });
+      jewels.delete(oldest);
+    }
+  }
+  const staticIcon = !!el.closest('.decor-opt,.outfits');
+  if (now !== source.stamp && (hero || now-source.stamp >= 1000/24 || !T.painted)) {
+    const control = el.closest('.jewel-view,.profile,.fitting');
+    source.b.tick(now*.001,dt,control?._aimX,control?._aimY,reduce);
+    draw(source,source.b.scene,source.b.cam);
+    source.stamp=now;
+  }
+  if (T.stamp !== source.stamp) {
+    if (cv.width !== source.cv.width) cv.width=cv.height=source.cv.width;
+    ctx.clearRect(0,0,cv.width,cv.height);
+    ctx.drawImage(source.cv,0,0);
+    T.stamp=source.stamp;
+    T.painted=true;
+    cv.classList.add('polished');
+  }
+  return !staticIcon;
+}
 function addRing(span) {
   if (span._r3) return;
-  const kind = [...span.classList].map((c) => c.replace('deco-', '')).find((k) => RING_KEYS.includes(k)); if (!kind) return;
+  const kind=[...span.classList].map((c) => c.replace('deco-', '')).find((k) => SET_KEYS.includes(k) || RING_KEYS.includes(k));
+  if (!kind) return;
   renderer();
-  const cv = document.createElement('canvas'); cv.className = 'av3d'; cv.setAttribute('aria-hidden', 'true'); span.style.setProperty('--glow', ringGlow(kind)); span.appendChild(cv);
-  const T = { el: span, cv, ctx: cv.getContext('2d'), w: 0, h: 0, vis: false, t: 0, b: null, kind, make: () => ringOf(kind), type: 'ring' };
-  span._r3 = T;
-  const resize = () => { const s = sizeOf(span, 1.44); if (!s.w || s.w === T.w) return; T.w = s.w; T.h = s.w; const d = DPR(); cv.width = Math.round(T.w * d); cv.height = Math.round(T.w * d); if (T.b) { T.t = T.b.time; render(T, 0); } }; // canvas の大きさを変えると絵が消えるので、すぐ描き直す
-  resize(); new ResizeObserver(resize).observe(span);
-  new IntersectionObserver((e) => seen(T, e[0].isIntersecting)).observe(span);
-  targets.add(T); render(T, 0);
+  if (!SET_KEYS.includes(kind)) span.style.setProperty('--glow', ringGlow(kind));
+  const cv=document.createElement('canvas');
+  cv.className='av3d'; cv.setAttribute('aria-hidden','true');
+  span.appendChild(cv);
+  const T={el:span,cv,ctx:cv.getContext('2d'),kind,type:'ring',vis:false};
+  span._r3=T;
+  T.observer=new IntersectionObserver(([entry]) => {
+    T.vis=entry.isIntersecting && entry.intersectionRect.width>0;
+    if (T.vis && reduce) paintRing(T,0,0);
+    if (T.vis) kick();
+  });
+  T.observer.observe(span);
+  targets.add(T);
 }
 // ヘッダー画像があるときは、景色を半分すかして画像を見せる
 const veilOf = (cv) => (cv.parentElement?.querySelector('img') ? .5 : 1);
-function addBanner(cv) {
-  if (cv._f3 || !FX_KEYS.includes(cv.dataset.fx)) return;
-  renderer();
-  const T = { el: cv, cv, ctx: cv.getContext('2d'), w: 0, h: 0, vis: false, t: rnd(0, 50), type: 'fx', kind: cv.dataset.fx, b: null };
-  cv._f3 = T;
-  const resize = () => { const s = sizeOf(cv); if (!s.w) return; const d = DPR(); T.w = s.w; T.h = s.h; cv.width = Math.round(s.w * d); cv.height = Math.round(s.h * d); T.b = null; T.make = () => buildFx(T.kind, s.w / s.h, { veil: veilOf(cv) }); kick(); };
-  resize(); new ResizeObserver(() => { const s = sizeOf(cv); if (Math.abs(s.w - T.w) > 2 || Math.abs(s.h - T.h) > 2) resize(); }).observe(cv);
-  new IntersectionObserver((e) => seen(T, e[0].isIntersecting)).observe(cv);
-  targets.add(T); render(T, 0);
+function releaseBanner(T) {
+  T.b?.scene.traverse(o => {
+    o.geometry?.dispose();
+    o.material?.map?.dispose();
+    o.material?.dispose();
+    if (o.isInstancedMesh) o.dispose();
+  });
+  T.b=null;
 }
-// ネームプレート: 名前の後ろに canvas を敷く (文字は HTML のまま)
+function addBanner(cv) {
+  const kind=cv.dataset.fx || cv.dataset.sky;
+  if (cv._f3 || (!cv.dataset.sky && !handles(cv))) return;
+  renderer();
+  const T={el:cv,cv,ctx:cv.getContext('2d'),vis:false,w:0,h:0,type:'fx',kind,t:rnd(0,50)};
+  cv._f3=T;
+  const resize=()=>{
+    if (!T.vis || !cv.isConnected) return;
+    const w=cv.clientWidth, h=cv.clientHeight;
+    if (!w || !h || (w===T.w && h===T.h)) return;
+    releaseBanner(T);
+    T.w=w; T.h=h;
+    cv.width=Math.round(w*DPR()); cv.height=Math.round(h*DPR());
+    T.b=cv.dataset.sky ? atmosphereJewels(kind,env,w/h) : buildFx(kind,w/h,{ veil: veilOf(cv) });
+    render(T,0);
+    cv.classList.add('lit');
+  };
+  T.sizeObserver=new ResizeObserver(resize);
+  T.sizeObserver.observe(cv);
+  T.observer=new IntersectionObserver(([entry])=>{
+    T.vis=entry.isIntersecting && entry.intersectionRect.width>0;
+    if (T.vis) { resize(); kick(); }
+  });
+  T.observer.observe(cv);
+  targets.add(T);
+}
+// ネームプレート: 名前の後ろに canvas を敷く (文字は HTML のまま)。着せ替えセットの板は CSS で描く
 const PAD = 6;
 function addPlate(el) {
   if (el._p3) return;
-  const kind = [...el.classList].map((c) => c.replace('plate-', '')).find((k) => k !== 'plate' && PLATE_KEYS.includes(k)); if (!kind) return;
+  const kind=[...el.classList].map((c) => c.replace('plate-', '')).find((k) => k !== 'plate' && PLATE_KEYS.includes(k));
+  if (!kind) return;
   renderer();
-  const cv = document.createElement('canvas'); cv.className = 'pl3d'; cv.setAttribute('aria-hidden', 'true'); el.prepend(cv); el.classList.add('p3d');
-  const T = { el, cv, ctx: cv.getContext('2d'), w: 0, h: 0, vis: false, t: rnd(0, 20), b: null, type: 'plate', every: 3, seed: Math.floor(rnd(0, 3)) };
-  el._p3 = T;
-  const resize = () => { const r = el.getBoundingClientRect(); if (!r.width) return; const w = Math.round(r.width); const h = Math.round(r.height); if (T.b && w === T.pw && h === T.ph) return;
-    T.pw = w; T.ph = h; T.w = w + PAD * 2; T.h = h + PAD * 2; const d = DPR(); cv.width = Math.round(T.w * d); cv.height = Math.round(T.h * d); T.b = null; T.make = () => buildPlate(kind, w, h, PAD); kick(); };
-  resize(); new ResizeObserver(resize).observe(el);
-  new IntersectionObserver((e) => seen(T, e[0].isIntersecting)).observe(el);
-  targets.add(T);
+  const cv=document.createElement('canvas'); cv.className='pl3d'; cv.setAttribute('aria-hidden','true'); el.prepend(cv); el.classList.add('p3d');
+  const T={el,cv,ctx:cv.getContext('2d'),vis:false,w:0,h:0,type:'plate',kind,t:rnd(0,20),b:null,seed:Math.floor(rnd(0,3))};
+  el._p3=T;
+  const resize=()=>{
+    const w=el.offsetWidth, h=el.offsetHeight;
+    if (!w || !h || (w===T.pw && h===T.ph)) return;
+    releaseBanner(T); T.pw=w; T.ph=h; T.w=w+PAD*2; T.h=h+PAD*2;
+    cv.width=Math.round(T.w*DPR()); cv.height=Math.round(T.h*DPR());
+    T.make=()=>buildPlate(kind,w,h,PAD); T.painted=false;
+    if (T.vis) kick();
+  };
+  T.sizeObserver=new ResizeObserver(resize); T.sizeObserver.observe(el);
+  T.observer=new IntersectionObserver(([entry])=>{
+    T.vis=entry.isIntersecting && entry.intersectionRect.width>0;
+    if (T.vis && reduce && T.make && !T.b) { T.b=T.make(); render(T,0); }
+    if (T.vis) kick();
+  });
+  T.observer.observe(el);
+  targets.add(T); resize();
 }
 function render(T, dt) {
   if (!T.w || !T.b) return; T.t += dt;
@@ -331,53 +431,62 @@ function addVillage(stage) {
   cv.addEventListener('wheel', (e) => { e.preventDefault(); b.st.dist = Math.min(b.st.maxD, Math.max(b.st.minD, b.st.dist * (1 + e.deltaY * .001))); b.st.auto = false; }, { passive: false });
   targets.add(T); render(T, 0);
 }
-// 1フレームに描く数には上限がある。見えているものを順番に回して、どれも止まらないようにする
-let frame = 0; let cursor = 0;
 function loop(now) {
-  raf = 0; const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; frame++;
-  const live = [];
-  for (const T of targets) { if (!T.el.isConnected) { targets.delete(T); continue; } if (T.vis && T.w) live.push(T); }
-  // 輪は種類ごとにまとめる: いちばん大きいものに描いて、ほかはその絵を縮めて写す
-  const groups = new Map(); const list = [];
-  for (const T of live) { if (T.type !== 'ring') { list.push(T); continue; } const g = groups.get(T.kind); if (g) g.push(T); else { groups.set(T.kind, [T]); list.push(T); } }
-  const MAX = 12; const n = list.length; let drawn = 0; let built = 0;
-  for (let i = 0; i < n && drawn < MAX; i++) {
-    const T = list[(cursor + i) % n];
-    T.acc = (T.acc || 0) + dt;
-    if (T.type === 'ring') {
-      const g = groups.get(T.kind); const big = g.reduce((a, x) => (x.w > a.w ? x : a), g[0]);
-      if (!big.b) { if (performance.now() - now > 12 && built) continue; built++; }
-      const b = ringOf(T.kind); g.forEach((x) => { x.b = b; });
-      const d = T.acc; T.acc = 0; b.time += d; big.t = b.time - d; render(big, d); drawn++;
-      g.forEach((x) => { if (x !== big && x.cv.width) { x.ctx.clearRect(0, 0, x.cv.width, x.cv.height); x.ctx.drawImage(big.cv, 0, 0, x.cv.width, x.cv.height); } });
-      continue;
+  raf=0;
+  const dt=Math.min(.05,(now-last)/1000 || 0);
+  last=now;
+  let animate=false; let built=0; frame++;
+  const zoom=document.querySelector('.jewel-view[open]');
+  for (const T of targets) {
+    if (!T.el.isConnected) continue;
+    if (!T.vis || (zoom && !zoom.contains(T.el))) continue;
+    if (T.type==='ring') {
+      if (T.painted && T.el.closest('.decor-opt,.outfits')) continue;
+      if (paintRing(T,now,dt)) animate=true;
+    } else if (T.type==='plate') {
+      if (!T.make) continue;
+      if (T.painted && T.el.closest('.decor-sw')) continue; // 設定の見本は1回描けば十分
+      animate=true;
+      if (!T.b) { if (built && performance.now()-now>12) continue; T.b=T.make(); built++; render(T,0); T.painted=true; continue; } // 作るのは重いので1フレームに少しずつ
+      if ((frame+T.seed)%3) { T.acc=(T.acc||0)+dt; continue; } // 板はゆっくり動くので3回に1回
+      render(T,(T.acc||0)+dt); T.acc=0;
+    } else {
+      if (T.type==='fx' && T.el.closest('.decor-sw')) continue;
+      render(T,dt);
+      animate=true;
     }
-    if (!T.b) { if (performance.now() - now > 12 && built) continue; T.b = T.make(); built++; render(T, 0); drawn++; continue; } // 作るのは重いので、1フレームに少しずつ
-    if (T.every && (frame + T.seed) % T.every) continue; // ネームプレートはゆっくりでよい
-    render(T, T.acc); T.acc = 0; drawn++;
   }
-  cursor = n ? (cursor + drawn) % n : 0;
-  if (n && !document.hidden && !reduce) raf = requestAnimationFrame(loop);
+  if (animate && !document.hidden && !reduce) raf=requestAnimationFrame(loop);
 }
 function kick() { if (!raf && !reduce && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(loop); } }
 
 // 傾きと反射: プロフィールカードを指に合わせて傾ける
 function tiltCard(card) {
-  if (card._tilt) return; card._tilt = true;
-  const glare = document.createElement('div'); glare.className = 'glare3d'; card.appendChild(glare);
+  if (card._tilt || reduce) return; card._tilt = true;
+  if (card.matches('.profile')) { const glare = document.createElement('div'); glare.className = 'glare3d'; card.appendChild(glare); }
   let busy = false;
   const move = (x, y) => { const r = card.getBoundingClientRect(); const px = Math.max(0, Math.min(1, (x - r.left) / r.width)); const py = Math.max(0, Math.min(1, (y - r.top) / r.height));
+    card._aimX=2*px-1; card._aimY=2*py-1;
+    if (!card.matches('.profile[class*="frame-"]')) return;
     card.style.setProperty('--ry', `${(px - .5) * 9}deg`); card.style.setProperty('--rx', `${(.5 - py) * 7}deg`); card.style.setProperty('--gx', `${px * 100}%`); card.style.setProperty('--gy', `${py * 100}%`); card.classList.add('tilting'); };
+  card.addEventListener('pointerdown', e => move(e.clientX,e.clientY));
   card.addEventListener('pointermove', (e) => { if (!busy) { busy = true; requestAnimationFrame(() => { busy = false; }); move(e.clientX, e.clientY); } });
-  const rest = () => { card.classList.remove('tilting'); card.style.removeProperty('--ry'); card.style.removeProperty('--rx'); };
+  const rest = () => { card._aimX=card._aimY=0; card.classList.remove('tilting'); card.style.removeProperty('--ry'); card.style.removeProperty('--rx'); };
   card.addEventListener('pointerleave', rest); card.addEventListener('pointerup', () => setTimeout(rest, 400)); card.addEventListener('pointercancel', rest);
 }
 
 function scan() {
+  for (const T of targets) {
+    if (T.el.isConnected) continue;
+    T.observer?.disconnect();
+    T.sizeObserver?.disconnect();
+    if (T.type==='fx' || T.type==='plate') releaseBanner(T);
+    targets.delete(T);
+  }
   document.querySelectorAll('.av-deco').forEach(addRing);
-  document.querySelectorAll('canvas.fx-canvas[data-fx]').forEach(addBanner);
+  document.querySelectorAll('canvas.fx-canvas[data-fx],canvas[data-sky]').forEach(addBanner);
   document.querySelectorAll('.plate[class*="plate-"]').forEach(addPlate);
-  document.querySelectorAll('.profile[class*="frame-"]').forEach(tiltCard);
+  document.querySelectorAll('.profile,.fitting,.jewel-view').forEach(tiltCard);
   document.querySelectorAll('.kofun-stage[data-kofun]').forEach(addKofun);
   document.querySelectorAll('.village-stage[data-village]').forEach(addVillage);
   kick();

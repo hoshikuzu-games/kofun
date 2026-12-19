@@ -1,48 +1,21 @@
 // ゲーム: いろいろなボードゲームを、メンバーやCPUと遊ぶ
-module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht, mawashi }) => {
+module.exports = (app, { db, v, flash, render, games, shogi, mahjong, puyo, yacht, mawashi }) => {
   // 荒らし対策: ブロックしている(されている)人の部屋には入れない / 観戦の接続のしすぎを止める
   const blockedWith = async (a, b) => !!(await db.get('SELECT 1 FROM blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)', [a, b, b, a]));
   const tooManyConns = (req, res) => { if (app.locals.limiter.hit(`sse:${req.me.id}`, 30, 60_000)) { res.status(429).end(); return true; } return false; };
   const cleanTitle = (t, fallback) => [...String(t || '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').trim()].slice(0, 30).join('') || fallback;
-  const SIDE = { first: '先手', second: '後手', random: 'おまかせ' };
-  const label = (r) => ({ wait: '募集中', play: '対局中', done: '終局' }[r.status]);
-  const card = (r) => {
-    const [a, b] = r.players;
-    return `<a class="space-item" href="/games/r/${r.id}"><span class="live shogi-badge">${label(r)}</span>
-      <span class="grow"><b>${v.esc(r.title)}</b><br><span class="hint">${v.esc(games.GAMES[r.game].name)} ・ ${v.esc(a?.name || '?')} 対 ${v.esc(b?.name || '?')}</span></span></a>`;
-  };
-
+  const { hall } = require('../gamehall');
   app.get('/games', (req, res) => {
-    const all = games.list();
-    const mine = games.mineActive(req.me.id);
-    const open = all.filter((r) => r.status === 'wait' && !r.players.some((p) => p?.id === req.me.id));
-    const playing = all.filter((r) => r.status === 'play');
-    const done = all.filter((r) => r.status === 'done');
-    const gameOpts = Object.values(games.GAMES).map((g) => `<option value="${g.id}">${v.esc(g.name)}</option>`).join('');
-    render(req, res, 'ゲーム', `
-      <section class="card narrow">
-        <h1>ゲーム</h1>
-        <p class="hint">メンバーやCPUと遊べるボードゲームです。ほかの人は観戦できます。</p>
-        <p><a class="button" href="/daily">毎日のパズル</a> <a class="button secondary" href="/games/puyo">ぷよ落とし(落ちものパズル)</a> <a class="button secondary" href="/games/mahjong">麻雀</a> <a class="button secondary" href="/games/yacht">ヨット(サイコロ)</a> <a class="button secondary" href="/games/mawashi">回り将棋</a></p>
-        <ul class="game-list">${Object.values(games.GAMES).map((g) => `<li><b>${v.esc(g.name)}</b><span class="hint">${v.esc(g.desc)}</span></li>`).join('')}</ul>
-        ${mine ? `<p><a class="button" href="/games/r/${mine.id}">対局に戻る</a></p>` : `
-        <form method="post" action="/games" class="stack">
-          <label>ゲーム<select name="game">${gameOpts}</select></label>
-          <label>部屋の名前<input name="title" maxlength="30" placeholder="空なら、ゲーム名になります"></label>
-          <label>対局相手<select name="cpu"><option value="0">メンバーと対局(募集する)</option>${Object.entries(games.CPU_LEVELS).map(([k, t]) => `<option value="${k}">CPUと対局(${t})</option>`).join('')}</select></label>
-          <label>自分の手番<select name="side">${Object.entries(SIDE).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>
-          <button>はじめる</button>
-        </form>`}
-      </section>
-      <section class="card narrow"><h1>募集中</h1>${open.length ? open.map(card).join('') : '<p class="empty">募集中の部屋はありません。</p>'}</section>
-      <section class="card narrow"><h1>対局中</h1>${playing.length ? playing.map(card).join('') : '<p class="empty">いま遊んでいる部屋はありません。</p>'}</section>
-      ${done.length ? `<section class="card narrow"><h1>終わった対局</h1>${done.map(card).join('')}</section>` : ''}`);
+    render(req, res, 'ゲーム', hall(v, req.me.id, {
+      games, shogi, mahjong, puyo, yacht, mawashi, select: String(req.query.select || ''),
+    }));
   });
 
   app.post('/games', (req, res) => {
     const mine = games.mineActive(req.me.id);
     if (mine) return res.redirect(`/games/r/${mine.id}`);
-    const g = games.GAMES[String(req.body.game)];
+    const id = String(req.body?.game);
+    const g = Object.hasOwn(games.GAMES, id) && games.GAMES[id];
     if (!g) { flash(res, 'error', 'ゲームを選んでください。'); return res.redirect('/games'); }
     const title = cleanTitle(req.body.title, g.name);
     const r = games.create(req.me, g.id, title, String(req.body.side), Number(req.body.cpu) || 0);
@@ -75,7 +48,7 @@ module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht, mawa
             <button type="button" class="secondary" data-start="3">CPUと対戦(つよい)</button>
           </div>
           ${online}
-          <p class="hint">そうさ: 左右・回転・下のボタン。キーボードは、矢印キーと Z / X。</p>
+          <p class="hint">盤面をタップで回転、横にドラッグで移動、下にスライドで加速。矢印キーと Z / X にも対応。</p>
           <p><a href="/games">ゲームの一覧へ</a></p>
         </div>
         <div data-wait class="card narrow" hidden><h1 data-wait-title>相手を待っています…</h1><p class="hint">メンバーが参加すると、すぐにはじまります。</p><p><button type="button" class="secondary" data-cancel>募集をやめる</button></p></div>
@@ -170,17 +143,19 @@ module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht, mawa
         <div class="yacht-head"><b>${v.esc(r.title)}</b><span class="hint" data-status></span><button type="button" class="secondary" data-tut-open>あそびかた</button></div>
         <div class="yacht-main">
           <div class="yacht-table">
+            <div class="tally" data-tally></div>
             <div class="yacht-stage" data-stage>
               <div class="y-tray"><span class="y-keep">キープ</span><div class="y-felt"></div></div>
               <div class="y-cup" data-cup role="button" aria-label="カップをふる"><i></i></div>
               <span class="y-left" data-left></span>
             </div>
             <div class="yacht-bar">
-              <button type="button" data-next hidden>次へ(自分の番をはじめる)</button>
+              <button type="button" data-next hidden>ターンを始める</button>
               <button type="button" data-roll>カップをふる</button>
               <button type="button" data-ok hidden>この役に決める</button>
               <button type="button" class="secondary" data-tip>ヒント</button>
             </div>
+            <div data-quick class="y-quick" hidden></div>
             <p class="hint yacht-hint" data-hint></p>
           </div>
           <div class="yacht-sheet" data-sheet></div>
@@ -348,12 +323,25 @@ module.exports = (app, { db, v, flash, render, games, mahjong, puyo, yacht, mawa
     if (!r) return render(req, res, 'ゲーム', '<section class="card narrow"><p class="empty">この対局は終了しました。</p><p><a href="/games">ゲームの一覧へ</a></p></section>', 404);
     render(req, res, r.title, `
       <section class="shogi gm" data-game="${v.esc(r.id)}" data-me="${req.me.id}">
-        <h1>${v.esc(r.title)}</h1>
+        <div class="match-title">
+          <a href="/games" aria-label="ゲーム一覧">${v.icon('back')}</a>
+          <div><h1>${v.esc(r.title)}</h1><span data-stats>${v.esc(games.GAMES[r.game].name)}</span></div>
+          <button type="button" class="secondary" data-share-room>招待</button>
+        </div>
+        <p class="hint" data-network role="status">接続中…</p>
         <div class="sg-player sg-top" data-pl="top"></div>
-        <div class="gm-board" data-board></div>
+        <div class="gm-board" data-board aria-label="対局盤"></div>
         <div class="sg-player sg-bottom" data-pl="bottom"></div>
-        <p class="sg-msg" data-msg></p>
+        <p class="sg-msg" data-msg role="status"></p>
         <div class="draw-row" data-controls></div>
+        <details class="match-help"><summary>遊び方と操作設定</summary>
+          <p>${v.esc(games.GAMES[r.game].desc)}</p>
+          <label><input type="checkbox" data-confirm-move> 指す前に確認する</label>
+        </details>
+        <dialog data-promote><h2>昇格する駒を選択</h2>
+          <form method="dialog"><button value="q">クイーン</button><button value="r">ルーク</button>
+          <button value="b">ビショップ</button><button value="n">ナイト</button><button value="">戻る</button></form>
+        </dialog>
       </section>
       <script src="/games.js?v=${v.ASSET_VERSION}" defer></script>`);
   });

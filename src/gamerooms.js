@@ -2,11 +2,11 @@
 const crypto = require('node:crypto');
 
 const GAMES = {};
-for (const id of ['reversi', 'gomoku', 'connect4', 'checkers', 'chess', 'hasami', 'go', 'mills', 'diamond']) { const g = require(`./games/${id}`); GAMES[g.id] = g; }
+for (const id of ['reversi', 'gomoku', 'connect4', 'checkers', 'chess', 'hasami', 'go', 'mills', 'diamond', 'haniwa']) { const g = require(`./games/${id}`); GAMES[g.id] = g; }
 const CPU_LEVELS = { 1: 'よわい', 2: 'ふつう', 3: 'つよい' };
 const MAX_ROOMS = 100;
 const CPU_ID = -1;
-const REASONS = { five: '5つ並びました', four: '4つ並びました', full: '盤がいっぱいになりました', nomove: '動かせるコマがなくなりました', checkmate: 'チェックメイト', stalemate: 'ステイルメイト', insufficient: '勝負がつきません', draw: '引き分け', repetition: '同じ形が3回', end: '石の数で決着', count: '石の数', score: '陣地の数で決着', few: '石が2つになりました', capture: '駒を取りつくしました', goal: '全部ゴールに入りました', resign: '投了' };
+const REASONS = { territory: '陣取りの得点で決着', five: '5つ並びました', four: '4つ並びました', full: '盤がいっぱいになりました', nomove: '動かせるコマがなくなりました', checkmate: 'チェックメイト', stalemate: 'ステイルメイト', insufficient: '勝負がつきません', draw: '引き分け', repetition: '同じ形が3回', end: '石の数で決着', count: '石の数', score: '陣地の数で決着', few: '石が2つになりました', capture: '駒を取りつくしました', goal: '全部ゴールに入りました', resign: '投了' };
 
 const same = (a, b) => (!a && !b) || (a && b && a[0] === b[0] && a[1] === b[1]);
 
@@ -89,7 +89,7 @@ function createGameRooms({ now = () => Date.now(), cpuDelay = () => 400 + Math.r
     GAMES, CPU_LEVELS,
     create(user, game, title, side, cpu = 0) {
       sweep();
-      if (!GAMES[game] || rooms.size >= MAX_ROOMS) return null;
+      if (!Object.hasOwn(GAMES, game) || rooms.size >= MAX_ROOMS) return null;
       const id = crypto.randomBytes(5).toString('hex');
       const r = { id, game, title, players: [null, null], status: 'wait', state: GAMES[game].init(), cpu: CPU_LEVELS[cpu] ? Number(cpu) : 0, count: 0, conns: new Set(), result: null, updatedAt: now(), hostId: user.id };
       const slot = side === 'second' ? 1 : side === 'random' ? (Math.random() < 0.5 ? 0 : 1) : 0;

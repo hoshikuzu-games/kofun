@@ -17,24 +17,34 @@ const ART = {
 const sprite = () => `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${Object.entries(ART).map(([k, v]) => `<symbol id="hn-${k}" viewBox="0 0 48 48">${v}</symbol>`).join('')}</svg>`;
 const hn = (key, cls = '') => `<svg class="hn ${cls}" viewBox="0 0 48 48" role="img" aria-hidden="true"><use href="#hn-${key}"/></svg>`;
 
-// 古墳の絵 (レベルで姿が変わる): 横から見た前方後円墳
+// 古墳の絵 (レベルで姿が変わる): 円墳から前方後円墳へ
 function kofunSvg(level, placed = [], { w = 320, h = 200 } = {}) {
-  const gy = 150; const grow = Math.min(1, .55 + level * .06);
+  const gy = 150;
   const mound = (cx, rx, ry, c1, c2) => `<path d="M${cx - rx} ${gy}C${cx - rx * .7} ${gy - ry * .1} ${cx - rx * .5} ${gy - ry} ${cx} ${gy - ry}S${cx + rx * .7} ${gy - ry * .1} ${cx + rx} ${gy}z" fill="${c1}"/><path d="M${cx - rx * .5} ${gy - ry * .85}C${cx - rx * .2} ${gy - ry * 1.02} ${cx + rx * .2} ${gy - ry * 1.02} ${cx + rx * .5} ${gy - ry * .85}" fill="none" stroke="${c2}" stroke-width="2" opacity=".5"/>`;
   let g = `<defs><linearGradient id="sk${level}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd3f0"/><stop offset="1" stop-color="#e9f6ec"/></linearGradient></defs><rect width="${w}" height="${h}" fill="url(#sk${level})"/>`;
   g += `<circle cx="266" cy="42" r="17" fill="#fff3b0" opacity=".9"/>`;
   g += `<ellipse cx="${w / 2}" cy="${gy + 14}" rx="${w * .62}" ry="26" fill="#6fae5a"/>`;
-  if (level >= 7) g += `<ellipse cx="${w / 2}" cy="${gy + 6}" rx="${132 + level * 2}" ry="17" fill="#5db4e8"/><ellipse cx="${w / 2}" cy="${gy + 4}" rx="${120 + level * 2}" ry="13" fill="#6fae5a"/>`;
-  const R = 52 + level * 5; const cx = level >= 5 ? 130 : 160; // 前方後円墳になるのはレベル5から
-  if (level >= 5) g += mound(cx + R * .9 + 36, 56 + level * 2, 26 + level * 2, '#3f8a4a', '#9fe3a8'); // 前方部
-  g += mound(cx, R, 36 + level * 5, '#4a9a52', '#b6f0be'); // 後円部
-  if (level >= 3) g += mound(cx, R * .62, 52 + level * 5.5, '#57a85e', '#c9f6cf'); // 二段目
-  if (level >= 5) g += `<path d="M${cx - 8} ${gy - 36 - level * 5}c0-8 16-8 16 0l5 18h-26z" fill="#2f6e3b" opacity=".0"/>`;
-  if (level >= 6) for (const [tx, ty, s] of [[cx - R * .85, gy - 8, 1], [cx + R * .78, gy - 6, .85], [60, gy + 6, .7], [270, gy + 4, .75]]) g += `<g transform="translate(${tx} ${ty}) scale(${s})"><rect x="-2" y="-8" width="4" height="12" fill="#6b4a2b"/><path d="M0-34-10-6h20z" fill="#2f7a3f"/><path d="M0-26-8-4h16z" fill="#3b9150"/></g>`;
-  if (level >= 10) g += `<g transform="translate(${cx} ${gy - 36 - level * 5.5})"><rect x="-1.5" y="-30" width="3" height="32" fill="#8a4524"/><path d="M1.5-30h24l-6 7 6 7h-24z" fill="#e8b923"/></g><circle cx="${cx}" cy="${gy - 60}" r="64" fill="#fff3b0" opacity=".16"/>`;
-  // 並べたはにわ (土の上のあちこちに)
-  const spots = [[cx - R * .55, gy - 2], [cx + R * .5, gy - 1], [cx, gy - 36 - level * 5.5 + 6], [cx - R * .25, gy - 34], [cx + R * .25, gy - 33], [cx + R * 1.5, gy - 2], [cx - R * 1.05, gy + 4], [cx + R * 1.1, gy + 6], [cx - R * .1, gy + 10], [cx + R * .8, gy + 10], [cx + R * 1.9, gy + 4], [cx - R * 1.35, gy + 8]];
-  placed.slice(0, 12).forEach((k, i) => { const [x, y] = spots[i]; g += `<svg x="${x - 13}" y="${y - 25}" width="26" height="26" viewBox="0 0 48 48"><use href="#hn-${k}"/></svg>`; });
+  const R = 52 + level * 5; const cx = 160;
+  let spots;
+  if (level < 5) {
+    g += mound(cx, R, 36 + level * 5, '#4a9a52', '#b6f0be');
+    if (level >= 3) g += mound(cx, R * .62, 52 + level * 5.5, '#57a85e', '#c9f6cf');
+    spots = [[128, 148], [192, 148], [160, 120 - level * 5.5], [140, 116], [180, 117], [216, 148]];
+  } else {
+    // 斜め上から見た墳丘。後円部と前方部は一続きの輪郭にする。
+    g += '<path fill="#80b76c" d="M0 74Q95 46 320 72V200H0Z"/>';
+    if (level >= 7) g += '<path fill="#246a61" stroke="#d1e590" stroke-width="4" d="M48 184L65 77A95 51 0 0 1 255 77L272 184Z"/><path fill="#418b75" d="M59 177L74 78A86 45 0 0 1 246 78L261 177Z"/>';
+    const hill = 'M116 103A64 39 0 1 1 204 103L231 162H89Z';
+    g += `<path fill="#205c43" d="${hill}"/><path fill="#46894a" transform="translate(0 -7)" d="${hill}"/><path fill="#72ae57" transform="translate(0 -14)" d="${hill}"/>`;
+    if (level >= 6) g += '<path fill="#a4cd69" d="M127 82A49 29 0 1 1 193 82L213 132H107Z"/>';
+    if (level >= 8) g += '<ellipse cx="160" cy="56" rx="33" ry="18" fill="#c5df83"/>';
+    if (level >= 6) for (const [x,y] of [[48,91],[23,163],[277,105],[296,173]]) {
+      g += `<g transform="translate(${x} ${y})"><rect x="-2" y="-8" width="4" height="12" fill="#6b4a2b"/><path d="M0-34-10-6h20z" fill="#2f7a3f"/><path d="M0-26-8-4h16z" fill="#3b9150"/></g>`;
+    }
+    if (level >= 10) g += '<path stroke="#8a4524" stroke-width="3" d="M160 12V50"/><path fill="#ffca46" d="M161 12h26l-6 8 6 8h-26Z"/>';
+    spots = [[135,126],[185,126],[160,64],[122,73],[198,73],[160,101],[110,149],[210,149],[160,150],[130,99],[190,99],[160,128]];
+  }
+  placed.slice(0, spots.length).forEach((k, i) => { const [x, y] = spots[i]; g += `<svg x="${x - 13}" y="${y - 25}" width="26" height="26" viewBox="0 0 48 48"><use href="#hn-${k}"/></svg>`; });
   return `<svg class="kofun-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="古墳 レベル${level}" preserveAspectRatio="xMidYMid slice">${g}</svg>`;
 }
 module.exports = { ART, sprite, hn, kofunSvg };

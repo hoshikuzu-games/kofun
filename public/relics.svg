@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+ <style>svg>g{display:none}svg>g:target{display:inline}</style>
+ <defs>
+  <linearGradient id="metal" x2=".35" y2="1"><stop stop-color="#fffbd1"/><stop offset=".28" stop-color="#ecb657"/><stop offset=".48" stop-color="#fff9cd"/><stop offset=".78" stop-color="#b77330"/><stop offset="1" stop-color="#ffdf84"/></linearGradient>
+  <radialGradient id="stone" cx=".28" cy=".22" r=".8"><stop stop-color="#ecffed"/><stop offset=".38" stop-color="#65f2ca"/><stop offset=".78" stop-color="#068672"/><stop offset="1" stop-color="#02413e"/></radialGradient>
+  <linearGradient id="leaf" x2=".5" y2="1"><stop stop-color="#fff0a9"/><stop offset=".4" stop-color="#ff952c"/><stop offset="1" stop-color="#b2152c"/></linearGradient>
+  <path id="spark" d="M0-12Q1-1 9 0Q1 1 0 12Q-1 1-9 0Q-1-1 0-12" fill="#fff9cf" stroke="#f6bf59"/>
+  <path id="maple" d="M0 16 1 6 13 8 9 4 19-1 11-1 14-11 5-5 0-19-5-5-14-11-11-1-19-1-9 4-13 8-1 6Z" fill="url(#leaf)" stroke="#912e20" stroke-linejoin="round"/>
+  <g id="beads" fill="url(#stone)" stroke="url(#metal)" stroke-width="1.5">
+   <circle cx="11" cy="63" r="5"/><circle cx="13" cy="76" r="6"/><circle cx="18" cy="89" r="7"/><circle cx="27" cy="100" r="6"/><circle cx="38" cy="108" r="5"/>
+  </g>
+ </defs>
+ <g id="jade">
+  <circle cx="64" cy="64" r="52" fill="none" stroke="url(#metal)" stroke-width="7"/>
+  <circle cx="64" cy="64" r="52" fill="none" stroke="#006953" stroke-width="3"/>
+  <use href="#beads"/><use href="#beads" transform="translate(128 0) scale(-1 1)"/>
+  <path fill="url(#stone)" stroke="url(#metal)" stroke-width="2" fill-rule="evenodd" d="M80 106C62 123 67 98 54 101C33 106 57 145 80 106ZM53 111a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/>
+  <path fill="url(#stone)" stroke="url(#metal)" stroke-width="2" d="M64 1 74 12 64 22 54 12Z"/>
+  <use href="#spark" x="103" y="27"/>
+ </g>
+ <g id="luna">
+  <circle cx="64" cy="64" r="52" fill="none" stroke="#6859bb" stroke-width="7"/>
+  <circle cx="64" cy="64" r="54" fill="none" stroke="url(#metal)" stroke-width="2"/>
+  <path d="M116 45A54 54 0 0 1 16 86Q79 152 116 45" fill="url(#metal)"/>
+  <path d="M37 7A17 17 0 1 0 48 35Q21 34 37 7" fill="url(#metal)" stroke="#996038"/>
+  <use href="#spark" x="100" y="22"/><use href="#spark" x="81" y="110"/><use href="#spark" x="12" y="74"/>
+  <path d="M56 113 64 103 72 113 64 126Z" fill="#b4a3ff" stroke="url(#metal)" stroke-width="2"/>
+ </g>
+ <g id="maplefall">
+  <circle cx="64" cy="64" r="52" fill="none" stroke="#9b3020" stroke-width="7"/>
+  <circle cx="64" cy="64" r="52" fill="none" stroke="url(#metal)" stroke-width="4" stroke-dasharray="15 2"/>
+  <use href="#maple" transform="translate(27 27) rotate(-38) scale(1.12)"/>
+  <use href="#maple" transform="translate(50 13) rotate(13) scale(.65)"/>
+  <use href="#maple" transform="translate(81 113) rotate(-54) scale(.74)"/>
+  <use href="#maple" transform="translate(103 98) rotate(35) scale(1.18)"/>
+  <use href="#spark" x="25" y="100"/><use href="#spark" x="112" y="42"/>
+ </g>
+</svg>

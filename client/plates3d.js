@@ -49,7 +49,7 @@ const PLATES = {
   lacquer: { r: .3, face: (w, h) => new MeshPhysicalMaterial({ color: 0x0c0606, roughness: .3, clearcoat: 1, clearcoatRoughness: .01, metalnessMap: rep(T.makie(), w, h, 1.6), metalness: 1, roughnessMap: rep(T.makie(), w, h, 1.6), sheen: 0 }), makie: true, rim: () => new MeshPhysicalMaterial({ color: 0x8a0d0d, roughness: .25, clearcoat: 1, clearcoatRoughness: .02 }) },
   wood: { r: .2, face: (w, h) => new MeshPhysicalMaterial({ map: rep(T.walnut(), w, h, .8), roughness: .5, clearcoat: 1, clearcoatRoughness: .06 }), rim: () => metalM(BRONZE, .25) },
   neon: { r: .5, face: () => new MeshPhysicalMaterial({ color: 0x07070c, roughness: .15, metalness: .3, clearcoat: 1, clearcoatRoughness: .02 }), neon: true },
-  jade: { r: .5, face: (w, h) => new MeshPhysicalMaterial({ map: rep(T.jade(), w, h, .8), roughness: .15, clearcoat: 1, clearcoatRoughness: .04, sheen: .5, sheenColor: 0xa8ffd0, emissive: 0x0a3a20, emissiveIntensity: .5 }), rim: () => metalM(GOLD, .12) },
+  hisui: { r: .5, face: (w, h) => new MeshPhysicalMaterial({ map: rep(T.jade(), w, h, .8), roughness: .15, clearcoat: 1, clearcoatRoughness: .04, sheen: .5, sheenColor: 0xa8ffd0, emissive: 0x0a3a20, emissiveIntensity: .5 }), rim: () => metalM(GOLD, .12) },
   crystal: { r: .3, gem: { tint: 0xeef6ff, ior: 1.9, disp: .05, boost: 1.25 }, rim: () => metalM(SILVER, .06) },
   carbon: { r: .3, face: (w, h) => new MeshPhysicalMaterial({ map: rep(T.carbon(), w, h, 3), roughness: .35, metalness: .4, clearcoat: 1, clearcoatRoughness: .02, anisotropy: .6 }), rim: () => metalM(lin(.6, .6, .62), .2) },
   copper: { r: .22, face: () => metalM(COPPER, .22), rim: () => metalM(COPPER, .08) },

@@ -7,8 +7,8 @@ self.addEventListener('push', (e) => {
   try { data = e.data ? e.data.json() : {}; } catch { data = { body: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(data.title || 'kofun', {
     body: data.body || '',
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: '/icon-192.png?v=3',
+    badge: '/badge-96.png?v=3',
     tag: data.tag,
     data: { url: data.url || '/notifications' },
   }));

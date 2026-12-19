@@ -170,41 +170,84 @@
   // ---- 画面 ----
   const root = document.querySelector('[data-puyo]'); if (!root) return;
   const $ = (s) => root.querySelector(s);
-  const PAL = ['', '#e03131', '#2f9e44', '#1c7ed6', '#f2c200', '#7a7a7a'];
+  const PAL = ['', 'ff5065', '25e09e', '469cff', 'ffc72c', 'a0adbe'];
   let mode = null; let me = null; let foe = null; let cpu = null; let raf = 0; let last = 0; let over = false;
   const keys = { down: false }; let held = null;
   const best = () => Number(localStorage.getItem('kofun:puyo:best') || 0);
 
-  function drawBlob(ctx, x, y, s, c, board, bx, by) {
-    const r = s * 0.46; ctx.fillStyle = PAL[c];
-    ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, r, 0, Math.PI * 2); ctx.fill();
-    if (board && c !== GARB) { // となりの同じ色と、つなげて見せる
-      ctx.fillRect(x + s * 0.12, y + s * 0.12, s * 0.76, s * 0.76);
-      ctx.beginPath(); ctx.arc(x + s / 2, y + s / 2, r, 0, Math.PI * 2); ctx.fill();
-      const same = (dx, dy) => { const yy = by + dy; const xx = bx + dx; return xx >= 0 && xx < W && yy >= 1 && yy < H && board[yy][xx] === c; };
-      ctx.fillStyle = PAL[c];
-      if (same(1, 0)) ctx.fillRect(x + s / 2, y + s * 0.1, s, s * 0.8);
-      if (same(0, 1)) ctx.fillRect(x + s * 0.1, y + s / 2, s * 0.8, s);
+  // 正射影で球と光線の交点を求め、法線で拡散光・鏡面光・縁の反射を計算。
+  // 色ごとに1回だけ描画し、同じ盤上ではテクスチャを再利用する。
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const orbs = new Map();
+  function sphere(c) {
+    if (orbs.has(c)) return orbs.get(c);
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 96;
+    const g = cv.getContext('2d');
+    const img = g.createImageData(96,96);
+    const rgb = PAL[c].match(/../g).map(h=>parseInt(h,16));
+    for (let i=0; i<96*96; i++) {
+      const x=(i%96-47.5)/48, y=(Math.floor(i/96)-47.5)/48;
+      const r=x*x+y*y;
+      if (r>1) continue;
+      const z=Math.sqrt(1-r);
+      const light=Math.max(0,-.43*x-.64*y+.64*z);
+      const gloss=Math.pow(Math.max(0,-.25*x-.41*y+.877*z),65);
+      const rim=Math.pow(1-z,2);
+      for(let j=0;j<3;j++) img.data[i*4+j]=rgb[j]*(.43+.83*light)+gloss*240+rim*(68+j*31)+Math.max(0,y-.55)*rgb[j];
+      img.data[i*4+3]=Math.min(255,(1-r)*6000);
     }
-    if (c === GARB) { ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.arc(x + s * 0.4, y + s * 0.38, s * 0.14, 0, Math.PI * 2); ctx.fill(); return; }
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + s * 0.36, y + s * 0.42, s * 0.12, 0, Math.PI * 2); ctx.arc(x + s * 0.64, y + s * 0.42, s * 0.12, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(x + s * 0.37, y + s * 0.43, s * 0.055, 0, Math.PI * 2); ctx.arc(x + s * 0.65, y + s * 0.43, s * 0.055, 0, Math.PI * 2); ctx.fill();
+    g.putImageData(img,0,0);
+    // 埴輪の顔と、色ごとに異なる頭飾り
+    g.fillStyle='#162031'; g.strokeStyle='#162031'; g.lineWidth=5; g.lineCap='round';
+    const oval=(x,y,w,h)=>{g.beginPath();g.ellipse(x,y,w,h,0,0,Math.PI*2);g.fill();};
+    if (c===GARB) {
+      g.strokeRect(25,28,46,38); g.fillRect(33,41,30,10);
+    } else {
+      for (const x of [31,65]) {
+        if(c===2){g.beginPath();g.arc(x,53,8,Math.PI,2*Math.PI);g.stroke();}
+        else oval(x,49,6,c===4?6:11);
+      }
+      if(c===3) oval(48,64,6,8);
+      else {g.beginPath();g.arc(48,57,9,.35,2.8);g.stroke();}
+      g.fillStyle='#fff3a9'; oval(48,21,5,5);
+      if(c===1) {oval(37,19,4,4);oval(59,19,4,4);}
+      if(c===2) {g.fillRect(39,18,18,6);}
+      if(c===3) {g.fillRect(45,12,6,16);}
+      if(c===4) {g.fillStyle='#ff805f';oval(24,61,7,4);oval(72,61,7,4);}
+    }
+    orbs.set(c,cv); return cv;
+  }
+  function drawBlob(ctx,x,y,s,c,board,bx,by) {
+    if (!PAL[c]) return;
+    const bounce = !calm && board ? .04*Math.sin(performance.now()*.005+bx*.6+by*.9) : 0;
+    ctx.drawImage(sphere(c),x+s*(.025-bounce/2),y+s*(.025+bounce),s*(.95+bounce),s*(.95-bounce));
   }
   function draw(cv, g) {
-    const ctx = cv.getContext('2d'); const s = cv.width / W; const top = s * 3.2; ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.fillStyle = '#2b2f3a'; ctx.fillRect(0, top, cv.width, cv.height - top);
-    ctx.fillStyle = '#eceff4'; ctx.fillRect(0, 0, cv.width, top);
-    // つぎのぷよ
-    ctx.fillStyle = '#6b7280'; ctx.font = `bold ${s * 0.38}px sans-serif`; ctx.textAlign = 'left'; ctx.fillText('NEXT', s * 0.2, s * 0.42);
-    g.queue.slice(0, 2).forEach((p, i) => { const k = i ? 0.72 : 1; const sz = s * 0.9 * k; const bx = s * (0.2 + i * 1.5) + (i ? s * 0.12 : 0); const y0 = s * (i ? 1.0 : 0.5);
-      if (!i) { ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(bx - s * 0.1, y0 - s * 0.05, sz + s * 0.2, sz * 2 + s * 0.1); }
-      drawBlob(ctx, bx, y0, sz, p[1]); drawBlob(ctx, bx, y0 + sz, sz, p[0]); });
+    const ctx = cv.getContext('2d'); const s = cv.width / W; const top = s * 3; ctx.clearRect(0, 0, cv.width, cv.height);
+    const bg=ctx.createLinearGradient(0,top,0,cv.height);
+    bg.addColorStop(0,'#38214e'); bg.addColorStop(1,'#151839');
+    ctx.fillStyle=bg; ctx.fillRect(0,top,cv.width,cv.height-top);
+    for(let y=0;y<H-1;y++) for(let x=0;x<W;x++){
+      ctx.fillStyle=(x+y)%2?'#91cbff0b':'#ffffff04';
+      ctx.fillRect(x*s+1,top+y*s+1,s-2,s-2);
+    }
+    ctx.fillStyle='#312046'; ctx.fillRect(0,0,cv.width,top);
+    ctx.fillStyle='#ffebb5'; ctx.font='bold '+s*.38+'px sans-serif'; ctx.textAlign='left';
+    ctx.fillText('NEXT',s*.25,s*.59);
+    ctx.fillText('連鎖',s*4.48,s*.59);
+    ctx.font='bold '+s*.79+'px sans-serif'; ctx.fillStyle='#ffdf83';
+    ctx.fillText(String(g.chain || 0),s*4.6,s*1.56);
+    g.queue.slice(0,2).forEach((p,i)=>{
+      const size=s*(i ? .68 : .92), x=s*(i?2.42:.24);
+      drawBlob(ctx,x,s*.83,size,p[1]); drawBlob(ctx,x+size,s*.83,size,p[0]);
+    });
     // おじゃま予告
-    if (g.zk && !g.incoming) { ctx.fillStyle = '#e2552b'; ctx.font = `bold ${s * 0.34}px sans-serif`; ctx.textAlign = 'right'; ctx.fillText('全消しボーナス待ち', cv.width - s * 0.15, s * 0.42); }
+    if (g.zk && !g.incoming) { ctx.fillStyle = '#e2552b'; ctx.font = `bold ${s * 0.34}px sans-serif`; ctx.textAlign = 'right'; ctx.fillText('全消しボーナス待ち', cv.width - s * 0.15, s * 2.78); }
     if (g.incoming > 0) { // ぷよぷよと同じ: 上の段にアイコンを並べる(小=1・大=6・岩=30・星=180)
       let rest = g.incoming; const icons = [];
       for (const k of [180, 30, 6, 1]) while (rest >= k && icons.length < 6) { icons.push(k); rest -= k; }
-      const cy = s * 2.72; let ix = s * 0.45;
+      const cy = s * 2.52; let ix = s * 0.45;
       for (const k of icons) {
         const r = s * ({ 1: 0.22, 6: 0.34, 30: 0.4, 180: 0.4 }[k]);
         ctx.save(); ctx.translate(ix, cy);
@@ -218,29 +261,68 @@
       }
     }
     ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.fillRect(2 * s, top, s, s * 0.04);
+    // 同じ色の間に弾力のあるつなぎ目を描く。顔とハイライトはその上に重ねる。
+    for(let y=1;y<H;y++) for(let x=0;x<W;x++) {
+      const c=g.board[y][x];
+      if(!PAL[c] || c===GARB) continue;
+      for(const [dx,dy] of [[1,0],[0,1]]) {
+        if(g.board[y+dy]?.[x+dx]!==c) continue;
+        const cx=(x+.5)*s, cy=top+(y-.5)*s;
+        const grad=ctx.createLinearGradient(cx-dy*s*.33,cy-dx*s*.33,cx+dy*s*.33,cy+dx*s*.33);
+        grad.addColorStop(0,'#'+PAL[c]); grad.addColorStop(.65,'#'+PAL[c]);grad.addColorStop(1,'#282746');
+        ctx.strokeStyle=grad;ctx.lineWidth=.66*s;
+        ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+dx*s,cy+dy*s);ctx.stroke();
+      }
+    }
     for (let y = 1; y < H; y++) for (let x = 0; x < W; x++) { const c = g.board[y][x]; if (c) drawBlob(ctx, x * s, top + (y - 1) * s, s, c, g.board, x, y); }
     if (g.cur) {
       const gh = g.ghost(); const c = g.cur; const [dx, dy] = OFF[c.rot];
+      const slide = !calm && g.fits?.(c.x,c.y+1,c.rot) ? Math.min(.9,g.fallT/(g===me && keys.down ? 40 : g.interval())) : 0;
       if (gh) { ctx.globalAlpha = 0.25; for (const [px, py, col] of [[gh.x, gh.y, c.a], [gh.x + dx, gh.y + dy, c.b]]) if (py >= 1) drawBlob(ctx, px * s, top + (py - 1) * s, s, col); ctx.globalAlpha = 1; }
-      for (const [px, py, col] of [[c.x, c.y, c.a], [c.x + dx, c.y + dy, c.b]]) if (py >= 1) drawBlob(ctx, px * s, top + (py - 1) * s, s, col);
+      for (const [px, py, col] of [[c.x, c.y, c.a], [c.x + dx, c.y + dy, c.b]]) if (py >= 1) drawBlob(ctx, px * s, top + (py - 1 + slide) * s, s, col);
     }
-    if (g.flash) { ctx.fillStyle = 'rgba(255,255,255,.65)'; for (const [x, y] of g.flash) if (y >= 1) ctx.fillRect(x * s + 2, top + (y - 1) * s + 2, s - 4, s - 4); }
-    if (g.chain >= 2 && g.flash) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#c92a2a'; ctx.lineWidth = 4; ctx.font = `bold ${s * 0.9}px sans-serif`; ctx.textAlign = 'center'; ctx.strokeText(`${g.chain}連鎖!`, cv.width / 2, top + s * 3); ctx.fillText(`${g.chain}連鎖!`, cv.width / 2, top + s * 3); }
+    if (g.flash) {
+      const t=calm ? .45 : 1-g.flashT/320;
+      ctx.save(); ctx.globalAlpha=1-t*t;
+      for(const [x,y] of g.flash) if(y>=1) {
+        for(let i=0;i<7;i++) {
+          const a=i*2*Math.PI/7+x;
+          ctx.fillStyle=i%2?'#fff8ad':'#ff98b9';
+          ctx.beginPath();
+          ctx.arc((x+.5+Math.cos(a)*t)*s,top+(y-.5+Math.sin(a)*t-.5*t+t*t)*s,s*(.13-.08*t),0,Math.PI*2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+      ctx.fillStyle='#ffea8e';ctx.strokeStyle='#452452';ctx.lineWidth=s*.14;
+      ctx.font='900 '+s*.82+'px sans-serif';ctx.textAlign='center';
+      const txt=g.chain>1 ? g.chain+'連鎖！' : '+'+g.lastChainScore;
+      ctx.strokeText(txt,cv.width/2,top+s*3);ctx.fillText(txt,cv.width/2,top+s*3);
+    }
     if (g.msg) { ctx.save(); ctx.font = `bold ${s * 0.95}px sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = '#7a2d00'; ctx.fillStyle = '#ffd54a'; ctx.strokeText(g.msg, cv.width / 2, top + s * 5); ctx.fillText(g.msg, cv.width / 2, top + s * 5); ctx.restore(); }
   }
 
   function fit() {
-    const box = $('[data-boards]'); const total = box.clientWidth; const two = !!foe;
-    const cell = Math.max(18, Math.min(Math.floor((two ? (total - 10) / 2 : Math.min(total, 340)) / W), Math.floor((window.innerHeight - 370) / (3.2 + H - 1))));
+    const box = $('[data-boards]'); const total = box.clientWidth - 16; const two = !!foe;
+    const wide=matchMedia('(orientation:landscape) and (max-height:640px)').matches;
+    const usable=window.innerHeight-box.getBoundingClientRect().top-(wide ? 55 : 125);
+    const cell = Math.max(13, Math.min(Math.floor((two ? (total - 10) / 2 : Math.min(total, 340)) / W), Math.floor(usable / (3 + H - 1))));
     const w = cell * W;
-    for (const cv of root.querySelectorAll('canvas')) { cv.width = w; cv.height = Math.round(w / W * (3.2 + H - 1)); cv.style.width = ''; cv.style.height = ''; }
+    for (const cv of root.querySelectorAll('canvas')) { cv.width = w * 2; cv.height = cv.width / W * (3 + H - 1); cv.style.width = w + 'px'; cv.style.height = ''; }
   }
+  let tracked, placed, chain;
   function hud() {
+    if (tracked === me) {
+      if (me.placed > placed) window.kofunSE?.play('drop');
+      if (me.chain > chain) window.kofunSE?.play('chain',me.chain);
+    }
+    tracked=me; placed=me.placed; chain=me.chain;
     $('[data-score="me"]').textContent = String(me.score);
     if (foe) $('[data-score="foe"]').textContent = String(foe.score);
     else $('[data-best]').textContent = String(Math.max(best(), me.score));
   }
   function finish(win) {
+    window.kofunSE?.play(win ? 'finish' : 'fail');
     over = true; cancelAnimationFrame(raf);
     if (!foe) localStorage.setItem('kofun:puyo:best', String(Math.max(best(), me.score)));
     const t = foe ? (win ? '勝ち！' : '負け') : 'ゲームオーバー';
@@ -318,16 +400,42 @@
   function start(m) {
     mode = m; over = false; $('[data-over]').hidden = true; $('[data-menu]').hidden = true; $('[data-play]').hidden = false;
     const seed = (Math.random() * 2 ** 31) | 0; me = new Game(seed); foe = null; cpu = null;
+    $('[data-again]').textContent = m > 0 ? '同じ強さでもう一度' : 'ひとりでもう一度';
     if (m > 0) { foe = new Game(seed); cpu = new Cpu(foe, m); me.onSend = (n) => { const o = Math.min(me.incoming, n); me.incoming -= o; foe.incoming += n - o; }; foe.onSend = (n) => { const o = Math.min(foe.incoming, n); foe.incoming -= o; me.incoming += n - o; }; }
     root.classList.toggle('versus', !!foe); $('[data-foe-box]').hidden = !foe; $('[data-best-box]').hidden = !!foe; fit(); last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   }
 
   // ---- 操作 ----
-  const act = { left: () => me.move(-1), right: () => me.move(1), rot: () => me.rotate(1), rotl: () => me.rotate(-1) };
+  const rotate = d => { if(me.rotate(d)) window.kofunSE?.play('turn'); };
+  const act = { left: () => me.move(-1), right: () => me.move(1), rot: () => rotate(1), rotl: () => rotate(-1) };
   const stopHold = () => { if (held) { clearTimeout(held.t1); clearInterval(held.t2); held = null; } keys.down = false; };
+  // 自分の盤面で短くタップして回転、横にドラッグして移動、下へスライドして加速
+  const field = $('[data-cv="me"]');
+  let drag;
+  field.addEventListener('pointerdown',e=>{
+    if(!me || over || drag) return;
+    field.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,cur:me.cur,moved:false};
+  });
+  field.addEventListener('pointermove',e=>{
+    if(!drag || drag.id!==e.pointerId || !me || drag.cur!==me.cur) return;
+    const pitch=field.clientWidth/W;
+    const steps=Math.trunc((e.clientX-drag.x)/pitch);
+    if(steps) {
+      for(let i=0;i<Math.min(W,Math.abs(steps));i++) me.move(Math.sign(steps));
+      drag.x+=steps*pitch; drag.moved=true;
+    }
+    if(e.clientY-drag.y>pitch) {keys.down=true;drag.moved=true;}
+  });
+  for(const ev of ['pointerup','pointercancel','lostpointercapture']) field.addEventListener(ev,e=>{
+    if(drag?.id!==e.pointerId) return;
+    if(ev==='pointerup' && me && !over && me.cur===drag.cur && !drag.moved) rotate(1);
+    keys.down=false; drag=null;
+  });
   root.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-ctl]'); if (!b || over || !me) return; e.preventDefault();
     const k = b.dataset.ctl; stopHold();
+    if (k==='left' || k==='right') window.kofunSE?.play('select');
     if (k === 'down') { keys.down = true; return; }
     act[k](); if (k === 'left' || k === 'right') held = { t1: setTimeout(() => { held.t2 = setInterval(act[k], 85); }, 190) };
   });
@@ -341,7 +449,7 @@
   window.addEventListener('keyup', (e) => { if (e.key === 'ArrowDown') keys.down = false; });
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-start]'); if (b) start(Number(b.dataset.start));
-    if (e.target.closest('[data-again]')) { if (ROOM) location.href = '/games/puyo'; else start(0); return; }
+    if (e.target.closest('[data-again]')) { if (ROOM) location.href = '/games/puyo'; else start(mode); return; }
     if (e.target.closest('[data-cancel]')) { post('action', { type: 'cancel' }).then(() => { location.href = '/games/puyo'; }); return; }
     if (ROOM && e.target.closest('[data-menu-open]')) { if (over || confirm('降参して、対戦をやめますか?')) { (over ? Promise.resolve() : post('action', { type: 'resign' })).then(() => { location.href = '/games/puyo'; }); } return; }
     if (e.target.closest('[data-menu-open]')) { stopHold(); cancelAnimationFrame(raf); over = true; $('[data-over]').hidden = true; $('[data-play]').hidden = true; $('[data-menu]').hidden = false; me = null; }
