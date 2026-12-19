@@ -6,8 +6,25 @@
   const MAN = '一二三四五六七八九'; const HON = ['東', '南', '西', '北', '白', '發', '中']; const WIND = ['東', '南', '西', '北'];
   let st = null; let sel = null; let selectedIndex = -1; let riichiMode = false; let busy = false;
 
+  // 牌面は34種。小さい河でも柄が潰れないよう、各図柄は一度だけ生成。
+  const marks = ['','4','17','048','0268','02468','023568','0123568','01235678','012345678'];
+  const patterns = Array.from({length:18},(_,index)=>{
+    const n = index%9+1, bamboo = index>=9;
+    const parts = [...marks[n]].map((k,i)=>{
+      const x=12+k%3*18, y=16+Math.floor(k/3)*24;
+      const ink = (n===5 && k==='4') || (n===9 && k>=3 && k<=5) || n===1 ? '#bb2735' :
+        (bamboo ? i%3===1 : i%2===0) ? '#0d795b' : '#153960';
+      const size=n===1 ? 2.6 : n<4 ? 1.23 : 1;
+      const mark=bamboo
+        ? '<path d="M-5 -10H5L4 -2H6V2H4L5 10H-5L-4 2H-6V-2H-4Z"/><path d="M-2 -8V8" stroke="#f9f2d4" stroke-width="1.5"/>'
+        : '<circle r="8"/><circle r="4.6" fill="none" stroke="#fff6d9" stroke-width="1.8"/><circle r="1.5" fill="#fff6d9"/>';
+      return `<g transform="translate(${x} ${y}) scale(${size})" fill="${ink}">${mark}</g>`;
+    }).join('');
+    return `<svg viewBox="0 0 60 80" aria-hidden="true">${parts}</svg>`;
+  });
   const tile = (t, cls = '', extra = '') => {
-    if (t < 27) { const su = Math.floor(t / 9); const n = t % 9; return `<span class="mj s${su} ${cls}" ${extra}><i>${su === 0 ? MAN[n] : n + 1}</i><b>${['萬', '筒', '索'][su]}</b></span>`; }
+    if (t >= 9 && t < 27) return `<span class="mj pattern ${cls}" title="${tn(t)}" ${extra}>${patterns[t-9]}<small>${t%9+1}</small></span>`;
+    if (t < 9) return `<span class="mj s0 ${cls}" ${extra}><i>${MAN[t]}</i><b>萬</b></span>`;
     return `<span class="mj h h${t - 27} ${cls}" ${extra}><i>${HON[t - 27]}</i></span>`;
   };
   const api = (path, body) => fetch(`/games/mahjong/${RID}/${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json()).catch(() => ({ ok: false, error: '通信に失敗しました。' }));
@@ -80,6 +97,19 @@
     if (angle.hidden) return renderWait();
     const me = st.you; const base = me >= 0 ? me : 0;
     $('[data-info]').innerHTML = '';
+    if (lastTable && lastTable !== st && lastTable.seats && st.seats) {
+      for (const [i,seat] of st.seats.entries()) {
+        const before=lastTable.seats[i];
+        const meld=seat.melds.length>before.melds.length && seat.melds.at(-1);
+        const label=seat.riichi && !before.riichi ? 'リーチ' : meld ? ({s:'チー',k:'カン',p:'ポン'}[meld.k] || 'ポン') : '';
+        if (!label) continue;
+        const banner=document.createElement('strong');
+        banner.className='mj-call';
+        banner.textContent=WIND[seat.wind]+'　'+label;
+        root.append(banner);
+        setTimeout(()=>banner.remove(),950);
+      }
+    }
     if (lastTable !== st) { $('[data-seats]').innerHTML = table(base); lastTable = st; }
     let h = '';
     if (me >= 0 && st.hand) {

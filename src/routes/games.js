@@ -48,7 +48,7 @@ module.exports = (app, { db, v, flash, render, games, shogi, mahjong, puyo, yach
             <button type="button" class="secondary" data-start="3">CPUと対戦(つよい)</button>
           </div>
           ${online}
-          <p class="hint">そうさ: 左右・回転・下のボタン。キーボードは、矢印キーと Z / X。</p>
+          <p class="hint">盤面をタップで回転、横にドラッグで移動、下にスライドで加速。矢印キーと Z / X にも対応。</p>
           <p><a href="/games">ゲームの一覧へ</a></p>
         </div>
         <div data-wait class="card narrow" hidden><h1 data-wait-title>相手を待っています…</h1><p class="hint">メンバーが参加すると、すぐにはじまります。</p><p><button type="button" class="secondary" data-cancel>募集をやめる</button></p></div>
@@ -155,6 +155,7 @@ module.exports = (app, { db, v, flash, render, games, shogi, mahjong, puyo, yach
               <button type="button" data-ok hidden>この役に決める</button>
               <button type="button" class="secondary" data-tip>ヒント</button>
             </div>
+            <div data-quick class="y-quick" hidden></div>
             <p class="hint yacht-hint" data-hint></p>
           </div>
           <div class="yacht-sheet" data-sheet></div>

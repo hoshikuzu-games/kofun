@@ -22,12 +22,16 @@
   const canAct = () => st && st.status === 'play' && st.you >= 0 && st.turn === st.you;
 
   // ---- サイコロの位置 ----
-  // 各ダイスに着地点を割り当て、キープ解除時もほかの目が隠れないようにする。
-  const newFelt = i => {
-    const [l,t] = [[12,34],[37,32],[63,35],[18,64],[40,65]][i];
-    return { l:l+Math.random()*2, t:t+Math.random()*2, z:Math.random()*16-8 };
-  };
-  const newCup = () => Array.from({length:5},(_,i)=>newFelt(i));
+  // 着地点をシャッフル。振り直すときはキープ済みの戻り先も予約しておく。
+  const spots = [[11,33],[36,31],[63,34],[15,62],[39,64]];
+  function newFelt(i) {
+    const [l,t] = spots[i];
+    return {l:l+Math.random()*4-2,t:t+Math.random()*6-3,z:Math.random()*40-20};
+  }
+  const newCup = () => Array.from({length:5},(_,i)=>{
+    const a=2*Math.PI*i/5;
+    return {l:CUP.cx-7+8*Math.cos(a),t:CUP.cy-7+8*Math.sin(a),z:i*27};
+  });
 
   const cube = () => `<div class="die"><div class="cube">${[1, 2, 3, 4, 5, 6].map((n) => `<div class="face f${n}">${Array.from({ length: 9 }, (_, i) => `<i${PIPS[n].includes(i) ? ' class="p"' : ''}></i>`).join('')}</div>`).join('')}</div></div>`;
   function buildDice() {
@@ -65,6 +69,12 @@
       <tr class="gap"><td colspan="3"></td></tr>
       ${CATS.slice(6).map(row).join('')}
       <tr class="sum"><th>合計</th><td>${st.totals[0]}</td><td>${st.totals[1]}</td></tr></tbody></table>`;
+    const quick=$('[data-quick]');
+    const options=canAct() && st.rolled && st.options ? Object.entries(st.options).sort((a,b)=>b[1]-a[1]) : [];
+    quick.hidden=!options.length;
+    quick.innerHTML=options.slice(0,3).map(([cat,points])=>
+      `<button type="button" data-cat="${cat}" aria-pressed="${sel===cat}"><span>${esc(NAMES[cat])}</span><b>${points}点</b></button>`
+    ).join('');
     root.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => {
       if (sel === b.dataset.cat) return act({ type: 'score', cat: b.dataset.cat });
       sel = b.dataset.cat; render(true);
@@ -99,17 +109,22 @@
     $('[data-tally]').innerHTML = st.players.map((p,i)=>
       `<span class="${st.status==='play' && st.turn===i?'active':''}"><b>${esc(p?.name || '募集中')}</b><strong>${st.totals[i]}</strong></span>`
     ).join(`<small>${Math.min(12,st.round)} / 12</small>`);
-    stage.classList.toggle('unrolled',!st.rolled);
+
     // 振るたびに「次へ」を押すまで、次は振れない (キープしようとして、うっかり振ってしまわないように)
     const turnKey = `${st.id}:${st.round}:${st.turn}:${st.status}:${st.rollSeq}`;
-    if (turnKey !== readyKey) { readyKey = turnKey; ready = false; }
+    if (turnKey !== readyKey) { readyKey = turnKey; ready = !st.rolled; }
     if (!local && prev && (prev.round !== st.round || prev.turn !== st.turn || prev.rollSeq !== st.rollSeq || prev.status !== st.status)) sel = null;
     if (sel && !(st.options && sel in st.options)) sel = null;
     const rolling = !local && prev && st.rollSeq !== prev.rollSeq && st.rolled;
     if (rolling) { lockUntil = Date.now() + 1100; const seq = st.rollSeq; setTimeout(() => { render(true); if (st && st.rollSeq === seq) celebrate(st.dice); }, 1150); }
     stage.classList.toggle('rolling', Date.now() < lockUntil && !reduce);
     const newTurn = !local && (!prev || prev.round !== st.round || prev.turn !== st.turn);
-    if (newTurn && !st.rolled) { cupPos = newCup(); felt.fill(null); }
+    if (newTurn && !st.rolled) {
+      for(let i=spots.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [spots[i],spots[j]]=[spots[j],spots[i]];
+      }
+      cupPos = newCup(); felt.fill(null); }
     for (let i = 0; i < 5; i++) {
       const wasHeld = prev && prev.rolled && prev.held[i];
       let p;
@@ -144,8 +159,8 @@
     const roll = $('[data-roll]');
     roll.hidden = !(st.status === 'play' && st.you >= 0);
     roll.disabled = !(mine && st.rollsLeft > 0) || gated();
-    cupEl.hidden = !mine || !st.rollsLeft;
-    cupEl.classList.toggle('standby',gated());
+    cupEl.hidden = st.rolled && (!mine || !st.rollsLeft);
+    cupEl.classList.toggle('standby',gated() || !mine);
     const nx = $('[data-next]'); nx.hidden = !(st.status === 'play' && gated()); nx.textContent = st.rolled ? `振り直しへ` : 'ターンを始める'; roll.hidden = roll.hidden || nx.hidden === false;
     roll.textContent = st.rolled ? `振る(あと${st.rollsLeft}回)` : '振る';
     $('[data-ok]').hidden = !(mine && sel);
@@ -159,7 +174,7 @@
       else if (!mine) hint(`${st.players[st.turn].name} の番です。`);
       else if (sel) hint(`「${NAMES[sel]}」に ${st.options[sel]}点 入れます。よければ「決める」を押してください。`);
       else if (gated()) hint(st.rolled ? '残す目をタップ。振り直すか、下の表で役を選べます。' : 'あなたの番です。開始後、カップを押して離すと振れます。');
-      else if (!st.rolled) hint('カップ(か「ふる」ボタン)を押さえている間、サイコロがシャカシャカ振れます。はなすと転がります。はじく・端末を振ってもOKです。');
+      else if (!st.rolled) hint('カップを押さえて振り、離すと転がります。');
       else if (st.rollsLeft > 0) hint(st.tip ? (st.tip.hold.every(Boolean) ? 'このままで十分です。★の役を選びましょう。' : '光っているサイコロをキープして、ふり直すのがおすすめです。') : '残したいサイコロをタップすると上の枠に入ります。あとは振り直すか、表の黄色い欄をタップして役を決めます。');
       else hint(st.tip ? `おすすめは「${NAMES[st.tip.cat]}」です(★)。` : 'もう振れません。表の黄色い欄から、点を入れる役を選んでください。点が取れないときは、0点の欄に入れます。');
     } else hint('');
@@ -194,6 +209,7 @@
     if (Date.now() < lockUntil || shaking || !canAct() || st.rollsLeft <= 0 || busy || gated()) return;
     shaking = true; sel = null; cupEl.classList.add('shaking'); off = { l: 0, t: 0, a: 0, amp: 0 }; lastPt = null;
     dice.forEach((d, i) => { if (st.rolled && st.held[i]) return; d.classList.add('incup'); d.disabled = true; });
+    if (reduce) return;
     const tick = () => {
       dice.forEach((d, i) => {
         if (st.rolled && st.held[i]) return;

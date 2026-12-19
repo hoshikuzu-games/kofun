@@ -177,6 +177,7 @@
 
   // 正射影で球と光線の交点を求め、法線で拡散光・鏡面光・縁の反射を計算。
   // 色ごとに1回だけ描画し、同じ盤上ではテクスチャを再利用する。
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const orbs = new Map();
   function sphere(c) {
     if (orbs.has(c)) return orbs.get(c);
@@ -197,36 +198,47 @@
       img.data[i*4+3]=Math.min(255,(1-r)*6000);
     }
     g.putImageData(img,0,0);
-    // 色以外でも判断できるように、種類ごとに別の刻印を入れる。
-    g.strokeStyle='#152737a6'; g.lineWidth=7; g.lineJoin='round';
-    g.beginPath();
-    if(c===1) g.arc(48,51,14,0,Math.PI*2);
-    if(c===2) { g.moveTo(48,34); g.lineTo(65,63); g.lineTo(31,63); g.closePath(); }
-    if(c===3) g.rect(35,38,26,26);
-    if(c===4) { g.moveTo(32,51); g.lineTo(64,51); g.moveTo(48,35); g.lineTo(48,67); }
-    if(c===5) { g.moveTo(34,37); g.lineTo(62,65); g.moveTo(62,37); g.lineTo(34,65); }
-    g.stroke(); orbs.set(c,cv); return cv;
+    // 埴輪の顔と、色ごとに異なる頭飾り
+    g.fillStyle='#162031'; g.strokeStyle='#162031'; g.lineWidth=5; g.lineCap='round';
+    const oval=(x,y,w,h)=>{g.beginPath();g.ellipse(x,y,w,h,0,0,Math.PI*2);g.fill();};
+    if (c===GARB) {
+      g.strokeRect(25,28,46,38); g.fillRect(33,41,30,10);
+    } else {
+      for (const x of [31,65]) {
+        if(c===2){g.beginPath();g.arc(x,53,8,Math.PI,2*Math.PI);g.stroke();}
+        else oval(x,49,6,c===4?6:11);
+      }
+      if(c===3) oval(48,64,6,8);
+      else {g.beginPath();g.arc(48,57,9,.35,2.8);g.stroke();}
+      g.fillStyle='#fff3a9'; oval(48,21,5,5);
+      if(c===1) {oval(37,19,4,4);oval(59,19,4,4);}
+      if(c===2) {g.fillRect(39,18,18,6);}
+      if(c===3) {g.fillRect(45,12,6,16);}
+      if(c===4) {g.fillStyle='#ff805f';oval(24,61,7,4);oval(72,61,7,4);}
+    }
+    orbs.set(c,cv); return cv;
   }
   function drawBlob(ctx,x,y,s,c,board,bx,by) {
     if (!PAL[c]) return;
     if (board && c!==GARB) {
       ctx.fillStyle='#'+PAL[c];
-      if(board[by][bx+1]===c) ctx.fillRect(x+s*.5,y+s*.34,s,s*.32);
-      if(board[by+1]?.[bx]===c) ctx.fillRect(x+s*.34,y+s*.5,s*.32,s);
+      if(board[by][bx+1]===c) ctx.fillRect(x+s*.5,y+s*.21,s,s*.58);
+      if(board[by+1]?.[bx]===c) ctx.fillRect(x+s*.21,y+s*.5,s*.58,s);
     }
-    ctx.drawImage(sphere(c),x+s*.025,y+s*.025,s*.95,s*.95);
+    const bounce = !calm && board ? .04*Math.sin(performance.now()*.005+bx*.6+by*.9) : 0;
+    ctx.drawImage(sphere(c),x+s*(.025-bounce/2),y+s*(.025+bounce),s*(.95+bounce),s*(.95-bounce));
   }
   function draw(cv, g) {
     const ctx = cv.getContext('2d'); const s = cv.width / W; const top = s * 3; ctx.clearRect(0, 0, cv.width, cv.height);
     const bg=ctx.createLinearGradient(0,top,0,cv.height);
-    bg.addColorStop(0,'#142641'); bg.addColorStop(1,'#0b1125');
+    bg.addColorStop(0,'#38214e'); bg.addColorStop(1,'#151839');
     ctx.fillStyle=bg; ctx.fillRect(0,top,cv.width,cv.height-top);
     for(let y=0;y<H-1;y++) for(let x=0;x<W;x++){
       ctx.fillStyle=(x+y)%2?'#91cbff0b':'#ffffff04';
       ctx.fillRect(x*s+1,top+y*s+1,s-2,s-2);
     }
-    ctx.fillStyle='#223352'; ctx.fillRect(0,0,cv.width,top);
-    ctx.fillStyle='#b1ccff'; ctx.font='bold '+s*.38+'px sans-serif'; ctx.textAlign='left';
+    ctx.fillStyle='#312046'; ctx.fillRect(0,0,cv.width,top);
+    ctx.fillStyle='#ffebb5'; ctx.font='bold '+s*.38+'px sans-serif'; ctx.textAlign='left';
     ctx.fillText('NEXT',s*.25,s*.59);
     ctx.fillText('連鎖',s*4.48,s*.59);
     ctx.font='bold '+s*.79+'px sans-serif'; ctx.fillStyle='#ffdf83';
@@ -260,8 +272,24 @@
       if (gh) { ctx.globalAlpha = 0.25; for (const [px, py, col] of [[gh.x, gh.y, c.a], [gh.x + dx, gh.y + dy, c.b]]) if (py >= 1) drawBlob(ctx, px * s, top + (py - 1) * s, s, col); ctx.globalAlpha = 1; }
       for (const [px, py, col] of [[c.x, c.y, c.a], [c.x + dx, c.y + dy, c.b]]) if (py >= 1) drawBlob(ctx, px * s, top + (py - 1) * s, s, col);
     }
-    if (g.flash) { ctx.strokeStyle = '#ffebad'; ctx.lineWidth = s*.09; for (const [x,y] of g.flash) if (y>=1) { ctx.beginPath(); ctx.arc((x+.5)*s,top+(y-.5)*s,s*.43,0,Math.PI*2); ctx.stroke(); } }
-    if (g.chain >= 2 && g.flash) { ctx.fillStyle = '#fff'; ctx.strokeStyle = '#c92a2a'; ctx.lineWidth = 4; ctx.font = `bold ${s * 0.9}px sans-serif`; ctx.textAlign = 'center'; ctx.strokeText(`${g.chain}連鎖!`, cv.width / 2, top + s * 3); ctx.fillText(`${g.chain}連鎖!`, cv.width / 2, top + s * 3); }
+    if (g.flash) {
+      const t=calm ? .45 : 1-g.flashT/320;
+      ctx.save(); ctx.globalAlpha=1-t*t;
+      for(const [x,y] of g.flash) if(y>=1) {
+        for(let i=0;i<7;i++) {
+          const a=i*2*Math.PI/7+x;
+          ctx.fillStyle=i%2?'#fff8ad':'#ff98b9';
+          ctx.beginPath();
+          ctx.arc((x+.5+Math.cos(a)*t)*s,top+(y-.5+Math.sin(a)*t-.5*t+t*t)*s,s*(.13-.08*t),0,Math.PI*2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+      ctx.fillStyle='#ffea8e';ctx.strokeStyle='#452452';ctx.lineWidth=s*.14;
+      ctx.font='900 '+s*.82+'px sans-serif';ctx.textAlign='center';
+      const txt=g.chain>1 ? g.chain+'連鎖！' : '+'+g.lastChainScore;
+      ctx.strokeText(txt,cv.width/2,top+s*3);ctx.fillText(txt,cv.width/2,top+s*3);
+    }
     if (g.msg) { ctx.save(); ctx.font = `bold ${s * 0.95}px sans-serif`; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = '#7a2d00'; ctx.fillStyle = '#ffd54a'; ctx.strokeText(g.msg, cv.width / 2, top + s * 5); ctx.fillText(g.msg, cv.width / 2, top + s * 5); ctx.restore(); }
   }
 
@@ -361,6 +389,29 @@
   // ---- 操作 ----
   const act = { left: () => me.move(-1), right: () => me.move(1), rot: () => me.rotate(1), rotl: () => me.rotate(-1) };
   const stopHold = () => { if (held) { clearTimeout(held.t1); clearInterval(held.t2); held = null; } keys.down = false; };
+  // 自分の盤面で短くタップして回転、横にドラッグして移動、下へスライドして加速
+  const field = $('[data-cv="me"]');
+  let drag;
+  field.addEventListener('pointerdown',e=>{
+    if(!me || over || drag) return;
+    field.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,cur:me.cur,moved:false};
+  });
+  field.addEventListener('pointermove',e=>{
+    if(!drag || drag.id!==e.pointerId || !me || drag.cur!==me.cur) return;
+    const pitch=field.clientWidth/W;
+    const steps=Math.trunc((e.clientX-drag.x)/pitch);
+    if(steps) {
+      for(let i=0;i<Math.min(W,Math.abs(steps));i++) me.move(Math.sign(steps));
+      drag.x+=steps*pitch; drag.moved=true;
+    }
+    if(e.clientY-drag.y>pitch) {keys.down=true;drag.moved=true;}
+  });
+  for(const ev of ['pointerup','pointercancel','lostpointercapture']) field.addEventListener(ev,e=>{
+    if(drag?.id!==e.pointerId) return;
+    if(ev==='pointerup' && me && !over && me.cur===drag.cur && !drag.moved) me.rotate(1);
+    keys.down=false; drag=null;
+  });
   root.addEventListener('pointerdown', (e) => {
     const b = e.target.closest('[data-ctl]'); if (!b || over || !me) return; e.preventDefault();
     const k = b.dataset.ctl; stopHold();
