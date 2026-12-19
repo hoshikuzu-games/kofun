@@ -6,7 +6,7 @@ const { localize } = require('../src/skin');
 test('初期アイコンは同じユーザーで共通、画像を設定した人には元の画像を表示', () => {
   const user = {username:'sora'};
   const url = views.haniwaAvatar(user.username);
-  assert.match(url,/^\/haniwa-avatar\.svg\?v=2#a[0-4]$/);
+  assert.match(url,/^\/haniwa-avatar\.svg\?v=3#a[0-4]$/);
   for (const size of ['tiny','small','','big']) assert.ok(views.avatar(user,size).includes(url));
   assert.ok(!views.haniwaAvatar('" onerror="').includes('"'));
   assert.match(views.avatar({...user,avatar_media_id:19}),/src="\/m\/19"/);

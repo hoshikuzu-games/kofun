@@ -129,6 +129,7 @@ const ICON_PATHS = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
   shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
   logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>',
+  plant: '<path d="M6 21V9a5 5 0 0 1 10 0v12ZM6 15q-4 0-4-5M16 16q4 0 4 4M9 9v1m4-1v1m-2 3v1M19 2v5m-2.5-2.5h5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   back: '<path d="m15 18-6-6 6-6"/>',
   replyarrow: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/>',
@@ -227,7 +228,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
         ${sub ? '<span class="header-spacer"></span>' : ''}<a class="head-saved" href="/bookmarks" aria-label="ブックマーク">${icon('bookmark')}</a>
       </header>
       <nav class="tabbar" aria-label="メインメニュー">
-        ${tab('/', 'home', 'ホーム')}
+        ${tab('/', hel ? 'home' : 'mound', 'ホーム')}
         ${tab('/search', 'search', '検索')}
         ${tab('/notifications', 'bell', '通知', counts.notifications)}
         ${tab('/messages', 'chat', 'メッセージ', counts.messages)}
@@ -247,7 +248,7 @@ function layout({ title, me, body, flash, counts = {}, path = '', theme = '', sk
           ${item('/channels', 'hash', 'チャンネル')}
         </div>
       </aside>
-      ${path.startsWith('/messages/') || path === '/compose' || arena ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon('plus')}<span>はにわを立てる</span></a>`}`
+      ${path.startsWith('/messages/') || path === '/compose' || arena ? '' : `<a href="/compose" class="fab" aria-label="はにわを立てる">${icon(hel ? 'plus' : 'plant')}<span>はにわを立てる</span></a>`}`
     : `<header><span class="header-spacer"></span>${logo}<span class="header-spacer"></span></header>`;
   const html = `<!DOCTYPE html>
 <html lang="ja"${theme === 'light' || theme === 'dark' ? ` data-theme="${theme}"` : ''}${hel ? ' data-skin="helsinki"' : ''}${fx3d ? ' data-fx3d="1"' : ''}${plainLike ? ' data-like="plain"' : ''}>

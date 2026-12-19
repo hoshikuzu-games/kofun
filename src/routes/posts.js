@@ -29,14 +29,20 @@ module.exports = (app, { db, v, flash, render, notFound, respondToggle, push, sp
   app.get('/', async (req, res) => {
     const tab = ['following', 'random'].includes(req.query.tab) ? req.query.tab : 'all';
     const tabs = v.tabs([['all', 'みんな', '/'], ['random', 'おすすめ', '/?tab=random'], ['following', 'フォロー中', '/?tab=following']], tab);
+    const kp = req.me.kp || 0;
+    const growth = require('../kofun').progress(kp);
     const homeTools = (winner, rank, led) => `
-      ${tabs}
+      <a class="world-art home-mound" href="/kofun">
+        <strong>マイ古墳 <span>Lv. ${growth.level}</span> ${v.icon('back')}</strong>
+        <progress aria-label="古墳の成長" max="1" value="${growth.ratio}"></progress>
+        <small>${kp} KP　${growth.next ? '次まで ' + (growth.next - kp) + ' KP' : '最高レベル'}</small>
+      </a>
       <details class="feed-extra">
         <summary>${v.icon('mound')}古墳ワールド<span>イベント・キリ番</span>${v.icon('back')}</summary>
-        <a class="world-art" href="/kofun"><strong>マイ古墳</strong><span>Lv. ${require('../kofun').level(req.me.kp || 0)}</span>${v.icon('back')}</a>
         ${newyear.banner(v, winner, undefined, rank)}
         ${led}
       </details>
+      ${tabs}
       ${liveSpaces()}`;
     const winnerP = newyear.findWinner(db);
     const ledP = milestone.ticker(db, v);

@@ -6,8 +6,8 @@ const HEART = '<path d="M12 21C9.8 19.4 2 14.4 2 8.6 2 2.9 9 1.1 12 6c3-4.9 10-3
 const CATHEDRAL = '<path d="M8.5 9.5V7.5a3.5 3.5 0 0 1 7 0v2"/><path d="M12 4V2"/><path d="M4.5 21v-9.5h15V21"/><path d="M2.5 21h19"/><path d="M9.5 21v-3.5a2.5 2.5 0 0 1 5 0V21"/><path d="M5.5 11.5V10a1.2 1.2 0 0 1 2.4 0v1.5M16.1 11.5V10a1.2 1.2 0 0 1 2.4 0v1.5"/>';
 const WORDS = [[/いいね/g, 'Moi'], [/はにわる/g, 'Helsinkiする'], [/はにわ/g, 'Helsinki'], [/古墳/g, 'ヘルシンキ'], [/kofun/g, 'Helsinki']];
 // 既定 (kofun) の見た目: いいね → 古墳
-// 選択したハートの中を前方後円墳の形に抜く。
-const KOFUN_ICON = HEART.replace('<path ', '<path class="mound-core" ') + '<path class="mound-cut" stroke="none" d="M10.4 12.6a2.8 2.8 0 1 1 3.2 0l1.2 3.4H9.2Z"/>';
+// 外濠と墳丘。選択時は墳丘だけ塗りつぶす
+const KOFUN_ICON = '<path fill="none" d="M5 10a7 7 0 1 1 14 0l2 12H3Z"/><path class="mound-core" d="M9.4 11.5a4 4 0 1 1 5.2 0l1.9 7H7.5Z"/>';
 const KOFUN_WORDS = [[/いいね/g, '古墳']];
 let words = WORDS;
 const say = (s, hel, plain = false) => (hel === undefined ? words : hel ? WORDS : plain ? [] : KOFUN_WORDS).reduce((t, [a, b]) => t.replace(a, b), s);
